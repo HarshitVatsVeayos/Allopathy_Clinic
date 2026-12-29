@@ -26,7 +26,8 @@ class AdminScreen extends ConsumerStatefulWidget {
 
 class _AdminScreenState extends ConsumerState<AdminScreen> {
   bool _loading = true;
-  String? _error;
+  String? _loadError;
+  String? _actionError;
   List<ClinicSettingsModel> _clinics = [];
   List<StaffModel> _staff = [];
   List<AuditLogModel> _audits = [];
@@ -55,7 +56,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   Future<void> _load() async {
     setState(() {
       _loading = true;
-      _error = null;
+      _loadError = null;
     });
     try {
       final repo = ref.read(adminRepositoryProvider);
@@ -70,7 +71,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _loadError = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -78,9 +79,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
   Future<void> _saveClinic() async {
     if (_clinicId.trim().isEmpty || _clinicName.trim().isEmpty) {
-      setState(() => _error = 'Clinic ID and Clinic Name are required.');
+      setState(() => _actionError = 'Clinic ID and Clinic Name are required.');
       return;
     }
+    setState(() => _actionError = null);
     final rupees = int.tryParse(_consultFeeRupees.trim()) ?? 500;
     try {
       await ref
@@ -93,7 +95,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           );
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _actionError = e.toString());
     }
   }
 
@@ -101,10 +103,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     // Why: Doctors must have a valid medical registration number before prescribing.
     if (_staffRole == 'Doctor' && _staffRegNumber.trim().isEmpty) {
       setState(
-        () => _error = 'Medical registration number is required for Doctors.',
+        () => _actionError =
+            'Medical registration number is required for Doctors.',
       );
       return;
     }
+    setState(() => _actionError = null);
     try {
       final repo = ref.read(adminRepositoryProvider);
       if (_editingStaffId != null) {
@@ -118,7 +122,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         );
       } else {
         if (_staffName.trim().isEmpty || _staffEmail.trim().isEmpty) {
-          setState(() => _error = 'Name and Email are required.');
+          setState(() => _actionError = 'Name and Email are required.');
           return;
         }
         await repo.createStaff(
@@ -139,7 +143,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       _staffTempPassword = '';
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _actionError = e.toString());
     }
   }
 
@@ -167,13 +171,21 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         isLoading: _loading,
         isEmpty: false,
         connectionState: conn,
-        errorMessage: _error,
+        errorMessage: _loadError,
         emptyTitle: 'Nothing loaded',
         emptyMessage: 'Retry to load VEAYOS admin console.',
         onRetry: _load,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_actionError != null) ...[
+              VeayosAlertBanner(
+                severity: VeayosAlertSeverity.critical,
+                title: 'Action failed',
+                message: _actionError!,
+              ),
+              const SizedBox(height: VeayosSpace.s3),
+            ],
             VeayosSectionCard(
               title: 'Clinics (${_clinics.length}) — VEAYOS Platform Admin',
               child: Column(
