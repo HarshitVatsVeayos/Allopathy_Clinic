@@ -171,8 +171,20 @@ export interface LabOrderRecord {
   patientId: string;
   orderedById: string;
   testName: string;
+  category?: 'Pathology' | 'Radiology' | 'Other';
+  priority?: 'Routine' | 'Urgent';
+  notes?: string;
   status: 'Ordered' | 'SampleCollected' | 'Completed' | 'Cancelled';
+  createdAt?: string;
+  updatedAt?: string;
 }
+
+export type LabAbnormalFlag =
+  | 'NotSpecified'
+  | 'Normal'
+  | 'Low'
+  | 'High'
+  | 'Critical';
 
 export interface LabResultRecord {
   id: string;
@@ -181,8 +193,17 @@ export interface LabResultRecord {
   patientId: string;
   testName: string;
   valueText: string;
-  abnormalFlag: 'Normal' | 'Low' | 'High' | 'Critical';
+  valueNumeric?: number;
+  unit?: string;
+  referenceRange?: string;
+  referenceLow?: number;
+  referenceHigh?: number;
+  abnormalFlag: LabAbnormalFlag;
+  reportS3Key?: string;
+  resultDate?: string;
   uploadedById: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface StockBatchRecord {

@@ -14,6 +14,7 @@ import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
+import '../../lab/presentation/consultation_lab_panel.dart';
 import '../data/consultation_repository.dart';
 import '../domain/consultation_models.dart';
 import 'consultation_ai_rail.dart';
@@ -243,6 +244,14 @@ class ConsultationScreen extends ConsumerWidget {
           onApplyTemplate: ctrl.applyTemplate,
           onSaveTemplate: ctrl.saveAsTemplate,
         ),
+        if (state.selectedTab == 3) ...[
+          const SizedBox(height: VeayosSpace.s4),
+          ConsultationLabPanel(
+            patientId: patientId,
+            visitId: state.draft.visitId,
+            isOffline: isOffline,
+          ),
+        ],
       ],
     );
 

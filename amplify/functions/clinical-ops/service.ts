@@ -8,6 +8,12 @@ import {
   requireRole,
   requireSameClinic,
 } from './authz.ts';
+import {
+  VALID_LAB_ORDER_STATUSES,
+  validateLabOrderInput,
+  validateLabResultInput,
+  validateLabUploadRequest,
+} from './lab_validation.ts';
 import type { InMemoryClinicalStore } from './store.ts';
 import {
   type AllergyRecord,
@@ -406,6 +412,20 @@ export class ClinicalOpsService {
     });
   }
 
+  /** Lists clinic lab orders; Receptionist sees order status only (notes redacted). */
+  listLabOrders(caller: CallerContext | null, patientId?: string): LabOrderRecord[] {
+    return this.guard(caller, 'READ', 'LabOrder', patientId ?? '*', (c) => {
+      requireRole(c, ['Doctor', 'Nurse', 'Receptionist'], 'list lab orders');
+      const items = [...this.store.labOrders.values()].filter(
+        (o) => o.clinicId === c.clinicId && (!patientId || o.patientId === patientId),
+      );
+      if (c.role === 'Receptionist') {
+        return items.map((o) => ({ ...o, notes: undefined }));
+      }
+      return items;
+    });
+  }
+
   /** Orders a lab test; Doctor only. */
   createLabOrder(
     caller: CallerContext | null,
@@ -413,18 +433,104 @@ export class ClinicalOpsService {
   ): LabOrderRecord {
     return this.guard(caller, 'CREATE', 'LabOrder', input.visitId, (c) => {
       requireRole(c, ['Doctor'], 'order lab test');
-      const visit = this.store.visits.get(input.visitId);
-      if (!visit) throw new ValidationError('Visit not found.');
-      requireSameClinic(c, visit.clinicId);
+      const validated = validateLabOrderInput(input as unknown as Record<string, unknown>);
+      const patient = this.store.patients.get(validated.patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      if (validated.visitId !== 'standalone') {
+        const visit = this.store.visits.get(validated.visitId);
+        if (!visit) throw new ValidationError('Visit not found.');
+        requireSameClinic(c, visit.clinicId);
+      }
       const order: LabOrderRecord = {
-        ...input,
         id: this.nextId('lab'),
         clinicId: c.clinicId,
+        visitId: validated.visitId,
+        patientId: validated.patientId,
         orderedById: c.userId,
+        testName: validated.testName,
+        category: validated.category,
+        priority: validated.priority,
+        notes: validated.notes,
         status: 'Ordered',
       };
       this.store.labOrders.set(order.id, order);
       return order;
+    });
+  }
+
+  /** Updates lab order status; Doctor or Nurse only. */
+  updateLabOrderStatus(
+    caller: CallerContext | null,
+    labOrderId: string,
+    status: string,
+  ): LabOrderRecord {
+    return this.guard(caller, 'UPDATE', 'LabOrder', labOrderId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'update lab order status');
+      if (!VALID_LAB_ORDER_STATUSES.has(status)) {
+        throw new ValidationError('Invalid lab order status.');
+      }
+      const order = this.store.labOrders.get(labOrderId);
+      if (!order) throw new ValidationError('Lab order not found.');
+      requireSameClinic(c, order.clinicId);
+      const updated = { ...order, status: status as LabOrderRecord['status'] };
+      this.store.labOrders.set(labOrderId, updated);
+      return updated;
+    });
+  }
+
+  /** Validates upload file type/size and returns clinic-scoped S3 key; Doctor or Nurse only. */
+  requestLabReportUpload(
+    caller: CallerContext | null,
+    params: { labOrderId: string; fileName: string; contentType: string; byteSize?: number },
+  ): { s3Key: string; contentType: string } {
+    return this.guard(caller, 'UPLOAD', 'LabResult', params.labOrderId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'request lab report upload URL');
+      const order = this.store.labOrders.get(params.labOrderId);
+      if (!order) throw new ValidationError('Lab order not found.');
+      requireSameClinic(c, order.clinicId);
+      return validateLabUploadRequest({
+        clinicId: c.clinicId,
+        patientId: order.patientId,
+        labOrderId: order.id,
+        fileName: params.fileName,
+        contentType: params.contentType,
+        byteSize: params.byteSize,
+      });
+    });
+  }
+
+  /** Records lab result and sets abnormalFlag strictly against entered bounds; Doctor or Nurse only. */
+  recordLabResult(
+    caller: CallerContext | null,
+    payload: Record<string, unknown>,
+  ): LabResultRecord {
+    return this.guard(caller, 'CREATE', 'LabResult', String(payload.labOrderId ?? ''), (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'record lab result');
+      const input = validateLabResultInput(c.clinicId, payload);
+      const order = this.store.labOrders.get(input.labOrderId);
+      if (!order) throw new ValidationError('Lab order not found.');
+      requireSameClinic(c, order.clinicId);
+      const result: LabResultRecord = {
+        id: this.nextId('labres'),
+        clinicId: c.clinicId,
+        labOrderId: order.id,
+        patientId: order.patientId,
+        testName: order.testName,
+        valueText: input.valueText,
+        valueNumeric: input.valueNumeric,
+        unit: input.unit,
+        referenceRange: input.referenceRange,
+        referenceLow: input.referenceLow,
+        referenceHigh: input.referenceHigh,
+        abnormalFlag: input.abnormalFlag,
+        reportS3Key: input.reportS3Key,
+        resultDate: input.resultDate,
+        uploadedById: c.userId,
+      };
+      this.store.labResults.set(result.id, result);
+      this.store.labOrders.set(order.id, { ...order, status: 'Completed' });
+      return result;
     });
   }
 

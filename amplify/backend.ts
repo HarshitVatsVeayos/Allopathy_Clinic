@@ -90,6 +90,22 @@ const fnResource = backend.clinicalOpsHandler as unknown as {
 
 fnResource.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
 
+const labBucket = backend.storage.resources.bucket;
+fnResource.addEnvironment('BUCKET_LAB_REPORTS', labBucket.bucketName);
+labBucket.grantReadWrite(lambda);
+// Why: Flutter Web clients upload and view PDF/image files via short-lived pre-signed URLs,
+// so browser CORS is configured while BlockPublicAccess and SigV4 keep all objects private.
+backend.storage.resources.cfnResources.cfnBucket.corsConfiguration = {
+  corsRules: [
+    {
+      allowedMethods: ['GET', 'PUT', 'HEAD'],
+      allowedOrigins: ['*'],
+      allowedHeaders: ['*'],
+      maxAge: 3000,
+    },
+  ],
+};
+
 // Least-privilege Cognito permissions scoped to this single UserPool so the server can
 // resolve clinicId for AccessTokens and VEAYOS Admin can provision Doctors/Staff.
 lambda.addToRolePolicy(
@@ -127,6 +143,8 @@ const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_PRESCRIPTION_TEMPLATE', 'PrescriptionTemplate', 'readwrite'],
   ['TABLE_STOCK_BATCH', 'StockBatch', 'readwrite'],
   ['TABLE_DISPENSE', 'Dispense', 'write'],
+  ['TABLE_LAB_ORDER', 'LabOrder', 'readwrite'],
+  ['TABLE_LAB_RESULT', 'LabResult', 'readwrite'],
   ['TABLE_BILL', 'Bill', 'readwrite'],
   ['TABLE_PAYMENT', 'Payment', 'readwrite'],
   ['TABLE_AUDIT_LOG', 'AuditLog', 'readwrite'],

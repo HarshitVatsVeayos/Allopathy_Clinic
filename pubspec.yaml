@@ -42,6 +42,8 @@ dependencies:
   amplify_secure_storage: ^0.5.12
   pdf: ^3.11.3
   printing: ^5.14.3
+  file_picker: ^11.0.3
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

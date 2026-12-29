@@ -15,6 +15,7 @@ import {
 import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
+import { handleLabOperation } from './dynamo_lab.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import {
   type AllergyRecord,
@@ -102,6 +103,14 @@ async function executeField(
     case 'recordBillPayment':
     case 'recordBillRefund':
       return handleBillingOperation(caller, field, args);
+    case 'createLabOrderRecord':
+    case 'listClinicLabOrders':
+    case 'updateLabOrderStatus':
+    case 'getLabReportUploadUrl':
+    case 'recordLabResult':
+    case 'listPatientLabResults':
+    case 'getLabReportViewUrl':
+      return handleLabOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }

@@ -344,6 +344,58 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    createLabOrderRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicLabOrders: a
+      .query()
+      .arguments({ patientId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse', 'Receptionist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    updateLabOrderStatus: a
+      .mutation()
+      .arguments({
+        labOrderId: a.id().required(),
+        status: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getLabReportUploadUrl: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordLabResult: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listPatientLabResults: a
+      .query()
+      .arguments({ patientId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getLabReportViewUrl: a
+      .query()
+      .arguments({ labResultId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 
