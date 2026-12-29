@@ -13,6 +13,7 @@ interface AppSyncIdentity {
 }
 
 interface AppSyncEvent {
+  fieldName?: string;
   info?: { fieldName?: string };
   identity?: AppSyncIdentity;
   arguments?: Record<string, unknown>;
@@ -52,7 +53,7 @@ export const handler = async (event: AppSyncEvent): Promise<unknown> => {
     throw new ForbiddenError('Signed-in Cognito user with clinicId and role is required.');
   }
 
-  const field = event.info?.fieldName;
+  const field = event.fieldName ?? event.info?.fieldName;
   const args = event.arguments ?? {};
 
   if (process.env.TABLE_PATIENT) {

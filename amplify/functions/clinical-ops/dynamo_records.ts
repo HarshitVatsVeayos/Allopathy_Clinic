@@ -1,0 +1,207 @@
+// File: amplify/functions/clinical-ops/dynamo_records.ts
+// Purpose: Server-enforced DynamoDB CRUD operations with clinicId isolation and DPDP masking.
+
+import { randomUUID } from 'node:crypto';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  ScanCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+
+import { maskPatientForRole, requireRole, requireSameClinic } from './authz.ts';
+import {
+  type CallerContext,
+  ForbiddenError,
+  type PatientRecord,
+  ValidationError,
+  type VisitRecord,
+} from './types.ts';
+
+const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+function tbl(envKey: string): string {
+  const name = process.env[envKey];
+  if (!name) throw new Error(`Missing table env var: ${envKey}`);
+  return name;
+}
+
+function parseJson(raw: unknown): Record<string, unknown> {
+  if (typeof raw === 'string') return JSON.parse(raw) as Record<string, unknown>;
+  if (raw && typeof raw === 'object') return raw as Record<string, unknown>;
+  return {};
+}
+
+/** Handles record-level queries and mutations not covered by workflow mutations. */
+export async function handleRecordOperation(
+  caller: CallerContext,
+  field: string | undefined,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  switch (field) {
+    case 'getPatientRecord': {
+      requireRole(caller, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: String(args.patientId ?? '') } }));
+      const patient = res.Item as PatientRecord | undefined;
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(caller, patient.clinicId);
+      return maskPatientForRole(patient, caller.role);
+    }
+    case 'createPatientRecord': {
+      requireRole(caller, ['Admin', 'Doctor', 'Receptionist'], 'create patient');
+      const payload = parseJson(args.payloadJson);
+      const now = new Date().toISOString();
+      const item = {
+        ...payload,
+        id: randomUUID(),
+        clinicId: caller.clinicId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_PATIENT'), Item: item }));
+      return item;
+    }
+    case 'updatePatientRecord': {
+      requireRole(caller, ['Admin', 'Doctor', 'Receptionist'], 'update patient');
+      const id = String(args.patientId ?? '');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id } }));
+      const existing = res.Item as PatientRecord | undefined;
+      if (!existing) throw new ValidationError('Patient not found.');
+      requireSameClinic(caller, existing.clinicId);
+      const payload = parseJson(args.payloadJson);
+      const updated = { ...existing, ...payload, id, clinicId: caller.clinicId, updatedAt: new Date().toISOString() };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_PATIENT'), Item: updated }));
+      return updated;
+    }
+    case 'addAllergyRecord': {
+      requireRole(caller, ['Doctor', 'Nurse'], 'add allergy');
+      const payload = parseJson(args.payloadJson);
+      const patientId = String(payload.patientId ?? '');
+      const pRes = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: patientId } }));
+      const patient = pRes.Item as PatientRecord | undefined;
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(caller, patient.clinicId);
+      const now = new Date().toISOString();
+      const item = { ...payload, id: randomUUID(), clinicId: caller.clinicId, recordedById: caller.userId, createdAt: now, updatedAt: now };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_ALLERGY'), Item: item }));
+      return item;
+    }
+    case 'createVisitRecord': {
+      requireRole(caller, ['Doctor'], 'create visit');
+      const payload = parseJson(args.payloadJson);
+      const now = new Date().toISOString();
+      const item = {
+        ...payload,
+        id: randomUUID(),
+        clinicId: caller.clinicId,
+        doctorId: caller.userId,
+        version: 1,
+        status: payload.status === 'Signed' ? 'Signed' : 'Draft',
+        createdAt: now,
+        updatedAt: now,
+      };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_VISIT'), Item: item }));
+      return item;
+    }
+    case 'updateDraftVisit': {
+      requireRole(caller, ['Doctor'], 'update visit');
+      const id = String(args.visitId ?? '');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id } }));
+      const visit = res.Item as VisitRecord | undefined;
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(caller, visit.clinicId);
+      if (visit.status !== 'Draft') throw new ValidationError('Signed visits cannot be edited; create a correction version.');
+      const payload = parseJson(args.payloadJson);
+      const now = new Date().toISOString();
+      await doc.send(
+        new UpdateCommand({
+          TableName: tbl('TABLE_VISIT'),
+          Key: { id },
+          UpdateExpression: 'SET chiefComplaint = :cc, advice = :adv, updatedAt = :now',
+          ExpressionAttributeValues: { ':cc': payload.chiefComplaint ?? visit.chiefComplaint ?? null, ':adv': payload.advice ?? visit.advice ?? null, ':now': now },
+        }),
+      );
+      return { ...visit, ...payload, updatedAt: now };
+    }
+    case 'getVisitRecord': {
+      requireRole(caller, ['Doctor', 'Nurse'], 'read visit');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: String(args.visitId ?? '') } }));
+      const visit = res.Item as VisitRecord | undefined;
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(caller, visit.clinicId);
+      return visit;
+    }
+    case 'writePrivateNote': {
+      requireRole(caller, ['Doctor'], 'write private note');
+      const visitId = String(args.visitId ?? '');
+      const vRes = await doc.send(new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: visitId } }));
+      const visit = vRes.Item as VisitRecord | undefined;
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(caller, visit.clinicId);
+      const now = new Date().toISOString();
+      const item = { id: randomUUID(), clinicId: caller.clinicId, visitId, doctorId: caller.userId, noteText: String(args.noteText ?? ''), createdAt: now, updatedAt: now };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_PRIVATE_NOTE'), Item: item }));
+      return item;
+    }
+    case 'readPrivateNote': {
+      requireRole(caller, ['Doctor'], 'read private note');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PRIVATE_NOTE'), Key: { id: String(args.noteId ?? '') } }));
+      const note = res.Item as { clinicId: string } | undefined;
+      if (!note) throw new ValidationError('Private note not found.');
+      requireSameClinic(caller, note.clinicId);
+      return note;
+    }
+    case 'createPrescriptionDraft': {
+      requireRole(caller, ['Doctor'], 'create prescription');
+      const payload = parseJson(args.payloadJson);
+      const now = new Date().toISOString();
+      const item = {
+        ...payload,
+        id: randomUUID(),
+        clinicId: caller.clinicId,
+        doctorId: caller.userId,
+        status: 'Draft',
+        dispenseStatus: 'Pending',
+        itemsJson: typeof payload.itemsJson === 'string' ? payload.itemsJson : JSON.stringify(payload.items ?? []),
+        createdAt: now,
+        updatedAt: now,
+      };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_PRESCRIPTION'), Item: item }));
+      return item;
+    }
+    case 'getPrescriptionRecord': {
+      requireRole(caller, ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist'], 'read prescription');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PRESCRIPTION'), Key: { id: String(args.prescriptionId ?? '') } }));
+      const rx = res.Item as { clinicId: string; status: string } | undefined;
+      if (!rx) throw new ValidationError('Prescription not found.');
+      requireSameClinic(caller, rx.clinicId);
+      if (caller.role === 'Pharmacist' && rx.status !== 'Signed') {
+        throw new ForbiddenError('Pharmacist can only view finalised (Signed) prescriptions.');
+      }
+      return rx;
+    }
+    case 'createStockBatchRecord': {
+      requireRole(caller, ['Pharmacist'], 'create stock batch');
+      const payload = parseJson(args.payloadJson);
+      const now = new Date().toISOString();
+      const item = { ...payload, id: randomUUID(), clinicId: caller.clinicId, createdAt: now, updatedAt: now };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_STOCK_BATCH'), Item: item }));
+      return item;
+    }
+    case 'listClinicAuditLogs': {
+      requireRole(caller, ['Admin'], 'read audit log');
+      const res = await doc.send(
+        new ScanCommand({
+          TableName: tbl('TABLE_AUDIT_LOG'),
+          FilterExpression: 'clinicId = :c',
+          ExpressionAttributeValues: { ':c': caller.clinicId },
+        }),
+      );
+      return res.Items ?? [];
+    }
+    default:
+      throw new ForbiddenError(`Unsupported operation: ${String(field)}`);
+  }
+}

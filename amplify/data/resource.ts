@@ -16,12 +16,107 @@ export const clinicalOpsHandler = defineFunction({
   resourceGroupName: 'data',
 });
 
+const allRoles = ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'];
+
 const schema = a
   .schema({
     ...clinicalModels,
     ...opsModels,
 
-    // Server-enforced custom operations (clinicId comes from Cognito claims, never client args).
+    // Server-enforced queries (clinicId derived from Cognito, DPDP masking applied).
+    getPatientRecord: a
+      .query()
+      .arguments({ patientId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(allRoles)])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getVisitRecord: a
+      .query()
+      .arguments({ visitId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    readPrivateNote: a
+      .query()
+      .arguments({ noteId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getPrescriptionRecord: a
+      .query()
+      .arguments({ prescriptionId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [
+        allow.groups(['Doctor', 'Nurse', 'Receptionist', 'Pharmacist']),
+      ])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicAuditLogs: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Admin')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    // Server-enforced mutations.
+    createPatientRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Doctor', 'Receptionist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    updatePatientRecord: a
+      .mutation()
+      .arguments({ patientId: a.id().required(), payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Doctor', 'Receptionist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    addAllergyRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createVisitRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    updateDraftVisit: a
+      .mutation()
+      .arguments({ visitId: a.id().required(), payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    writePrivateNote: a
+      .mutation()
+      .arguments({ visitId: a.id().required(), noteText: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createPrescriptionDraft: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createStockBatchRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
     createQueueToken: a
       .mutation()
       .arguments({
@@ -65,13 +160,9 @@ const schema = a
 
     createOrPayBill: a
       .mutation()
-      .arguments({
-        payloadJson: a.json().required(),
-      })
+      .arguments({ payloadJson: a.json().required() })
       .returns(a.json())
-      .authorization((allow) => [
-        allow.groups(['Admin', 'Receptionist', 'Pharmacist']),
-      ])
+      .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);

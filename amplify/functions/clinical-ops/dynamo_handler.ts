@@ -14,6 +14,7 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
+import { handleRecordOperation } from './dynamo_records.ts';
 import {
   type AllergyRecord,
   type BillLineItem,
@@ -100,7 +101,7 @@ async function executeField(
     case 'createOrPayBill':
       return createBill(caller, (args.payloadJson as { patientId?: string; items?: BillLineItem[] }) ?? {});
     default:
-      throw new ForbiddenError(`Unsupported operation: ${String(field)}`);
+      return handleRecordOperation(caller, field, args);
   }
 }
 
