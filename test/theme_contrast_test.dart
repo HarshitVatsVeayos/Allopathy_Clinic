@@ -40,7 +40,7 @@ List<String> _checkPalette(String themeName, VeayosColors c) {
     ('textCritical on statusCriticalBg', c.textCritical, c.statusCriticalBg),
     ('textWarning on statusWarningBg', c.textWarning, c.statusWarningBg),
     ('textSuccess on statusSuccessBg', c.textSuccess, c.statusSuccessBg),
-    ('textInverse on surfaceBrand', c.textInverse, c.surfaceBrand),
+    ('textOnBrand on surfaceBrand', c.textOnBrand, c.surfaceBrand),
     ('textInverse on actionPrimary', c.textInverse, c.actionPrimary),
     ('textInverse on actionAccent', c.textInverse, c.actionAccent),
     ('textInverse on actionCritical', c.textInverse, c.actionCritical),

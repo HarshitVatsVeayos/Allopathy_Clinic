@@ -15,7 +15,7 @@
   --veayos-blue-100: #DCEAF8;
   --veayos-blue-50: #EEF5FB;
   --veayos-teal-800: #0A556E;
-  --veayos-teal-700: #0D8A82;
+  --veayos-teal-700: #0B7A73;
   --veayos-teal-600: #119E95;
   --veayos-teal-500: #129E8A;
   --veayos-teal-300: #7FD0C4;
@@ -61,7 +61,8 @@
   --veayos-color-text-primary: var(--veayos-navy-800); /* Default body and heading text */
   --veayos-color-text-secondary: var(--veayos-slate-600); /* Labels, supporting copy, metadata */
   --veayos-color-text-tertiary: var(--veayos-slate-500); /* Timestamps, hints, placeholder */
-  --veayos-color-text-inverse: var(--veayos-white); /* Text on brand or dark surfaces */
+  --veayos-color-text-inverse: var(--veayos-white); /* Text on action buttons */
+  --veayos-color-text-on-brand: var(--veayos-white); /* Text on brand/nav surfaces */
   --veayos-color-text-brand: var(--veayos-blue-700); /* Links and brand-weighted labels */
   --veayos-color-text-accent: var(--veayos-teal-700); /* Accent emphasis. AA-safe teal. */
   --veayos-color-text-critical: var(--veayos-red-700); /* Allergy, contraindication, destructive */
@@ -200,6 +201,7 @@
   --veayos-color-text-secondary: var(--veayos-dark-slate-300);
   --veayos-color-text-tertiary: var(--veayos-dark-slate-400);
   --veayos-color-text-inverse: var(--veayos-dark-canvas);
+  --veayos-color-text-on-brand: var(--veayos-dark-slate-50);
   --veayos-color-text-brand: var(--veayos-dark-blue-400);
   --veayos-color-text-accent: var(--veayos-dark-teal-400);
   --veayos-color-text-critical: var(--veayos-dark-red-400);

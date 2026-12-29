@@ -21,7 +21,7 @@ abstract final class VeayosPrimitives {
   static const Color blue50 = Color(0xFFEEF5FB);
 
   static const Color teal800 = Color(0xFF0A556E);
-  static const Color teal700 = Color(0xFF0D8A82);
+  static const Color teal700 = Color(0xFF0B7A73);
   static const Color teal600 = Color(0xFF119E95);
   static const Color teal500 = Color(0xFF129E8A);
   static const Color teal300 = Color(0xFF7FD0C4);

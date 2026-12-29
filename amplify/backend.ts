@@ -73,9 +73,16 @@ const fnResource = backend.clinicalOpsHandler as unknown as {
 };
 
 const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
+  ['TABLE_CLINIC', 'Clinic', 'readwrite'],
+  ['TABLE_STAFF', 'Staff', 'readwrite'],
   ['TABLE_PATIENT', 'Patient', 'readwrite'],
   ['TABLE_ALLERGY', 'Allergy', 'readwrite'],
+  ['TABLE_CHRONIC_CONDITION', 'ChronicCondition', 'readwrite'],
+  ['TABLE_FAMILY_HISTORY', 'FamilyHistory', 'readwrite'],
+  ['TABLE_CURRENT_MEDICINE', 'CurrentMedicine', 'readwrite'],
+  ['TABLE_APPOINTMENT', 'Appointment', 'readwrite'],
   ['TABLE_QUEUE_ENTRY', 'QueueEntry', 'readwrite'],
+  ['TABLE_VITALS', 'Vitals', 'readwrite'],
   ['TABLE_VISIT', 'Visit', 'readwrite'],
   ['TABLE_PRIVATE_NOTE', 'VisitPrivateNote', 'readwrite'],
   ['TABLE_PRESCRIPTION', 'Prescription', 'readwrite'],

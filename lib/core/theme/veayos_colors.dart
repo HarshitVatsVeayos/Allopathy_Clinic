@@ -24,6 +24,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
     required this.textSecondary,
     required this.textTertiary,
     required this.textInverse,
+    required this.textOnBrand,
     required this.textBrand,
     required this.textAccent,
     required this.textCritical,
@@ -76,6 +77,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
     textSecondary: VeayosPrimitives.slate600,
     textTertiary: VeayosPrimitives.slate500,
     textInverse: VeayosPrimitives.white,
+    textOnBrand: VeayosPrimitives.white,
     textBrand: VeayosPrimitives.blue700,
     textAccent: VeayosPrimitives.teal700,
     textCritical: VeayosPrimitives.red700,
@@ -128,6 +130,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
     textSecondary: VeayosPrimitives.darkSlate300,
     textTertiary: VeayosPrimitives.darkSlate400,
     textInverse: VeayosPrimitives.darkCanvas,
+    textOnBrand: VeayosPrimitives.darkSlate50,
     textBrand: VeayosPrimitives.darkBlue400,
     textAccent: VeayosPrimitives.darkTeal400,
     textCritical: VeayosPrimitives.darkRed400,
@@ -179,6 +182,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
   final Color textSecondary;
   final Color textTertiary;
   final Color textInverse;
+  final Color textOnBrand;
   final Color textBrand;
   final Color textAccent;
   final Color textCritical;
@@ -235,6 +239,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
     Color? textSecondary,
     Color? textTertiary,
     Color? textInverse,
+    Color? textOnBrand,
     Color? textBrand,
     Color? textAccent,
     Color? textCritical,
@@ -285,6 +290,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
       textSecondary: textSecondary ?? this.textSecondary,
       textTertiary: textTertiary ?? this.textTertiary,
       textInverse: textInverse ?? this.textInverse,
+      textOnBrand: textOnBrand ?? this.textOnBrand,
       textBrand: textBrand ?? this.textBrand,
       textAccent: textAccent ?? this.textAccent,
       textCritical: textCritical ?? this.textCritical,
@@ -348,6 +354,7 @@ class VeayosColors extends ThemeExtension<VeayosColors> {
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
       textInverse: Color.lerp(textInverse, other.textInverse, t)!,
+      textOnBrand: Color.lerp(textOnBrand, other.textOnBrand, t)!,
       textBrand: Color.lerp(textBrand, other.textBrand, t)!,
       textAccent: Color.lerp(textAccent, other.textAccent, t)!,
       textCritical: Color.lerp(textCritical, other.textCritical, t)!,

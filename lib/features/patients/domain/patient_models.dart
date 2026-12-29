@@ -1,0 +1,103 @@
+// File: lib/features/patients/domain/patient_models.dart
+// Purpose: Domain models for Patient demographics and clinical history items.
+
+/// Patient demographic record (identity fields may be DPDP-masked by the server).
+class PatientModel {
+  /// Creates a [PatientModel].
+  const PatientModel({
+    required this.id,
+    required this.clinicId,
+    required this.uhid,
+    required this.name,
+    required this.ageYears,
+    required this.sex,
+    required this.phone,
+    this.address,
+    this.abhaNumber,
+  });
+
+  /// Parses a JSON map returned by the server.
+  factory PatientModel.fromJson(Map<String, dynamic> json) => PatientModel(
+    id: json['id'] as String? ?? '',
+    clinicId: json['clinicId'] as String? ?? '',
+    uhid: json['uhid'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    ageYears: (json['ageYears'] as num?)?.toInt() ?? 0,
+    sex: json['sex'] as String? ?? 'Other',
+    phone: json['phone'] as String? ?? '',
+    address: json['address'] as String?,
+    abhaNumber: json['abhaNumber'] as String?,
+  );
+
+  final String id;
+  final String clinicId;
+  final String uhid;
+  final String name;
+  final int ageYears;
+  final String sex;
+  final String phone;
+  final String? address;
+  final String? abhaNumber;
+}
+
+/// Recorded patient allergy.
+class AllergyModel {
+  /// Creates an [AllergyModel].
+  const AllergyModel({
+    required this.id,
+    required this.allergen,
+    required this.type,
+    required this.severity,
+  });
+
+  /// Parses a JSON map returned by the server.
+  factory AllergyModel.fromJson(Map<String, dynamic> json) => AllergyModel(
+    id: json['id'] as String? ?? '',
+    allergen: json['allergen'] as String? ?? '',
+    type: json['type'] as String? ?? 'Drug',
+    severity: json['severity'] as String? ?? 'Mild',
+  );
+
+  final String id;
+  final String allergen;
+  final String type;
+  final String severity;
+}
+
+/// Recorded chronic condition.
+class ChronicConditionModel {
+  /// Creates a [ChronicConditionModel].
+  const ChronicConditionModel({
+    required this.id,
+    required this.conditionName,
+    required this.status,
+  });
+
+  /// Parses a JSON map returned by the server.
+  factory ChronicConditionModel.fromJson(Map<String, dynamic> json) =>
+      ChronicConditionModel(
+        id: json['id'] as String? ?? '',
+        conditionName: json['conditionName'] as String? ?? '',
+        status: json['status'] as String? ?? 'Active',
+      );
+
+  final String id;
+  final String conditionName;
+  final String status;
+}
+
+/// Clinical history bundle for Nurse and Doctor roles.
+class PatientClinicalHistory {
+  /// Creates a [PatientClinicalHistory].
+  const PatientClinicalHistory({
+    this.allergies = const [],
+    this.chronicConditions = const [],
+    this.familyHistory = const [],
+    this.currentMedicines = const [],
+  });
+
+  final List<AllergyModel> allergies;
+  final List<ChronicConditionModel> chronicConditions;
+  final List<Map<String, dynamic>> familyHistory;
+  final List<Map<String, dynamic>> currentMedicines;
+}

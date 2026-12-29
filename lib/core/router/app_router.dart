@@ -1,0 +1,84 @@
+// File: lib/core/router/app_router.dart
+// Purpose: go_router configuration with authentication and role-based route guards.
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/admin/presentation/admin_screen.dart';
+import '../../features/auth/data/auth_repository.dart';
+import '../../features/auth/domain/auth_models.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/patients/presentation/patients_screen.dart';
+import '../../features/queue/presentation/queue_screen.dart';
+import '../../features/vitals/presentation/vitals_screen.dart';
+import '../preview/component_preview_screen.dart';
+import 'app_shell.dart';
+
+/// Provides the [GoRouter] configured with Cognito auth and role guards.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final authState = ref.watch(authControllerProvider);
+
+  return GoRouter(
+    initialLocation: '/login',
+    redirect: (context, state) {
+      if (authState.isLoading) return null;
+      final session = authState.valueOrNull;
+      final onLogin = state.matchedLocation == '/login';
+
+      if (session == null) {
+        return onLogin ? null : '/login';
+      }
+      if (onLogin) {
+        return _homeForRole(session.role);
+      }
+
+      // Why: Prevent roles from opening routes they are not permitted to access.
+      final loc = state.matchedLocation;
+      if (loc.startsWith('/admin') && session.role != ClinicRole.admin) {
+        return _homeForRole(session.role);
+      }
+      if (loc.startsWith('/vitals') &&
+          session.role != ClinicRole.doctor &&
+          session.role != ClinicRole.nurse) {
+        return _homeForRole(session.role);
+      }
+      if (loc.startsWith('/queue') &&
+          (session.role == ClinicRole.admin ||
+              session.role == ClinicRole.pharmacist)) {
+        return _homeForRole(session.role);
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      ShellRoute(
+        builder: (context, state, child) => AppShell(child: child),
+        routes: [
+          GoRoute(path: '/queue', builder: (_, __) => const QueueScreen()),
+          GoRoute(
+            path: '/patients',
+            builder: (_, __) => const PatientsScreen(),
+          ),
+          GoRoute(path: '/vitals', builder: (_, __) => const VitalsScreen()),
+          GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
+          GoRoute(
+            path: '/preview',
+            builder: (context, state) => Consumer(
+              builder: (context, ref, _) => ComponentPreviewScreen(
+                isDarkMode: ref.watch(isDarkModeProvider),
+                onToggleTheme: (v) =>
+                    ref.read(isDarkModeProvider.notifier).state = v,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+String _homeForRole(ClinicRole role) => switch (role) {
+  ClinicRole.admin => '/admin',
+  ClinicRole.pharmacist => '/patients',
+  _ => '/queue',
+};

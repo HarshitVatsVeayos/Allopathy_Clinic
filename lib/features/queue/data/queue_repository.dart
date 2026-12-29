@@ -1,0 +1,136 @@
+// File: lib/features/queue/data/queue_repository.dart
+// Purpose: Queue and Appointment repository calling server-enforced AppSync operations.
+
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/amplify_service.dart';
+import '../../auth/data/auth_repository.dart';
+import '../domain/queue_models.dart';
+
+/// Contract for OPD queue and appointment operations.
+abstract class QueueRepository {
+  /// Lists queue entries for the clinic (defaults to today IST on server).
+  Future<List<QueueEntryModel>> listQueue({String? queueDate});
+
+  /// Issues a walk-in or appointment token (server prevents duplicates in IST).
+  Future<QueueEntryModel> createToken({
+    required String patientId,
+    required String doctorId,
+  });
+
+  /// Updates queue status (`Waiting`, `InConsult`, `Done`, `NoShow`).
+  Future<void> updateStatus({
+    required String queueEntryId,
+    required String status,
+  });
+
+  /// Lists appointments for the clinic.
+  Future<List<AppointmentModel>> listAppointments();
+
+  /// Schedules a new appointment.
+  Future<void> createAppointment({
+    required String patientId,
+    required String doctorId,
+    required String scheduledAt,
+    String? reason,
+  });
+}
+
+/// Amplify AppSync implementation of [QueueRepository].
+class AmplifyQueueRepository implements QueueRepository {
+  /// Creates an [AmplifyQueueRepository].
+  AmplifyQueueRepository(this._amplify);
+
+  final AmplifyService _amplify;
+
+  @override
+  Future<List<QueueEntryModel>> listQueue({String? queueDate}) async {
+    final data = await _amplify.executeGraphQL(
+      document: r'query($d: String) { listClinicQueueEntries(queueDate: $d) }',
+      fieldName: 'listClinicQueueEntries',
+      variables: {if (queueDate != null) 'd': queueDate},
+    );
+    return (data as List<dynamic>? ?? [])
+        .map(
+          (e) => QueueEntryModel.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
+  }
+
+  @override
+  Future<QueueEntryModel> createToken({
+    required String patientId,
+    required String doctorId,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }',
+      fieldName: 'createQueueToken',
+      variables: {'p': patientId, 'd': doctorId},
+      isMutation: true,
+    );
+    return QueueEntryModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<void> updateStatus({
+    required String queueEntryId,
+    required String status,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $s: String!) { updateQueueEntryStatus(queueEntryId: $id, status: $s) }',
+      fieldName: 'updateQueueEntryStatus',
+      variables: {'id': queueEntryId, 's': status},
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<List<AppointmentModel>> listAppointments() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { listClinicAppointments }',
+      fieldName: 'listClinicAppointments',
+    );
+    return (data as List<dynamic>? ?? [])
+        .map(
+          (e) => AppointmentModel.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> createAppointment({
+    required String patientId,
+    required String doctorId,
+    required String scheduledAt,
+    String? reason,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }',
+      fieldName: 'createAppointmentRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'doctorId': doctorId,
+          'scheduledAt': scheduledAt,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+        }),
+      },
+      isMutation: true,
+    );
+  }
+}
+
+/// Repository provider for queue & appointments.
+final queueRepositoryProvider = Provider<QueueRepository>(
+  (ref) => AmplifyQueueRepository(ref.watch(amplifyServiceProvider)),
+);
+
+/// Reactive live queue provider.
+final queueListProvider = FutureProvider<List<QueueEntryModel>>(
+  (ref) => ref.watch(queueRepositoryProvider).listQueue(),
+);

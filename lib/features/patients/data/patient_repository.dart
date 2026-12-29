@@ -1,0 +1,178 @@
+// File: lib/features/patients/data/patient_repository.dart
+// Purpose: Patient repository communicating with server-enforced AppSync operations.
+
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/amplify_service.dart';
+import '../../auth/data/auth_repository.dart';
+import '../domain/patient_models.dart';
+
+/// Contract for patient demographics and clinical history access.
+abstract class PatientRepository {
+  /// Lists patients belonging to the signed-in user's clinic.
+  Future<List<PatientModel>> listPatients();
+
+  /// Creates a new patient record.
+  Future<PatientModel> createPatient({
+    required String uhid,
+    required String name,
+    required int ageYears,
+    required String sex,
+    required String phone,
+    String? address,
+    String? abhaNumber,
+  });
+
+  /// Loads clinical history (Nurse & Doctor only).
+  Future<PatientClinicalHistory> getClinicalHistory(String patientId);
+
+  /// Adds an allergy (Nurse & Doctor only).
+  Future<void> addAllergy({
+    required String patientId,
+    required String allergen,
+    required String type,
+    required String severity,
+  });
+
+  /// Adds a chronic condition (Nurse & Doctor only).
+  Future<void> addChronicCondition({
+    required String patientId,
+    required String conditionName,
+    required String status,
+  });
+}
+
+/// Amplify AppSync implementation of [PatientRepository].
+class AmplifyPatientRepository implements PatientRepository {
+  /// Creates an [AmplifyPatientRepository].
+  AmplifyPatientRepository(this._amplify);
+
+  final AmplifyService _amplify;
+
+  @override
+  Future<List<PatientModel>> listPatients() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { listClinicPatients }',
+      fieldName: 'listClinicPatients',
+    );
+    final list = (data as List<dynamic>? ?? []);
+    return list
+        .map((e) => PatientModel.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  @override
+  Future<PatientModel> createPatient({
+    required String uhid,
+    required String name,
+    required int ageYears,
+    required String sex,
+    required String phone,
+    String? address,
+    String? abhaNumber,
+  }) async {
+    final payload = jsonEncode({
+      'uhid': uhid,
+      'name': name,
+      'ageYears': ageYears,
+      'sex': sex,
+      'phone': phone,
+      if (address != null && address.isNotEmpty) 'address': address,
+      if (abhaNumber != null && abhaNumber.isNotEmpty) 'abhaNumber': abhaNumber,
+    });
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }',
+      fieldName: 'createPatientRecord',
+      variables: {'p': payload},
+      isMutation: true,
+    );
+    return PatientModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<PatientClinicalHistory> getClinicalHistory(String patientId) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'query($id: ID!) { getPatientClinicalHistory(patientId: $id) }',
+      fieldName: 'getPatientClinicalHistory',
+      variables: {'id': patientId},
+    );
+    final map = Map<String, dynamic>.from(data as Map? ?? {});
+    return PatientClinicalHistory(
+      allergies: (map['allergies'] as List<dynamic>? ?? [])
+          .map(
+            (e) => AllergyModel.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
+          .toList(),
+      chronicConditions: (map['chronicConditions'] as List<dynamic>? ?? [])
+          .map(
+            (e) => ChronicConditionModel.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList(),
+      familyHistory: (map['familyHistory'] as List<dynamic>? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      currentMedicines: (map['currentMedicines'] as List<dynamic>? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+    );
+  }
+
+  @override
+  Future<void> addAllergy({
+    required String patientId,
+    required String allergen,
+    required String type,
+    required String severity,
+  }) async {
+    await _amplify.executeGraphQL(
+      document: r'mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }',
+      fieldName: 'addAllergyRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'allergen': allergen,
+          'type': type,
+          'severity': severity,
+        }),
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<void> addChronicCondition({
+    required String patientId,
+    required String conditionName,
+    required String status,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }',
+      fieldName: 'addChronicConditionRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'conditionName': conditionName,
+          'status': status,
+        }),
+      },
+      isMutation: true,
+    );
+  }
+}
+
+/// Repository provider for patient operations.
+final patientRepositoryProvider = Provider<PatientRepository>(
+  (ref) => AmplifyPatientRepository(ref.watch(amplifyServiceProvider)),
+);
+
+/// Reactive patient list provider for the clinic.
+final patientListProvider = FutureProvider<List<PatientModel>>(
+  (ref) => ref.watch(patientRepositoryProvider).listPatients(),
+);

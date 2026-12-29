@@ -12,6 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import { maskPatientForRole, requireRole, requireSameClinic } from './authz.ts';
+import { handleA4Operation } from './dynamo_a4.ts';
 import {
   type CallerContext,
   ForbiddenError,
@@ -202,6 +203,6 @@ export async function handleRecordOperation(
       return res.Items ?? [];
     }
     default:
-      throw new ForbiddenError(`Unsupported operation: ${String(field)}`);
+      return handleA4Operation(caller, field, args);
   }
 }

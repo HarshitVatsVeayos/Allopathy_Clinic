@@ -210,9 +210,63 @@ async function main() {
     }),
   );
 
-  // 7. Queue + Bill + AuditLog persistence
-  expectAllowed('Receptionist: createQueueToken', await gql(tokens['clinic-a'].Receptionist, `mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }`, { p: patAId, d: 'user-a-doctor' }));
+  // 7. Queue + Bill + AuditLog persistence + Cross-clinic queue/signing/dispensing/billing
+  const qARes = await gql(tokens['clinic-a'].Receptionist, `mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }`, { p: patAId, d: 'user-a-doctor' });
+  expectAllowed('Receptionist: createQueueToken', qARes);
+  const qAId = parseField(qARes, 'createQueueToken')?.id;
   expectDenied('Queue: duplicate active token same IST day blocked', await gql(tokens['clinic-a'].Receptionist, `mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }`, { p: patAId, d: 'user-a-doctor' }));
+
+  // Missing cross-clinic tests for queue, signing, dispensing, billing
+  expectDenied('Cross-clinic Queue: Receptionist B cannot createQueueToken for patA', await gql(tokens['clinic-b'].Receptionist, `mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }`, { p: patAId, d: 'user-b-doctor' }));
+  if (qAId) {
+    expectDenied('Cross-clinic Queue: Receptionist B cannot updateQueueEntryStatus on Clinic A queue', await gql(tokens['clinic-b'].Receptionist, `mutation($id: ID!, $s: String!) { updateQueueEntryStatus(queueEntryId: $id, status: $s) }`, { id: qAId, s: 'Done' }));
+  }
+  expectDenied('Cross-clinic Signing: Doctor B cannot signPrescription in Clinic A', await gql(tokens['clinic-b'].Doctor, `mutation($id: ID!) { signPrescription(prescriptionId: $id) }`, { id: rxId }));
+  expectDenied('Cross-clinic Dispensing: Pharmacist B cannot dispensePrescription in Clinic A', await gql(tokens['clinic-b'].Pharmacist, `mutation($id: ID!, $items: AWSJSON!) { dispensePrescription(prescriptionId: $id, itemsJson: $items) }`, { id: rxId, items: JSON.stringify([{ medicineId: 'med-amox', stockBatchId: batchId, quantityDispensed: 1 }]) }));
+  expectDenied('Cross-clinic Billing: Receptionist B cannot createOrPayBill for patA', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, items: [{ description: 'Consult', qty: 1, unitPricePaise: 50000, discountPaise: 0, gstPct: 0 }] }) }));
+
+  // 8. A4 Operations: Clinic, Staff, Patient List, History, Appointments, Queue Status, Vitals
+  expectDenied('Signed-out: getClinicSettings rejected', await gql(null, `query { getClinicSettings }`));
+  expectAllowed('Clinic Settings: Doctor reads own clinic', await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`));
+  expectDenied('Clinic Settings: Doctor cannot updateClinicSettings', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { updateClinicSettings(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Hack', defaultConsultFeePaise: 100 }) }));
+  expectAllowed('Clinic Settings: Admin updatesClinicSettings', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { updateClinicSettings(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Test Clinic A', defaultConsultFeePaise: 50000 }) }));
+
+  expectDenied('Staff: Receptionist cannot listClinicStaff', await gql(tokens['clinic-a'].Receptionist, `query { listClinicStaff }`));
+  expectAllowed('Staff: Admin creates & lists Staff', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Test Nurse', email: 'nurse@clinic-a.veayos.test', role: 'Nurse' }) }));
+  expectAllowed('Staff: Admin lists Clinic A Staff', await gql(tokens['clinic-a'].Admin, `query { listClinicStaff }`));
+
+  const patListA = await gql(tokens['clinic-a'].Nurse, `query { listClinicPatients }`);
+  expectAllowed('Patients: Nurse lists Clinic A patients', patListA);
+  const patListItems = parseField(patListA, 'listClinicPatients') ?? [];
+  record('Patients: listClinicPatients excludes clinic-b and masks Nurse PII', patListItems.every((x) => x.clinicId === 'clinic-a') && patListItems.some((x) => x.phone === '••••••0001'), `count=${patListItems.length}`);
+
+  // Clinical history (ChronicCondition, FamilyHistory, CurrentMedicine)
+  expectDenied('History: Receptionist cannot addChronicConditionRecord', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, conditionName: 'Diabetes', status: 'Active' }) }));
+  expectDenied('History: Admin cannot getPatientClinicalHistory', await gql(tokens['clinic-a'].Admin, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId }));
+  expectDenied('Cross-clinic History: Doctor B cannot getPatientClinicalHistory for patA', await gql(tokens['clinic-b'].Doctor, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId }));
+  expectAllowed('History: Nurse adds ChronicCondition', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, conditionName: 'Diabetes', status: 'Active' }) }));
+  expectAllowed('History: Doctor adds FamilyHistory', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { addFamilyHistoryRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, relation: 'Father', condition: 'Hypertension' }) }));
+  expectAllowed('History: Nurse adds CurrentMedicine', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { addCurrentMedicineRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, medicineName: 'Metformin 500', dose: '500mg', frequency: '1-0-1', isActive: true }) }));
+  const histRes = await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId });
+  expectAllowed('History: Doctor reads clinical history', histRes);
+
+  // Appointments & Queue list/status
+  expectDenied('Appointments: Pharmacist cannot createAppointmentRecord', await gql(tokens['clinic-a'].Pharmacist, `mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, doctorId: 'user-a-doc', scheduledAt: '2026-12-30T10:00:00Z' }) }));
+  expectAllowed('Appointments: Receptionist creates Appointment', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, doctorId: 'user-a-doc', scheduledAt: '2026-12-30T10:00:00Z' }) }));
+  expectAllowed('Queue: Nurse lists Clinic A queue', await gql(tokens['clinic-a'].Nurse, `query { listClinicQueueEntries }`));
+  if (qAId) {
+    expectAllowed('Queue: Doctor updates queue status to InConsult', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!, $s: String!) { updateQueueEntryStatus(queueEntryId: $id, status: $s) }`, { id: qAId, s: 'InConsult' }));
+  }
+
+  // Vitals
+  expectDenied('Vitals: Receptionist cannot recordVitalsRecord', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
+  expectDenied('Vitals: Admin cannot getVitalsHistory', await gql(tokens['clinic-a'].Admin, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
+  expectDenied('Cross-clinic Vitals: Nurse B cannot recordVitalsRecord for patA', await gql(tokens['clinic-b'].Nurse, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
+  const vitRes = await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 128, bpDiastolic: 84, pulseBpm: 82, tempF: 98.4, spo2Pct: 98, weightKg: 62, heightCm: 165 }) });
+  expectAllowed('Vitals: Nurse records Vitals (BMI auto-calculated)', vitRes);
+  const vit = parseField(vitRes, 'recordVitalsRecord');
+  record('Persistence: Vitals BMI auto-calculated', typeof vit?.bmi === 'number' && vit.bmi > 20, `bmi=${vit?.bmi}`);
+  expectAllowed('Vitals: Doctor reads Vitals history', await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
 
   const billRes = await gql(
     tokens['clinic-a'].Receptionist,
