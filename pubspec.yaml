@@ -39,6 +39,7 @@ dependencies:
   amplify_flutter: ^2.6.1
   amplify_auth_cognito: ^2.6.1
   amplify_api: ^2.6.1
+  amplify_secure_storage: ^0.5.12
 
 dev_dependencies:
   flutter_test:

@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_theme.dart';
@@ -233,11 +234,22 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                           color: c.textSecondary,
                         ),
                       ),
-                      trailing: VeayosButton(
-                        label: 'Open',
-                        size: VeayosButtonSize.sm,
-                        variant: VeayosButtonVariant.secondary,
-                        onPressed: () => _selectPatient(p, role),
+                      trailing: Wrap(
+                        spacing: VeayosSpace.s2,
+                        children: [
+                          if (isClinical)
+                            VeayosButton(
+                              label: 'Consult',
+                              size: VeayosButtonSize.sm,
+                              onPressed: () => context.go('/consult/${p.id}'),
+                            ),
+                          VeayosButton(
+                            label: 'Open',
+                            size: VeayosButtonSize.sm,
+                            variant: VeayosButtonVariant.secondary,
+                            onPressed: () => _selectPatient(p, role),
+                          ),
+                        ],
                       ),
                     ),
                     Divider(

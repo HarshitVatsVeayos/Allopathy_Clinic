@@ -1,0 +1,399 @@
+// File: lib/features/consultation/presentation/consultation_screen.dart
+// Purpose: Three-column Consultation workspace matching consultation-light/dark HTML and responsive rules.
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/connectivity_provider.dart';
+import '../../../core/theme/veayos_theme.dart';
+import '../../../core/theme/veayos_tokens.dart';
+import '../../../core/theme/veayos_typography.dart';
+import '../../../core/widgets/veayos_state_view.dart';
+import '../../../core/widgets/veayos_widgets.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../auth/domain/auth_models.dart';
+import '../data/consultation_repository.dart';
+import '../domain/consultation_models.dart';
+import 'consultation_ai_rail.dart';
+import 'consultation_commit_bar.dart';
+import 'consultation_controller.dart';
+import 'consultation_form_sections.dart';
+import 'consultation_left_rail.dart';
+
+class _TabIntent extends Intent {
+  const _TabIntent(this.index);
+  final int index;
+}
+
+class _SaveIntent extends Intent {
+  const _SaveIntent();
+}
+
+class _SignIntent extends Intent {
+  const _SignIntent();
+}
+
+/// Three-column Consultation workspace (`S6`):
+/// - `>= 1400px`: 286px left rail + centre form + 326px AI rail
+/// - `900px..1399px` (e.g. 1366px): AI rail collapses to 48px tab with overlay
+/// - `< 900px` (phones): stacks into one column
+class ConsultationScreen extends ConsumerWidget {
+  /// Creates a [ConsultationScreen] for [patientId].
+  const ConsultationScreen({super.key, required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(authControllerProvider).valueOrNull?.role;
+    if (role != ClinicRole.doctor && role != ClinicRole.nurse) {
+      return const Padding(
+        padding: EdgeInsets.all(VeayosSpace.s6),
+        child: VeayosAlertBanner(
+          severity: VeayosAlertSeverity.critical,
+          title: 'Consultation restricted',
+          message:
+              'Only Doctors and Nurses can open the Consultation workspace.',
+        ),
+      );
+    }
+
+    final state = ref.watch(consultationControllerProvider(patientId));
+    final ctrl = ref.read(consultationControllerProvider(patientId).notifier);
+    final conn = ref.watch(connectivityProvider);
+    final icdCatalog = ref.watch(icd10CatalogProvider);
+    final isOffline = conn == VeayosConnectionState.offline;
+
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true):
+            const _TabIntent(0),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true):
+            const _TabIntent(1),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true):
+            const _TabIntent(2),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true):
+            const _TabIntent(3),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true):
+            const _TabIntent(4),
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+            const _SaveIntent(),
+        const SingleActivator(LogicalKeyboardKey.enter, control: true):
+            const _SignIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          _TabIntent: CallbackAction<_TabIntent>(
+            onInvoke: (i) => ctrl.selectTab(i.index),
+          ),
+          _SaveIntent: CallbackAction<_SaveIntent>(
+            onInvoke: (_) => ctrl.syncDraft(),
+          ),
+          _SignIntent: CallbackAction<_SignIntent>(
+            onInvoke: (_) => ctrl.signAndPrint(),
+          ),
+        },
+        child: FocusTraversalGroup(
+          policy: OrderedTraversalPolicy(),
+          child: Column(
+            children: [
+              Expanded(
+                child: VeayosStateView(
+                  isLoading: state.isLoading,
+                  isEmpty: state.patient == null && !state.isLoading,
+                  connectionState: conn,
+                  errorMessage: state.patient == null
+                      ? state.errorMessage
+                      : null,
+                  emptyTitle: 'Patient not found',
+                  emptyMessage:
+                      'Select a patient from Queue or Patients to consult.',
+                  onRetry: ctrl.reload,
+                  child: _buildWorkspace(
+                    context,
+                    state,
+                    ctrl,
+                    icdCatalog,
+                    isOffline,
+                  ),
+                ),
+              ),
+              ConsultationCommitBar(
+                syncStatus: state.syncStatus,
+                updatedAtIso: state.draft.updatedAtIso,
+                isSigned: state.draft.visitStatus == 'Signed',
+                onDiscard: ctrl.discardDraft,
+                onSaveDraft: ctrl.syncDraft,
+                onSignAndPrint: ctrl.signAndPrint,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWorkspace(
+    BuildContext context,
+    ConsultationState state,
+    ConsultationController ctrl,
+    dynamic icdCatalog,
+    bool isOffline,
+  ) {
+    final p = state.patient;
+    final latestV = state.vitals.isNotEmpty ? state.vitals.last : null;
+    final headerVitals = [
+      if (latestV?.bpSystolic != null && latestV?.bpDiastolic != null)
+        VeayosHeaderVital(
+          label: 'BP',
+          value: '${latestV!.bpSystolic}/${latestV.bpDiastolic}',
+          unit: 'mmHg',
+        ),
+      if (latestV?.pulseBpm != null)
+        VeayosHeaderVital(
+          label: 'Pulse',
+          value: '${latestV!.pulseBpm}',
+          unit: 'bpm',
+        ),
+      if (latestV?.tempF != null)
+        VeayosHeaderVital(
+          label: 'Temp',
+          value: '${latestV!.tempF}',
+          unit: '°F',
+        ),
+      if (latestV?.spo2Pct != null)
+        VeayosHeaderVital(
+          label: 'SpO2',
+          value: '${latestV!.spo2Pct}',
+          unit: '%',
+        ),
+      if (latestV?.weightKg != null)
+        VeayosHeaderVital(
+          label: 'Weight',
+          value: '${latestV!.weightKg}',
+          unit: 'kg',
+        ),
+    ];
+
+    final leftRail = ConsultationLeftRail(
+      history: state.history,
+      currentComplaint: state.draft.noteMode == ConsultationNoteMode.freeText
+          ? state.draft.complaintsFreeText
+          : state.draft.chiefComplaint,
+    );
+
+    final centre = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.errorMessage != null) ...[
+          VeayosAlertBanner(
+            severity: VeayosAlertSeverity.warning,
+            title: 'Sync / Validation notice',
+            message: state.errorMessage!,
+          ),
+          const SizedBox(height: VeayosSpace.s3),
+        ],
+        if (state.history.allergies.isNotEmpty) ...[
+          VeayosAlertBanner(
+            severity: VeayosAlertSeverity.critical,
+            title:
+                'Allergy on record: ${state.history.allergies.map((a) => a.allergen).join(', ')}',
+            message: 'Confirm before prescribing any medicine.',
+          ),
+          const SizedBox(height: VeayosSpace.s3),
+        ],
+        _TabAndModeBar(
+          selectedTab: state.selectedTab,
+          noteMode: state.draft.noteMode,
+          onSelectTab: ctrl.selectTab,
+          onChangeMode: ctrl.setNoteMode,
+        ),
+        const SizedBox(height: VeayosSpace.s3),
+        ConsultationFormBody(
+          selectedTab: state.selectedTab,
+          draft: state.draft,
+          history: state.history,
+          vitals: state.vitals,
+          templates: state.templates,
+          icd10Catalog: icdCatalog,
+          onDraftChanged: ctrl.updateDraft,
+          onAddVitals: ctrl.addDoctorVitals,
+          onApplyTemplate: ctrl.applyTemplate,
+          onSaveTemplate: ctrl.saveAsTemplate,
+        ),
+      ],
+    );
+
+    final aiRail = ConsultationAiRail(
+      isEnabled: state.aiEnabled,
+      isOffline: isOffline,
+      onToggleEnabled: ctrl.toggleAiEnabled,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        // At 1440px shell (1364px content) all 3 columns fit; at 1366px (1290px content) AI collapses to 48px tab.
+        final isFullThreeCol = w >= 1340;
+        final isMedium = w >= 820 && w < 1340;
+
+        return Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(VeayosSpace.s4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (p != null) ...[
+                    VeayosPatientHeader(
+                      initials: p.name.isNotEmpty
+                          ? p.name.substring(0, 1).toUpperCase()
+                          : 'P',
+                      name: p.name,
+                      ageSex: '${p.ageYears} · ${p.sex}',
+                      uhid: p.uhid,
+                      phone: p.phone,
+                      abhaNumber: p.abhaNumber,
+                      allergies: state.history.allergies
+                          .map((a) => a.allergen)
+                          .toList(),
+                      vitals: headerVitals,
+                    ),
+                    const SizedBox(height: VeayosSpace.s4),
+                  ],
+                  if (isFullThreeCol)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: VeayosSize.railPatient,
+                          child: leftRail,
+                        ),
+                        const SizedBox(width: VeayosSpace.s4),
+                        Expanded(child: centre),
+                        const SizedBox(width: VeayosSpace.s4),
+                        SizedBox(width: VeayosSize.railAi, child: aiRail),
+                      ],
+                    )
+                  else if (isMedium)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: VeayosSize.railPatient,
+                          child: leftRail,
+                        ),
+                        const SizedBox(width: VeayosSpace.s4),
+                        Expanded(child: centre),
+                        const SizedBox(width: VeayosSpace.s3),
+                        CollapsedAiTab(onTap: ctrl.toggleAiOverlay),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        leftRail,
+                        const SizedBox(height: VeayosSpace.s4),
+                        centre,
+                        const SizedBox(height: VeayosSpace.s4),
+                        aiRail,
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            if (isMedium && state.aiExpandedAtMedium)
+              Positioned(
+                top: VeayosSpace.s4,
+                right: VeayosSpace.s4,
+                bottom: VeayosSpace.s4,
+                width: VeayosSize.railAi,
+                child: Material(
+                  elevation: 8,
+                  color: context.veayosColors.surfaceDefault,
+                  borderRadius: BorderRadius.circular(VeayosRadius.lg),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(VeayosSpace.s4),
+                    child: ConsultationAiRail(
+                      isEnabled: state.aiEnabled,
+                      isOffline: isOffline,
+                      onToggleEnabled: ctrl.toggleAiEnabled,
+                      onCloseOverlay: ctrl.toggleAiOverlay,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TabAndModeBar extends StatelessWidget {
+  const _TabAndModeBar({
+    required this.selectedTab,
+    required this.noteMode,
+    required this.onSelectTab,
+    required this.onChangeMode,
+  });
+
+  final int selectedTab;
+  final ConsultationNoteMode noteMode;
+  final ValueChanged<int> onSelectTab;
+  final ValueChanged<ConsultationNoteMode> onChangeMode;
+
+  static const _labels = [
+    'Complaints',
+    'History',
+    'Examination',
+    'Assessment',
+    'Prescription',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.veayosColors;
+    return Wrap(
+      spacing: VeayosSpace.s2,
+      runSpacing: VeayosSpace.s2,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Wrap(
+          spacing: VeayosSpace.s1,
+          children: [
+            for (var i = 0; i < _labels.length; i++)
+              ChoiceChip(
+                label: Text(_labels[i]),
+                selected: selectedTab == i,
+                onSelected: (_) => onSelectTab(i),
+              ),
+          ],
+        ),
+        SegmentedButton<ConsultationNoteMode>(
+          segments: [
+            ButtonSegment(
+              value: ConsultationNoteMode.structured,
+              label: Text(
+                'Structured',
+                style: VeayosTypography.caption.copyWith(color: c.textPrimary),
+              ),
+            ),
+            ButtonSegment(
+              value: ConsultationNoteMode.freeText,
+              label: Text(
+                'Free text',
+                style: VeayosTypography.caption.copyWith(color: c.textPrimary),
+              ),
+            ),
+          ],
+          selected: {noteMode},
+          onSelectionChanged: (set) => onChangeMode(set.first),
+        ),
+      ],
+    );
+  }
+}

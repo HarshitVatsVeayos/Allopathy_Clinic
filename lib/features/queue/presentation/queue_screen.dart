@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_theme.dart';
@@ -251,13 +252,23 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                             onPressed: () => _updateStatus(q.id, 'NoShow'),
                           ),
                         ],
-                        if (q.status == 'InConsult')
+                        if (q.status == 'InConsult') ...[
+                          if (role == ClinicRole.doctor) ...[
+                            VeayosButton(
+                              label: 'Open Consult',
+                              size: VeayosButtonSize.sm,
+                              onPressed: () =>
+                                  context.go('/consult/${q.patientId}'),
+                            ),
+                            const SizedBox(width: VeayosSpace.s1),
+                          ],
                           VeayosButton(
                             label: 'Done',
                             size: VeayosButtonSize.sm,
                             variant: VeayosButtonVariant.secondary,
                             onPressed: () => _updateStatus(q.id, 'Done'),
                           ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: VeayosSpace.s2),

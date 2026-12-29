@@ -14,6 +14,7 @@ import {
 import { maskPatientForRole, requireRole, requireSameClinic } from './authz.ts';
 import { handleAdminOperation } from './dynamo_admin.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
+import { handleConsultOperation } from './dynamo_consult.ts';
 import {
   type CallerContext,
   ForbiddenError,
@@ -199,6 +200,13 @@ export async function handleRecordOperation(
     case 'updateClinicStaff':
     case 'listClinicAuditLogs':
       return handleAdminOperation(caller, field, args);
+    case 'getConsultationBundle':
+    case 'saveConsultationDraft':
+    case 'signVisit':
+    case 'listDoctorTemplates':
+    case 'savePrescriptionTemplate':
+    case 'listClinicMedicines':
+      return handleConsultOperation(caller, field, args);
     default:
       return handleA4Operation(caller, field, args);
   }

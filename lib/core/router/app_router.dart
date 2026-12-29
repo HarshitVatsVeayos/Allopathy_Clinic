@@ -8,6 +8,7 @@ import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/consultation/presentation/consultation_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
 import '../../features/queue/presentation/queue_screen.dart';
 import '../../features/vitals/presentation/vitals_screen.dart';
@@ -42,6 +43,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           session.role != ClinicRole.nurse) {
         return _homeForRole(session.role);
       }
+      if (loc.startsWith('/consult') &&
+          session.role != ClinicRole.doctor &&
+          session.role != ClinicRole.nurse) {
+        return _homeForRole(session.role);
+      }
       if (loc.startsWith('/queue') &&
           (session.role == ClinicRole.admin ||
               session.role == ClinicRole.pharmacist)) {
@@ -63,6 +69,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (_, __) => const PatientsScreen(),
           ),
           GoRoute(path: '/vitals', builder: (_, __) => const VitalsScreen()),
+          GoRoute(
+            path: '/consult/:patientId',
+            builder: (context, state) => ConsultationScreen(
+              patientId: state.pathParameters['patientId'] ?? '',
+            ),
+          ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
             path: '/preview',

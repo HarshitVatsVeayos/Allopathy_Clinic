@@ -179,6 +179,47 @@ const schema = a
       .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
+    // Consultation workspace operations.
+    getConsultationBundle: a
+      .query()
+      .arguments({ visitId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    saveConsultationDraft: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    signVisit: a
+      .mutation()
+      .arguments({ visitId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listDoctorTemplates: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    savePrescriptionTemplate: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicMedicines: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse', 'Pharmacist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
     // Server-enforced mutations.
     createPatientRecord: a
       .mutation()

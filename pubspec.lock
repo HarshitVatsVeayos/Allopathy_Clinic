@@ -82,7 +82,7 @@ packages:
     source: hosted
     version: "2.6.5"
   amplify_secure_storage:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: amplify_secure_storage
       sha256: "3d2ea155d07c498ffe104b838734090a3788759756c9ef671eaf6679ac9d76fc"

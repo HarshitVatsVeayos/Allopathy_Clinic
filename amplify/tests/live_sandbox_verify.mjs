@@ -287,6 +287,31 @@ async function main() {
   record('Persistence: Vitals BMI auto-calculated', typeof vit?.bmi === 'number' && vit.bmi > 20, `bmi=${vit?.bmi}`);
   expectAllowed('Vitals: Doctor reads Vitals history', await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
 
+  // 9. Consultation workspace operations (Draft, Bundle, PrivateNote isolation, SignVisit, Templates)
+  expectDenied('Consult: Signed-out saveConsultationDraft rejected', await gql(null, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('Consult: Nurse cannot saveConsultationDraft', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('Cross-clinic Consult: Doctor B cannot saveConsultationDraft for patA', await gql(tokens['clinic-b'].Doctor, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  const draftVisitRes = await gql(
+    tokens['clinic-a'].Doctor,
+    `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`,
+    { p: JSON.stringify({ patientId: patAId, noteMode: 'Structured', chiefComplaint: 'Fever with cough', diagnosisText: 'Acute pharyngitis', privateNoteText: 'Never print this' }) },
+  );
+  expectAllowed('Consult: Doctor saves consultation draft', draftVisitRes);
+  const draftVisitId = parseField(draftVisitRes, 'saveConsultationDraft')?.id;
+  if (draftVisitId) {
+    const docBundle = await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId });
+    expectAllowed('Consult: Doctor reads consultation bundle', docBundle);
+    const nurseBundle = await gql(tokens['clinic-a'].Nurse, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId });
+    expectAllowed('Consult: Nurse reads non-private consultation bundle', nurseBundle);
+    record('Consult: Nurse bundle excludes privateNote', parseField(nurseBundle, 'getConsultationBundle')?.privateNote === null, 'privateNote=null');
+    expectDenied('Cross-clinic Consult: Doctor B cannot getConsultationBundle', await gql(tokens['clinic-b'].Doctor, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId }));
+    expectAllowed('Consult: Doctor signs visit', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!) { signVisit(visitId: $id) }`, { id: draftVisitId }));
+    expectDenied('Consult: Doctor cannot edit Signed Visit via saveConsultationDraft', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, visitId: draftVisitId, chiefComplaint: 'Tamper' }) }));
+  }
+  expectDenied('Templates: Nurse cannot savePrescriptionTemplate', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { savePrescriptionTemplate(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Fever Kit' }) }));
+  expectAllowed('Templates: Doctor saves & lists template', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { savePrescriptionTemplate(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Viral Fever Template', advice: 'Rest and warm fluids', items: [] }) }));
+  expectAllowed('Templates: Doctor lists own templates', await gql(tokens['clinic-a'].Doctor, `query { listDoctorTemplates }`));
+
   const billRes = await gql(
     tokens['clinic-a'].Receptionist,
     `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`,
