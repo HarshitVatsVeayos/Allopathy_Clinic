@@ -80,6 +80,17 @@ export const clinicalModels = {
     recordedAt: a.datetime().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
+  PastHistory: a
+    .model({
+      clinicId: a.string().required(),
+      patientId: a.id().required(),
+      category: a.enum(['PastIllness', 'Surgery', 'Hospitalization', 'Other']),
+      description: a.string().required(),
+      yearOrDate: a.string(),
+      notes: a.string(),
+    })
+    .authorization((allow) => [allow.group('__ServerOnly__')]),
+
   Visit: a.model({
     clinicId: a.string().required(),
     patientId: a.id().required(),
@@ -95,6 +106,7 @@ export const clinicalModels = {
     severity: a.string(),
     aggravatingFactors: a.string(),
     relievingFactors: a.string(),
+    historyNotes: a.string(),
     examinationNotes: a.string(),
     advice: a.string(),
     followUpDate: a.string(),

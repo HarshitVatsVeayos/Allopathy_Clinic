@@ -73,7 +73,9 @@ class _FakePatientRepo implements PatientRepository {
     required String sex,
     required String phone,
     String? address,
+    String? emergencyContact,
     String? abhaNumber,
+    bool consentAccepted = true,
   }) => throw UnimplementedError();
   @override
   Future<void> addAllergy({
@@ -101,6 +103,26 @@ class _FakePatientRepo implements PatientRepository {
     required String dose,
     required String frequency,
   }) => throw UnimplementedError();
+  @override
+  Future<PatientModel> updatePatient({
+    required String patientId,
+    String? uhid,
+    String? name,
+    int? ageYears,
+    String? sex,
+    String? phone,
+    String? address,
+    String? emergencyContact,
+    String? abhaNumber,
+  }) => throw UnimplementedError();
+  @override
+  Future<void> addPastHistory({
+    required String patientId,
+    required String category,
+    required String description,
+    String? yearOrDate,
+    String? notes,
+  }) async {}
 }
 
 class _FakeVitalsRepo implements VitalsRepository {
@@ -169,6 +191,9 @@ class _FakeConsultRepo implements ConsultationRepository {
     signedPrescriptions += 1;
     lastOverrideReason = allergyOverrideReason;
   }
+
+  @override
+  Future<Map<String, dynamic>> getVisitBundle(String visitId) async => const {};
 }
 
 Widget _wrapConsultation(

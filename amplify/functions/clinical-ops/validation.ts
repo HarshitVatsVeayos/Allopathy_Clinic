@@ -198,3 +198,35 @@ export function validateDispenseRequest(params: {
     );
   }
 }
+
+/** Normalizes UHID text for case-insensitive uniqueness comparisons inside a clinic. */
+export function normalizeUhid(uhid: unknown): string {
+  return String(uhid ?? '').trim().toUpperCase();
+}
+
+/** Validates required patient onboarding fields, unique UHID, and DPDP consent capture. */
+export function validatePatientOnboarding(
+  payload: Record<string, unknown>,
+  existingUhids: string[],
+  ignoreSameUhid = false,
+): { uhid: string; name: string; phone: string } {
+  const uhid = String(payload.uhid ?? '').trim();
+  const name = String(payload.name ?? '').trim();
+  const phone = String(payload.phone ?? '').trim();
+  if (!uhid || !name || !phone) {
+    throw new ValidationError('UHID, name, and phone are required.');
+  }
+  const hasConsent =
+    payload.consentAccepted === true ||
+    (typeof payload.dpdpConsentAt === 'string' && payload.dpdpConsentAt.trim().length > 0);
+  // Why: DPDP Act compliance requires documented patient consent before creating patient records.
+  if (!hasConsent) {
+    throw new ValidationError('DPDP patient consent confirmation is required.');
+  }
+  const norm = normalizeUhid(uhid);
+  const existingNorms = existingUhids.map((u) => normalizeUhid(u));
+  if (!ignoreSameUhid && existingNorms.includes(norm)) {
+    throw new ValidationError('UHID already exists in this clinic.');
+  }
+  return { uhid, name, phone };
+}

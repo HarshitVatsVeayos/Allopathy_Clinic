@@ -14,6 +14,7 @@ class ClinicSettingsModel {
     this.gstin,
     this.phone,
     this.letterheadText,
+    this.opdTimings,
     this.doctorName,
     this.doctorRegNumber,
     this.isActive = true,
@@ -32,6 +33,7 @@ class ClinicSettingsModel {
         gstin: json['gstin'] as String?,
         phone: json['phone'] as String?,
         letterheadText: json['letterheadText'] as String?,
+        opdTimings: json['opdTimings'] as String?,
         doctorName: json['doctorName'] as String?,
         doctorRegNumber: json['doctorRegNumber'] as String?,
         isActive: json['isActive'] as bool? ?? true,
@@ -46,6 +48,7 @@ class ClinicSettingsModel {
   final String? gstin;
   final String? phone;
   final String? letterheadText;
+  final String? opdTimings;
   final String? doctorName;
   final String? doctorRegNumber;
   final bool isActive;
@@ -121,4 +124,150 @@ class AuditLogModel {
   final String outcome;
   final String summary;
   final String timestamp;
+}
+
+/// Per-clinic aggregate summary inside [ClinicReportModel] (no PII/PHI).
+class ClinicReportBucketModel {
+  /// Creates a [ClinicReportBucketModel].
+  const ClinicReportBucketModel({
+    required this.clinicId,
+    required this.clinicName,
+    required this.visitsTotal,
+    required this.visitsSigned,
+    required this.queueTotal,
+    required this.billsCount,
+    required this.billedPaise,
+    required this.collectedPaise,
+    required this.refundedPaise,
+    required this.duePaise,
+  });
+
+  /// Parses a JSON map into [ClinicReportBucketModel].
+  factory ClinicReportBucketModel.fromJson(Map<String, dynamic> json) =>
+      ClinicReportBucketModel(
+        clinicId: json['clinicId'] as String? ?? '',
+        clinicName: json['clinicName'] as String? ?? '',
+        visitsTotal: (json['visitsTotal'] as num?)?.toInt() ?? 0,
+        visitsSigned: (json['visitsSigned'] as num?)?.toInt() ?? 0,
+        queueTotal: (json['queueTotal'] as num?)?.toInt() ?? 0,
+        billsCount: (json['billsCount'] as num?)?.toInt() ?? 0,
+        billedPaise: (json['billedPaise'] as num?)?.toInt() ?? 0,
+        collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+        refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
+        duePaise: (json['duePaise'] as num?)?.toInt() ?? 0,
+      );
+
+  final String clinicId;
+  final String clinicName;
+  final int visitsTotal;
+  final int visitsSigned;
+  final int queueTotal;
+  final int billsCount;
+  final int billedPaise;
+  final int collectedPaise;
+  final int refundedPaise;
+  final int duePaise;
+}
+
+/// Zero-PII operational visit, queue, and integer-paise revenue report.
+class ClinicReportModel {
+  /// Creates a [ClinicReportModel].
+  const ClinicReportModel({
+    this.visitsTotal = 0,
+    this.visitsSigned = 0,
+    this.queueTotal = 0,
+    this.queueWaiting = 0,
+    this.queueInConsult = 0,
+    this.queueDone = 0,
+    this.queueNoShow = 0,
+    this.billsCount = 0,
+    this.billedPaise = 0,
+    this.gstPaise = 0,
+    this.collectedPaise = 0,
+    this.refundedPaise = 0,
+    this.duePaise = 0,
+    this.cashCollectedPaise = 0,
+    this.upiCollectedPaise = 0,
+    this.byClinic = const [],
+  });
+
+  /// Parses a JSON map into [ClinicReportModel].
+  factory ClinicReportModel.fromJson(Map<String, dynamic> json) =>
+      ClinicReportModel(
+        visitsTotal: (json['visitsTotal'] as num?)?.toInt() ?? 0,
+        visitsSigned: (json['visitsSigned'] as num?)?.toInt() ?? 0,
+        queueTotal: (json['queueTotal'] as num?)?.toInt() ?? 0,
+        queueWaiting: (json['queueWaiting'] as num?)?.toInt() ?? 0,
+        queueInConsult: (json['queueInConsult'] as num?)?.toInt() ?? 0,
+        queueDone: (json['queueDone'] as num?)?.toInt() ?? 0,
+        queueNoShow: (json['queueNoShow'] as num?)?.toInt() ?? 0,
+        billsCount: (json['billsCount'] as num?)?.toInt() ?? 0,
+        billedPaise: (json['billedPaise'] as num?)?.toInt() ?? 0,
+        gstPaise: (json['gstPaise'] as num?)?.toInt() ?? 0,
+        collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+        refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
+        duePaise: (json['duePaise'] as num?)?.toInt() ?? 0,
+        cashCollectedPaise: (json['cashCollectedPaise'] as num?)?.toInt() ?? 0,
+        upiCollectedPaise: (json['upiCollectedPaise'] as num?)?.toInt() ?? 0,
+        byClinic: (json['byClinic'] as List<dynamic>? ?? [])
+            .map(
+              (e) => ClinicReportBucketModel.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList(),
+      );
+
+  final int visitsTotal;
+  final int visitsSigned;
+  final int queueTotal;
+  final int queueWaiting;
+  final int queueInConsult;
+  final int queueDone;
+  final int queueNoShow;
+  final int billsCount;
+  final int billedPaise;
+  final int gstPaise;
+  final int collectedPaise;
+  final int refundedPaise;
+  final int duePaise;
+  final int cashCollectedPaise;
+  final int upiCollectedPaise;
+  final List<ClinicReportBucketModel> byClinic;
+}
+
+/// Live DynamoDB continuous backup (PITR) check per table.
+class BackupStatusModel {
+  /// Creates a [BackupStatusModel].
+  const BackupStatusModel({
+    this.region = 'ap-south-1',
+    this.checkedAt = '',
+    this.pitrEnabledCount = 0,
+    this.pitrTotalChecked = 0,
+    this.allPitrEnabled = false,
+    this.s3ObjectVersioningEnabled = false,
+    this.awsBackupVaultConfigured = false,
+  });
+
+  /// Parses a JSON map into [BackupStatusModel].
+  factory BackupStatusModel.fromJson(Map<String, dynamic> json) =>
+      BackupStatusModel(
+        region: json['region'] as String? ?? 'ap-south-1',
+        checkedAt: json['checkedAt'] as String? ?? '',
+        pitrEnabledCount: (json['pitrEnabledCount'] as num?)?.toInt() ?? 0,
+        pitrTotalChecked: (json['pitrTotalChecked'] as num?)?.toInt() ?? 0,
+        allPitrEnabled: json['allPitrEnabled'] as bool? ?? false,
+        s3ObjectVersioningEnabled:
+            json['s3ObjectVersioningEnabled'] as bool? ?? false,
+        awsBackupVaultConfigured:
+            json['awsBackupVaultConfigured'] as bool? ?? false,
+      );
+
+  final String region;
+  final String checkedAt;
+  final int pitrEnabledCount;
+  final int pitrTotalChecked;
+  final bool allPitrEnabled;
+  final bool s3ObjectVersioningEnabled;
+  final bool awsBackupVaultConfigured;
 }

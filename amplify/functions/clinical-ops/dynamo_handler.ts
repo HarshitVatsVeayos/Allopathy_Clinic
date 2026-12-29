@@ -14,10 +14,12 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
+import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
+import { handleReportsOperation } from './dynamo_reports.ts';
 import {
   type AllergyRecord,
   type CallerContext,
@@ -73,7 +75,7 @@ export async function handleDynamoMutation(
 ): Promise<unknown> {
   try {
     const res = await executeField(caller, field, args);
-    await writeAudit(caller, String(field), 'Mutation', String(args.patientId ?? args.prescriptionId ?? args.visitId ?? 'none'), 'Allowed', `Executed ${String(field)}`);
+    await writeAudit(caller, String(field), 'Mutation', String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? 'none'), 'Allowed', `Executed ${String(field)}`);
     return res;
   } catch (err) {
     if (err instanceof ForbiddenError) {
@@ -116,6 +118,13 @@ async function executeField(
     case 'listPatientLabResults':
     case 'getLabReportViewUrl':
       return handleLabOperation(caller, field, args);
+    case 'getClinicReports':
+    case 'getBackupStatus':
+      return handleReportsOperation(caller, field, args);
+    case 'addPastHistoryRecord':
+    case 'rescheduleAppointment':
+    case 'cancelAppointment':
+      return handleA4Operation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }
@@ -146,6 +155,30 @@ async function createQueueToken(
   if (dup) throw new ValidationError('Patient already has an active queue entry today (IST).');
 
   const now = new Date().toISOString();
+  if (appointmentId) {
+    const apptRes = await doc.send(
+      new GetCommand({ TableName: table('TABLE_APPOINTMENT'), Key: { id: appointmentId } }),
+    );
+    const appt = apptRes.Item;
+    if (!appt) throw new ValidationError('Appointment not found.');
+    requireSameClinic(caller, String(appt.clinicId));
+    if (appt.patientId !== patientId) {
+      throw new ValidationError('Appointment does not belong to selected patient.');
+    }
+    if (appt.status === 'Cancelled') {
+      throw new ValidationError('Cancelled appointment cannot be checked into queue.');
+    }
+    await doc.send(
+      new UpdateCommand({
+        TableName: table('TABLE_APPOINTMENT'),
+        Key: { id: appointmentId },
+        UpdateExpression: 'SET #s = :ci, updatedAt = :now',
+        ExpressionAttributeNames: { '#s': 'status' },
+        ExpressionAttributeValues: { ':ci': 'CheckedIn', ':now': now },
+      }),
+    );
+  }
+
   const entry = {
     id: randomUUID(),
     clinicId: caller.clinicId,

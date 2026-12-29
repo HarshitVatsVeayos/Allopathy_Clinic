@@ -15,6 +15,7 @@ import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../lab/presentation/consultation_lab_panel.dart';
+import '../../patients/presentation/patient_visit_detail_dialog.dart';
 import '../data/consultation_repository.dart';
 import '../domain/consultation_models.dart';
 import 'consultation_ai_rail.dart';
@@ -115,6 +116,7 @@ class ConsultationScreen extends ConsumerWidget {
                   onRetry: ctrl.reload,
                   child: _buildWorkspace(
                     context,
+                    ref,
                     state,
                     ctrl,
                     icdCatalog,
@@ -153,6 +155,7 @@ class ConsultationScreen extends ConsumerWidget {
 
   Widget _buildWorkspace(
     BuildContext context,
+    WidgetRef ref,
     ConsultationState state,
     ConsultationController ctrl,
     dynamic icdCatalog,
@@ -200,6 +203,12 @@ class ConsultationScreen extends ConsumerWidget {
           : state.draft.chiefComplaint,
       onAddAllergy: (allergen, severity) =>
           ctrl.addPatientAllergy(allergen: allergen, severity: severity),
+      onCompareVisit: (v) => showVisitDetailDialog(
+        context,
+        ref,
+        visitId: v.id,
+        headerLabel: 'Earlier Visit v${v.version} (${v.status})',
+      ),
     );
 
     final centre = Column(

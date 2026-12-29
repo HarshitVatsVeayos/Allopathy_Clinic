@@ -111,6 +111,7 @@ export async function handleConsultOperation(
         severity: p.severity ?? '',
         aggravatingFactors: p.aggravatingFactors ?? '',
         relievingFactors: p.relievingFactors ?? '',
+        historyNotes: p.historyNotes ?? '',
         examinationNotes: p.examinationNotes ?? '',
         advice: p.advice ?? '',
         followUpDate: p.followUpDate ?? null,

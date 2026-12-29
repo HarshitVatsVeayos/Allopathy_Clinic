@@ -20,6 +20,8 @@ class PatientHistoryPanel extends StatefulWidget {
     required this.onAddCondition,
     required this.onAddFamilyHistory,
     required this.onAddCurrentMedicine,
+    this.onAddPastHistory,
+    this.onInspectVisit,
   });
 
   final PatientClinicalHistory? history;
@@ -28,6 +30,9 @@ class PatientHistoryPanel extends StatefulWidget {
   final ValueChanged<String> onAddCondition;
   final void Function(String relation, String condition) onAddFamilyHistory;
   final void Function(String medicine, String dose) onAddCurrentMedicine;
+  final void Function(String category, String description, String yearOrDate)?
+  onAddPastHistory;
+  final ValueChanged<VisitTimelineItem>? onInspectVisit;
 
   @override
   State<PatientHistoryPanel> createState() => _PatientHistoryPanelState();
@@ -40,6 +45,9 @@ class _PatientHistoryPanelState extends State<PatientHistoryPanel> {
   String _familyCond = '';
   String _medName = '';
   String _medDose = '';
+  String _pastCategory = 'PastIllness';
+  String _pastDesc = '';
+  String _pastYear = '';
 
   @override
   Widget build(BuildContext context) {
@@ -183,8 +191,73 @@ class _PatientHistoryPanelState extends State<PatientHistoryPanel> {
                       label: '${cm['medicineName']} ${cm['dose'] ?? ''}',
                       tone: VeayosChipTone.accent,
                     ),
+                  for (final ph in h?.pastHistory ?? [])
+                    VeayosChip(
+                      label:
+                          '${ph.category}: ${ph.description}${ph.yearOrDate != null ? ' (${ph.yearOrDate})' : ''}',
+                      tone: VeayosChipTone.warning,
+                    ),
                 ],
               ),
+              if (widget.onAddPastHistory != null) ...[
+                const SizedBox(height: VeayosSpace.s3),
+                Wrap(
+                  spacing: VeayosSpace.s2,
+                  runSpacing: VeayosSpace.s2,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  children: [
+                    DropdownButton<String>(
+                      value: _pastCategory,
+                      items:
+                          const [
+                                'PastIllness',
+                                'Surgery',
+                                'Hospitalization',
+                                'Other',
+                              ]
+                              .map(
+                                (cat) => DropdownMenuItem(
+                                  value: cat,
+                                  child: Text(cat),
+                                ),
+                              )
+                              .toList(),
+                      onChanged: (v) =>
+                          setState(() => _pastCategory = v ?? 'PastIllness'),
+                    ),
+                    SizedBox(
+                      width: 190,
+                      child: VeayosField(
+                        label: 'Past History / Surgery',
+                        hint: 'Appendectomy / Typhoid',
+                        onChanged: (v) => _pastDesc = v,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 100,
+                      child: VeayosField(
+                        label: 'Year/Date',
+                        hint: '2021',
+                        isNumeric: true,
+                        onChanged: (v) => _pastYear = v,
+                      ),
+                    ),
+                    VeayosButton(
+                      label: 'Add Past History',
+                      variant: VeayosButtonVariant.secondary,
+                      onPressed: () {
+                        if (_pastDesc.trim().isNotEmpty) {
+                          widget.onAddPastHistory!(
+                            _pastCategory,
+                            _pastDesc.trim(),
+                            _pastYear.trim(),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -199,6 +272,9 @@ class _PatientHistoryPanelState extends State<PatientHistoryPanel> {
             children: [
               for (final v in h?.visits ?? [])
                 ListTile(
+                  onTap: widget.onInspectVisit == null
+                      ? null
+                      : () => widget.onInspectVisit!(v),
                   leading: VeayosChip(
                     label: 'v${v.version} · ${v.status}',
                     tone: v.status == 'Signed'
@@ -217,6 +293,14 @@ class _PatientHistoryPanelState extends State<PatientHistoryPanel> {
                       color: c.textTertiary,
                     ),
                   ),
+                  trailing: widget.onInspectVisit == null
+                      ? null
+                      : VeayosButton(
+                          label: 'Details',
+                          size: VeayosButtonSize.sm,
+                          variant: VeayosButtonVariant.secondary,
+                          onPressed: () => widget.onInspectVisit!(v),
+                        ),
                 ),
             ],
           ),

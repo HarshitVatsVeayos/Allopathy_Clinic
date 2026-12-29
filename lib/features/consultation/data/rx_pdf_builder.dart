@@ -77,6 +77,7 @@ class PrintableRxDocument {
     clinicBranch: clinic.branchName ?? '',
     clinicAddress: clinic.address ?? '',
     clinicPhone: clinic.phone ?? '',
+    clinicTimings: clinic.opdTimings ?? '',
     clinicLetterhead: clinic.letterheadText ?? '',
     doctorName: doctorName,
     doctorRegNumber: doctorRegNumber,
@@ -105,6 +106,7 @@ class PrintableRxDocument {
     required this.clinicBranch,
     required this.clinicAddress,
     required this.clinicPhone,
+    required this.clinicTimings,
     required this.clinicLetterhead,
     required this.doctorName,
     required this.doctorRegNumber,
@@ -128,6 +130,7 @@ class PrintableRxDocument {
   final String clinicBranch;
   final String clinicAddress;
   final String clinicPhone;
+  final String clinicTimings;
   final String clinicLetterhead;
   final String doctorName;
   final String doctorRegNumber;
@@ -216,6 +219,14 @@ abstract final class RxPdfBuilder {
                       if (docData.clinicPhone.isNotEmpty)
                         pw.Text(
                           'Ph: ${docData.clinicPhone}',
+                          style: pw.TextStyle(
+                            font: f.mono,
+                            fontSize: 8.5 * compact,
+                          ),
+                        ),
+                      if (docData.clinicTimings.isNotEmpty)
+                        pw.Text(
+                          'OPD: ${docData.clinicTimings}',
                           style: pw.TextStyle(
                             font: f.mono,
                             fontSize: 8.5 * compact,

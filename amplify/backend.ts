@@ -3,7 +3,6 @@
 
 import { defineBackend } from '@aws-amplify/backend';
 import * as cdk from 'aws-cdk-lib';
-import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 
@@ -43,17 +42,13 @@ cfnUserPoolClient.explicitAuthFlows = [
   'ALLOW_REFRESH_TOKEN_AUTH',
 ];
 
-// Why: Healthcare records require encryption at rest and point-in-time recovery (PITR).
-for (const table of Object.values(backend.data.resources.tables)) {
-  const cfnTable = table.node.defaultChild as dynamodb.CfnTable | undefined;
-  if (cfnTable) {
-    cfnTable.pointInTimeRecoverySpecification = {
-      pointInTimeRecoveryEnabled: true,
-    };
-    cfnTable.sseSpecification = {
-      sseEnabled: true,
-    };
-  }
+// Why: Healthcare records require continuous backups / point-in-time recovery (PITR).
+// Amplify Gen 2 exposes DynamoDB wrappers via cfnResources.amplifyDynamoDbTables; default AWS-owned
+// SSE encryption at rest stays active without extra AWS KMS CMK charges.
+for (const table of Object.values(backend.data.resources.cfnResources.amplifyDynamoDbTables)) {
+  table.pointInTimeRecoverySpecification = {
+    pointInTimeRecoveryEnabled: true,
+  };
 }
 
 // Why: Lab report files in S3 must be encrypted at rest and never publicly accessible.
@@ -132,6 +127,7 @@ const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_CHRONIC_CONDITION', 'ChronicCondition', 'readwrite'],
   ['TABLE_FAMILY_HISTORY', 'FamilyHistory', 'readwrite'],
   ['TABLE_CURRENT_MEDICINE', 'CurrentMedicine', 'readwrite'],
+  ['TABLE_PAST_HISTORY', 'PastHistory', 'readwrite'],
   ['TABLE_APPOINTMENT', 'Appointment', 'readwrite'],
   ['TABLE_QUEUE_ENTRY', 'QueueEntry', 'readwrite'],
   ['TABLE_VITALS', 'Vitals', 'readwrite'],
@@ -157,4 +153,15 @@ for (const [envKey, modelName, access] of tableEnvMap) {
   if (access === 'read') tbl.grantReadData(lambda);
   else if (access === 'write') tbl.grantWriteData(lambda);
   else tbl.grantReadWriteData(lambda);
+}
+
+// Why: Read-only DynamoDB PITR backup status check for Admin without creating paid AWS Backup vaults.
+const allTableArns = Object.values(tables).map((tbl) => tbl.tableArn);
+if (allTableArns.length > 0) {
+  lambda.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: ['dynamodb:DescribeContinuousBackups'],
+      resources: allTableArns,
+    }),
+  );
 }

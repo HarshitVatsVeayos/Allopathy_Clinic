@@ -118,17 +118,43 @@ export async function handleA4Operation(
       await doc.send(new PutCommand({ TableName: tbl(tableKey), Item: item }));
       return item;
     }
+    case 'addPastHistoryRecord': {
+      requireRole(caller, ['Doctor', 'Nurse'], 'add past history');
+      const p = parseJson(args.payloadJson);
+      await verifyPatientInClinic(caller, String(p.patientId ?? ''));
+      const description = String(p.description ?? '').trim();
+      if (!description) throw new ValidationError('Past history description is required.');
+      const category = ['PastIllness', 'Surgery', 'Hospitalization', 'Other'].includes(
+        String(p.category ?? ''),
+      )
+        ? String(p.category)
+        : 'PastIllness';
+      const item = {
+        id: randomUUID(),
+        clinicId: caller.clinicId,
+        patientId: String(p.patientId),
+        category,
+        description,
+        yearOrDate: typeof p.yearOrDate === 'string' && p.yearOrDate.trim() ? p.yearOrDate.trim() : null,
+        notes: typeof p.notes === 'string' && p.notes.trim() ? p.notes.trim() : null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_PAST_HISTORY'), Item: item }));
+      return item;
+    }
     case 'getPatientClinicalHistory': {
       requireRole(caller, ['Doctor', 'Nurse'], 'read clinical history');
       const patientId = String(args.patientId ?? '');
       await verifyPatientInClinic(caller, patientId);
       const filter = 'clinicId = :c AND patientId = :p';
       const vals = { ':c': caller.clinicId, ':p': patientId };
-      const [allergies, conditions, family, medicines, visits] = await Promise.all([
+      const [allergies, conditions, family, medicines, pastHistory, visits] = await Promise.all([
         doc.send(new ScanCommand({ TableName: tbl('TABLE_ALLERGY'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_CHRONIC_CONDITION'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_FAMILY_HISTORY'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_CURRENT_MEDICINE'), FilterExpression: filter, ExpressionAttributeValues: vals })),
+        doc.send(new ScanCommand({ TableName: tbl('TABLE_PAST_HISTORY'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT'), FilterExpression: filter, ExpressionAttributeValues: vals })),
       ]);
       return {
@@ -136,6 +162,7 @@ export async function handleA4Operation(
         chronicConditions: conditions.Items ?? [],
         familyHistory: family.Items ?? [],
         currentMedicines: medicines.Items ?? [],
+        pastHistory: pastHistory.Items ?? [],
         visits: visits.Items ?? [],
       };
     }
@@ -154,6 +181,45 @@ export async function handleA4Operation(
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_APPOINTMENT'), Item: item }));
       return item;
+    }
+    case 'rescheduleAppointment': {
+      requireRole(caller, ['Receptionist', 'Doctor'], 'reschedule appointment');
+      const appointmentId = String(args.appointmentId ?? '');
+      const scheduledAt = String(args.scheduledAt ?? '').trim();
+      if (!appointmentId || !scheduledAt) {
+        throw new ValidationError('appointmentId and scheduledAt are required.');
+      }
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_APPOINTMENT'), Key: { id: appointmentId } }));
+      if (!res.Item) throw new ValidationError('Appointment not found.');
+      requireSameClinic(caller, String(res.Item.clinicId));
+      if (['Cancelled', 'Completed'].includes(String(res.Item.status ?? ''))) {
+        throw new ValidationError('Cancelled or completed appointments cannot be rescheduled.');
+      }
+      const nextSlot = Number(args.slotMinutes ?? res.Item.slotMinutes ?? 15);
+      const updated = {
+        ...res.Item,
+        scheduledAt,
+        slotMinutes: nextSlot,
+        reason: typeof args.reason === 'string' && args.reason.trim() ? args.reason.trim() : res.Item.reason ?? null,
+        status: 'Scheduled',
+        updatedAt: now,
+      };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_APPOINTMENT'), Item: updated }));
+      return updated;
+    }
+    case 'cancelAppointment': {
+      requireRole(caller, ['Receptionist', 'Doctor'], 'cancel appointment');
+      const appointmentId = String(args.appointmentId ?? '');
+      const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_APPOINTMENT'), Key: { id: appointmentId } }));
+      if (!res.Item) throw new ValidationError('Appointment not found.');
+      requireSameClinic(caller, String(res.Item.clinicId));
+      if (['Cancelled', 'Completed'].includes(String(res.Item.status ?? ''))) {
+        throw new ValidationError('Appointment is already cancelled or completed.');
+      }
+      const reason = typeof args.reason === 'string' && args.reason.trim() ? args.reason.trim() : null;
+      const updated = { ...res.Item, status: 'Cancelled', reason: reason ?? res.Item.reason ?? null, updatedAt: now };
+      await doc.send(new PutCommand({ TableName: tbl('TABLE_APPOINTMENT'), Item: updated }));
+      return updated;
     }
     case 'listClinicAppointments': {
       requireRole(caller, ['Receptionist', 'Doctor', 'Nurse'], 'list appointments');

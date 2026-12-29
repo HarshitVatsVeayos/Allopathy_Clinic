@@ -114,10 +114,13 @@ async function main() {
   expectDenied('Auto-generated updateStockBatch blocked for Pharmacist', await gql(tokens['clinic-a'].Pharmacist, `mutation { updateStockBatch(input: { id: "x", quantityOnHand: 999 }) { id } }`));
 
   // 3. Cross-clinic isolation
+  const runTs = Date.now();
+  const uhidB = `LIVE-B-${runTs}`;
+  const uhidA = `LIVE-A-${runTs}`;
   const patBRes = await gql(
     tokens['clinic-b'].Doctor,
     `mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }`,
-    { p: JSON.stringify({ uhid: 'LIVE-B-1', name: 'Test Pat B', ageYears: 40, sex: 'Male', phone: '9000000002' }) },
+    { p: JSON.stringify({ uhid: uhidB, name: 'Test Pat B', ageYears: 40, sex: 'Male', phone: '9000000002', consentAccepted: true }) },
   );
   expectAllowed('Clinic B: Doctor B creates Patient', patBRes);
   const patBId = parseField(patBRes, 'createPatientRecord')?.id;
@@ -127,21 +130,29 @@ async function main() {
     expectDenied('Cross-clinic: Doctor A cannot updatePatientRecord in clinic-b', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!, $p: AWSJSON!) { updatePatientRecord(patientId: $id, payloadJson: $p) }`, { id: patBId, p: JSON.stringify({ name: 'Tamper' }) }));
   }
 
-  // 4. Clinic A Patient + DPDP masking + Role checks
+  // 4. Clinic A Patient + DPDP consent/masking + unique UHID + Role checks
+  expectDenied(
+    'Patient: DPDP consent required on onboarding',
+    await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }`, { p: JSON.stringify({ uhid: `${uhidA}-NOCONSENT`, name: 'No Consent Pat', ageYears: 30, sex: 'Male', phone: '9000000010' }) }),
+  );
   const patARes = await gql(
     tokens['clinic-a'].Receptionist,
     `mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }`,
-    { p: JSON.stringify({ uhid: 'LIVE-A-1', name: 'Test Pat A', ageYears: 34, sex: 'Female', phone: '9000000001', address: 'Test Street', abhaNumber: '99-0000-0000-0001' }) },
+    { p: JSON.stringify({ uhid: uhidA, name: 'Test Pat A', ageYears: 34, sex: 'Female', phone: '9000000001', address: 'Test Street', abhaNumber: '99-0000-0000-0001', consentAccepted: true }) },
   );
   expectAllowed('Clinic A: Receptionist creates Patient', patARes);
   const patAId = parseField(patARes, 'createPatientRecord')?.id;
+  expectDenied(
+    'Patient: duplicate UHID rejected within Clinic A',
+    await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }`, { p: JSON.stringify({ uhid: uhidA.toLowerCase(), name: 'Dup UHID Pat', ageYears: 34, sex: 'Female', phone: '9000000001', consentAccepted: true }) }),
+  );
 
   const nursePatRes = await gql(tokens['clinic-a'].Nurse, `query($id: ID!) { getPatientRecord(patientId: $id) }`, { id: patAId });
   expectAllowed('DPDP Masking: Nurse reads Patient A', nursePatRes);
   const nursePat = parseField(nursePatRes, 'getPatientRecord');
   record(
     'DPDP Masking: Nurse sees full name/UHID and masked phone/ABHA',
-    nursePat?.name === 'Test Pat A' && nursePat?.uhid === 'LIVE-A-1' && nursePat?.phone === '••••••0001' && nursePat?.abhaNumber === '••••••0001',
+    nursePat?.name === 'Test Pat A' && nursePat?.uhid === uhidA && nursePat?.phone === '••••••0001' && nursePat?.abhaNumber === '••••••0001',
     `name=${nursePat?.name}, phone=${nursePat?.phone}`,
   );
 

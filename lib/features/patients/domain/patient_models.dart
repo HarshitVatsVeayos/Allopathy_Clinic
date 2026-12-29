@@ -13,7 +13,9 @@ class PatientModel {
     required this.sex,
     required this.phone,
     this.address,
+    this.emergencyContact,
     this.abhaNumber,
+    this.dpdpConsentAt,
   });
 
   /// Parses a JSON map returned by the server.
@@ -26,7 +28,9 @@ class PatientModel {
     sex: json['sex'] as String? ?? 'Other',
     phone: json['phone'] as String? ?? '',
     address: json['address'] as String?,
+    emergencyContact: json['emergencyContact'] as String?,
     abhaNumber: json['abhaNumber'] as String?,
+    dpdpConsentAt: json['dpdpConsentAt'] as String?,
   );
 
   final String id;
@@ -37,7 +41,9 @@ class PatientModel {
   final String sex;
   final String phone;
   final String? address;
+  final String? emergencyContact;
   final String? abhaNumber;
+  final String? dpdpConsentAt;
 }
 
 /// Recorded patient allergy.
@@ -86,6 +92,34 @@ class ChronicConditionModel {
   final String status;
 }
 
+/// Recorded past illness, surgery, or hospitalization entry.
+class PastHistoryModel {
+  /// Creates a [PastHistoryModel].
+  const PastHistoryModel({
+    required this.id,
+    required this.category,
+    required this.description,
+    this.yearOrDate,
+    this.notes,
+  });
+
+  /// Parses a JSON map returned by the server.
+  factory PastHistoryModel.fromJson(Map<String, dynamic> json) =>
+      PastHistoryModel(
+        id: json['id'] as String? ?? '',
+        category: json['category'] as String? ?? 'PastIllness',
+        description: json['description'] as String? ?? '',
+        yearOrDate: json['yearOrDate'] as String?,
+        notes: json['notes'] as String?,
+      );
+
+  final String id;
+  final String category;
+  final String description;
+  final String? yearOrDate;
+  final String? notes;
+}
+
 /// Visit summary item in the patient longitudinal timeline.
 class VisitTimelineItem {
   /// Creates a [VisitTimelineItem].
@@ -95,6 +129,10 @@ class VisitTimelineItem {
     required this.status,
     required this.chiefComplaint,
     required this.createdAt,
+    this.historyNotes = '',
+    this.examinationNotes = '',
+    this.advice = '',
+    this.followUpDate = '',
   });
 
   /// Parses a JSON map returned by the server.
@@ -105,6 +143,10 @@ class VisitTimelineItem {
         status: json['status'] as String? ?? 'Draft',
         chiefComplaint: json['chiefComplaint'] as String? ?? 'Consultation',
         createdAt: json['createdAt'] as String? ?? '',
+        historyNotes: json['historyNotes'] as String? ?? '',
+        examinationNotes: json['examinationNotes'] as String? ?? '',
+        advice: json['advice'] as String? ?? '',
+        followUpDate: json['followUpDate'] as String? ?? '',
       );
 
   final String id;
@@ -112,6 +154,10 @@ class VisitTimelineItem {
   final String status;
   final String chiefComplaint;
   final String createdAt;
+  final String historyNotes;
+  final String examinationNotes;
+  final String advice;
+  final String followUpDate;
 }
 
 /// Clinical history bundle for Nurse and Doctor roles.
@@ -122,6 +168,7 @@ class PatientClinicalHistory {
     this.chronicConditions = const [],
     this.familyHistory = const [],
     this.currentMedicines = const [],
+    this.pastHistory = const [],
     this.visits = const [],
   });
 
@@ -129,5 +176,6 @@ class PatientClinicalHistory {
   final List<ChronicConditionModel> chronicConditions;
   final List<Map<String, dynamic>> familyHistory;
   final List<Map<String, dynamic>> currentMedicines;
+  final List<PastHistoryModel> pastHistory;
   final List<VisitTimelineItem> visits;
 }

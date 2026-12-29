@@ -14,7 +14,7 @@ abstract class PatientRepository {
   /// Lists patients belonging to the signed-in user's clinic.
   Future<List<PatientModel>> listPatients();
 
-  /// Creates a new patient record.
+  /// Creates a new patient record (requires explicit DPDP consent).
   Future<PatientModel> createPatient({
     required String uhid,
     required String name,
@@ -22,8 +22,32 @@ abstract class PatientRepository {
     required String sex,
     required String phone,
     String? address,
+    String? emergencyContact,
     String? abhaNumber,
+    bool consentAccepted = true,
   });
+
+  /// Updates an existing patient record's demographics (Receptionist or Doctor).
+  Future<PatientModel> updatePatient({
+    required String patientId,
+    String? uhid,
+    String? name,
+    int? ageYears,
+    String? sex,
+    String? phone,
+    String? address,
+    String? emergencyContact,
+    String? abhaNumber,
+  }) => throw UnimplementedError();
+
+  /// Adds a past illness, surgery, or hospitalization record (Nurse & Doctor only).
+  Future<void> addPastHistory({
+    required String patientId,
+    required String category,
+    required String description,
+    String? yearOrDate,
+    String? notes,
+  }) async {}
 
   /// Loads clinical history & visit timeline (Nurse & Doctor only).
   Future<PatientClinicalHistory> getClinicalHistory(String patientId);
@@ -86,7 +110,9 @@ class AmplifyPatientRepository implements PatientRepository {
     required String sex,
     required String phone,
     String? address,
+    String? emergencyContact,
     String? abhaNumber,
+    bool consentAccepted = true,
   }) async {
     final payload = jsonEncode({
       'uhid': uhid,
@@ -95,7 +121,10 @@ class AmplifyPatientRepository implements PatientRepository {
       'sex': sex,
       'phone': phone,
       if (address != null && address.isNotEmpty) 'address': address,
+      if (emergencyContact != null && emergencyContact.isNotEmpty)
+        'emergencyContact': emergencyContact,
       if (abhaNumber != null && abhaNumber.isNotEmpty) 'abhaNumber': abhaNumber,
+      'consentAccepted': consentAccepted,
     });
     final data = await _amplify.executeGraphQL(
       document:
@@ -105,6 +134,64 @@ class AmplifyPatientRepository implements PatientRepository {
       isMutation: true,
     );
     return PatientModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<PatientModel> updatePatient({
+    required String patientId,
+    String? uhid,
+    String? name,
+    int? ageYears,
+    String? sex,
+    String? phone,
+    String? address,
+    String? emergencyContact,
+    String? abhaNumber,
+  }) async {
+    final payload = jsonEncode({
+      if (uhid != null && uhid.isNotEmpty) 'uhid': uhid,
+      if (name != null && name.isNotEmpty) 'name': name,
+      if (ageYears != null) 'ageYears': ageYears,
+      if (sex != null && sex.isNotEmpty) 'sex': sex,
+      if (phone != null && phone.isNotEmpty) 'phone': phone,
+      if (address != null) 'address': address,
+      if (emergencyContact != null) 'emergencyContact': emergencyContact,
+      if (abhaNumber != null) 'abhaNumber': abhaNumber,
+    });
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $p: AWSJSON!) { updatePatientRecord(patientId: $id, payloadJson: $p) }',
+      fieldName: 'updatePatientRecord',
+      variables: {'id': patientId, 'p': payload},
+      isMutation: true,
+    );
+    return PatientModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<void> addPastHistory({
+    required String patientId,
+    required String category,
+    required String description,
+    String? yearOrDate,
+    String? notes,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { addPastHistoryRecord(payloadJson: $p) }',
+      fieldName: 'addPastHistoryRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'category': category,
+          'description': description,
+          if (yearOrDate != null && yearOrDate.isNotEmpty)
+            'yearOrDate': yearOrDate,
+          if (notes != null && notes.isNotEmpty) 'notes': notes,
+        }),
+      },
+      isMutation: true,
+    );
   }
 
   @override
@@ -134,6 +221,12 @@ class AmplifyPatientRepository implements PatientRepository {
           .toList(),
       currentMedicines: (map['currentMedicines'] as List<dynamic>? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
+      pastHistory: (map['pastHistory'] as List<dynamic>? ?? [])
+          .map(
+            (e) =>
+                PastHistoryModel.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .toList(),
       visits: (map['visits'] as List<dynamic>? ?? [])
           .map(

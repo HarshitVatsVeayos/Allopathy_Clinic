@@ -95,6 +95,7 @@ if (Array.isArray(existingPatients) && existingPatients.length > 0) {
         ageYears: 38,
         sex: 'Male',
         phone: '9000000077',
+        consentAccepted: true,
       }),
     }),
     'createPatientRecord',

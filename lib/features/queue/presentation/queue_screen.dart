@@ -6,15 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
-import '../../../core/theme/veayos_theme.dart';
 import '../../../core/theme/veayos_tokens.dart';
-import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
 import '../data/queue_repository.dart';
+import 'queue_appointments_panel.dart';
 
 /// Reception, appointment booking, check-in, live queue, and follow-ups screen (`S3`).
 class QueueScreen extends ConsumerStatefulWidget {
@@ -33,7 +32,10 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
   bool _isFollowUp = false;
   String? _errorText;
 
-  Future<void> _issueToken([String? patientIdOverride]) async {
+  Future<void> _issueToken([
+    String? patientIdOverride,
+    String? appointmentId,
+  ]) async {
     final pid = patientIdOverride ?? _selectedPatientId;
     if (pid.isEmpty) {
       setState(() => _errorText = 'Select a patient first.');
@@ -43,8 +45,45 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     try {
       await ref
           .read(queueRepositoryProvider)
-          .createToken(patientId: pid, doctorId: 'clinic-doctor');
+          .createToken(
+            patientId: pid,
+            doctorId: 'clinic-doctor',
+            appointmentId: appointmentId,
+          );
       ref.invalidate(queueListProvider);
+      if (appointmentId != null) ref.invalidate(appointmentListProvider);
+    } catch (e) {
+      if (mounted) setState(() => _errorText = e.toString());
+    }
+  }
+
+  Future<void> _rescheduleAppt(
+    String appointmentId,
+    String nextSlot,
+    String reason,
+  ) async {
+    setState(() => _errorText = null);
+    try {
+      await ref
+          .read(queueRepositoryProvider)
+          .rescheduleAppointment(
+            appointmentId: appointmentId,
+            scheduledAt: nextSlot,
+            reason: reason,
+          );
+      ref.invalidate(appointmentListProvider);
+    } catch (e) {
+      if (mounted) setState(() => _errorText = e.toString());
+    }
+  }
+
+  Future<void> _cancelAppt(String appointmentId, String reason) async {
+    setState(() => _errorText = null);
+    try {
+      await ref
+          .read(queueRepositoryProvider)
+          .cancelAppointment(appointmentId: appointmentId, reason: reason);
+      ref.invalidate(appointmentListProvider);
     } catch (e) {
       if (mounted) setState(() => _errorText = e.toString());
     }
@@ -89,7 +128,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.veayosColors;
     final conn = ref.watch(connectivityProvider);
     final role =
         ref.watch(authControllerProvider).valueOrNull?.role ??
@@ -278,45 +316,18 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             ),
           ),
           const SizedBox(height: VeayosSpace.s4),
-          VeayosSectionCard(
-            title: 'Scheduled Appointments & Follow-ups',
-            child: VeayosStateView(
-              isLoading: apptsAsync.isLoading,
-              isEmpty: (apptsAsync.valueOrNull ?? []).isEmpty,
-              connectionState: conn,
-              errorMessage: apptsAsync.hasError
-                  ? apptsAsync.error.toString()
-                  : null,
-              emptyTitle: 'No appointments',
-              emptyMessage: 'Booked appointments and follow-ups appear here.',
-              onRetry: () => ref.invalidate(appointmentListProvider),
-              child: Column(
-                children: [
-                  for (final a in apptsAsync.valueOrNull ?? [])
-                    ListTile(
-                      title: Text(
-                        patientMap[a.patientId]?.name ?? a.patientId,
-                        style: VeayosTypography.bodySmall.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${a.scheduledAt} · ${a.reason ?? 'Consultation'}',
-                        style: VeayosTypography.caption.copyWith(
-                          color: c.textSecondary,
-                        ),
-                      ),
-                      trailing: VeayosButton(
-                        label: 'Check In',
-                        size: VeayosButtonSize.sm,
-                        onPressed: conn == VeayosConnectionState.offline
-                            ? null
-                            : () => _issueToken(a.patientId),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          QueueAppointmentsPanel(
+            appointments: apptsAsync.valueOrNull ?? [],
+            isLoading: apptsAsync.isLoading,
+            errorMessage: apptsAsync.hasError
+                ? apptsAsync.error.toString()
+                : null,
+            connectionState: conn,
+            patientMap: patientMap,
+            onRetry: () => ref.invalidate(appointmentListProvider),
+            onCheckIn: (a) => _issueToken(a.patientId, a.id),
+            onReschedule: (a, slot, r) => _rescheduleAppt(a.id, slot, r),
+            onCancel: (a, r) => _cancelAppt(a.id, r),
           ),
         ],
       ),

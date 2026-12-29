@@ -19,6 +19,7 @@ export const opsModels = {
     gstRatePct: a.integer(),
     defaultConsultFeePaise: a.integer().required(),
     letterheadText: a.string(),
+    opdTimings: a.string(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 

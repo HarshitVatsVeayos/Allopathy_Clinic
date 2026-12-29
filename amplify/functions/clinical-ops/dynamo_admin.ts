@@ -74,6 +74,8 @@ export async function handleAdminOperation(
         id: clinicId,
         clinicId,
         name,
+        branchName: typeof p.branchName === 'string' && p.branchName.trim() ? p.branchName.trim() : null,
+        opdTimings: typeof p.opdTimings === 'string' && p.opdTimings.trim() ? p.opdTimings.trim() : null,
         gstRatePct,
         defaultConsultFeePaise: fee,
         isActive: p.isActive ?? true,

@@ -430,6 +430,52 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    addPastHistoryRecord: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    rescheduleAppointment: a
+      .mutation()
+      .arguments({
+        appointmentId: a.id().required(),
+        scheduledAt: a.string().required(),
+        slotMinutes: a.integer(),
+        reason: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Receptionist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    cancelAppointment: a
+      .mutation()
+      .arguments({
+        appointmentId: a.id().required(),
+        reason: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Receptionist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getClinicReports: a
+      .query()
+      .arguments({
+        clinicId: a.string(),
+        fromDate: a.string(),
+        toDate: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getBackupStatus: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Admin')])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

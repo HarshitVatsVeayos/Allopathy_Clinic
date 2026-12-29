@@ -31,6 +31,8 @@ export interface ClinicRecord {
   id: string;
   clinicId: string;
   name: string;
+  branchName?: string;
+  opdTimings?: string;
   defaultConsultFeePaise: number;
   isActive: boolean;
 }
@@ -55,7 +57,9 @@ export interface PatientRecord {
   sex: 'Male' | 'Female' | 'Other';
   phone: string;
   address?: string;
+  emergencyContact?: string;
   abhaNumber?: string;
+  dpdpConsentAt?: string;
 }
 
 export interface AllergyRecord {
@@ -109,6 +113,7 @@ export interface VisitRecord {
   parentVisitId?: string;
   status: 'Draft' | 'Signed' | 'Superseded';
   chiefComplaint?: string;
+  historyNotes?: string;
   examinationNotes?: string;
   advice?: string;
   signedAt?: string;

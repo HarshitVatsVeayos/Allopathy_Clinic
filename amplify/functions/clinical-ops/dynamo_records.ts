@@ -15,6 +15,7 @@ import { maskPatientForRole, requireRole, requireSameClinic } from './authz.ts';
 import { handleAdminOperation } from './dynamo_admin.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleConsultOperation } from './dynamo_consult.ts';
+import { normalizeUhid, validatePatientOnboarding } from './validation.ts';
 import {
   type CallerContext,
   ForbiddenError,
@@ -55,11 +56,28 @@ export async function handleRecordOperation(
     case 'createPatientRecord': {
       requireRole(caller, ['Doctor', 'Receptionist'], 'create patient');
       const payload = parseJson(args.payloadJson);
+      const clinicPats = await doc.send(
+        new ScanCommand({
+          TableName: tbl('TABLE_PATIENT'),
+          FilterExpression: 'clinicId = :c',
+          ExpressionAttributeValues: { ':c': caller.clinicId },
+        }),
+      );
+      const existingUhids = (clinicPats.Items ?? []).map((p) => String(p.uhid ?? ''));
+      const { uhid, name, phone } = validatePatientOnboarding(payload, existingUhids);
       const now = new Date().toISOString();
+      const { consentAccepted: _ignored, ...rest } = payload;
       const item = {
-        ...payload,
+        ...rest,
         id: randomUUID(),
         clinicId: caller.clinicId,
+        uhid,
+        name,
+        phone,
+        dpdpConsentAt:
+          typeof payload.dpdpConsentAt === 'string' && payload.dpdpConsentAt.trim()
+            ? payload.dpdpConsentAt.trim()
+            : now,
         createdAt: now,
         updatedAt: now,
       };
@@ -74,7 +92,35 @@ export async function handleRecordOperation(
       if (!existing) throw new ValidationError('Patient not found.');
       requireSameClinic(caller, existing.clinicId);
       const payload = parseJson(args.payloadJson);
-      const updated = { ...existing, ...payload, id, clinicId: caller.clinicId, updatedAt: new Date().toISOString() };
+      if (typeof payload.uhid === 'string' && payload.uhid.trim()) {
+        const nextNorm = normalizeUhid(payload.uhid);
+        if (nextNorm !== normalizeUhid(existing.uhid)) {
+          const clinicPats = await doc.send(
+            new ScanCommand({
+              TableName: tbl('TABLE_PATIENT'),
+              FilterExpression: 'clinicId = :c',
+              ExpressionAttributeValues: { ':c': caller.clinicId },
+            }),
+          );
+          const conflict = (clinicPats.Items ?? []).some(
+            (p) => p.id !== id && normalizeUhid(p.uhid) === nextNorm,
+          );
+          if (conflict) throw new ValidationError('UHID already exists in this clinic.');
+        }
+      }
+      const now = new Date().toISOString();
+      const { consentAccepted, ...rest } = payload;
+      const updated = {
+        ...existing,
+        ...rest,
+        id,
+        clinicId: caller.clinicId,
+        dpdpConsentAt:
+          consentAccepted === true && !existing.dpdpConsentAt
+            ? now
+            : (rest.dpdpConsentAt ?? existing.dpdpConsentAt),
+        updatedAt: now,
+      };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_PATIENT'), Item: updated }));
       return updated;
     }

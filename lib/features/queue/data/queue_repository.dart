@@ -18,7 +18,22 @@ abstract class QueueRepository {
   Future<QueueEntryModel> createToken({
     required String patientId,
     required String doctorId,
+    String? appointmentId,
   });
+
+  /// Reschedules an existing scheduled appointment (Receptionist or Doctor).
+  Future<void> rescheduleAppointment({
+    required String appointmentId,
+    required String scheduledAt,
+    int? slotMinutes,
+    String? reason,
+  }) async {}
+
+  /// Cancels an appointment cleanly (Receptionist or Doctor).
+  Future<void> cancelAppointment({
+    required String appointmentId,
+    String? reason,
+  }) async {}
 
   /// Updates queue status (`Waiting`, `InConsult`, `Done`, `NoShow`).
   Future<void> updateStatus({
@@ -63,15 +78,59 @@ class AmplifyQueueRepository implements QueueRepository {
   Future<QueueEntryModel> createToken({
     required String patientId,
     required String doctorId,
+    String? appointmentId,
   }) async {
     final data = await _amplify.executeGraphQL(
       document:
-          r'mutation($p: ID!, $d: String!) { createQueueToken(patientId: $p, doctorId: $d) }',
+          r'mutation($p: ID!, $d: String!, $a: ID) { createQueueToken(patientId: $p, doctorId: $d, appointmentId: $a) }',
       fieldName: 'createQueueToken',
-      variables: {'p': patientId, 'd': doctorId},
+      variables: {
+        'p': patientId,
+        'd': doctorId,
+        if (appointmentId != null && appointmentId.isNotEmpty)
+          'a': appointmentId,
+      },
       isMutation: true,
     );
     return QueueEntryModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<void> rescheduleAppointment({
+    required String appointmentId,
+    required String scheduledAt,
+    int? slotMinutes,
+    String? reason,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $at: String!, $m: Int, $r: String) { rescheduleAppointment(appointmentId: $id, scheduledAt: $at, slotMinutes: $m, reason: $r) }',
+      fieldName: 'rescheduleAppointment',
+      variables: {
+        'id': appointmentId,
+        'at': scheduledAt,
+        if (slotMinutes != null) 'm': slotMinutes,
+        if (reason != null && reason.isNotEmpty) 'r': reason,
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<void> cancelAppointment({
+    required String appointmentId,
+    String? reason,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $r: String) { cancelAppointment(appointmentId: $id, reason: $r) }',
+      fieldName: 'cancelAppointment',
+      variables: {
+        'id': appointmentId,
+        if (reason != null && reason.isNotEmpty) 'r': reason,
+      },
+      isMutation: true,
+    );
   }
 
   @override

@@ -1,5 +1,5 @@
 // File: lib/features/admin/presentation/admin_screen.dart
-// Purpose: S11 VEAYOS Employee Admin screen to onboard clinics, register/edit Doctors & Staff, and view Audit Logs.
+// Purpose: S11 VEAYOS Employee Admin screen for Clinics, Doctors/Staff, Reports, Backups, and Audit Logs.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +14,8 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/admin_repository.dart';
 import '../domain/admin_models.dart';
+import 'admin_audit_panel.dart';
+import 'admin_reports_panel.dart';
 
 /// VEAYOS platform Admin screen (`S11`) — zero access to patient or clinical data.
 class AdminScreen extends ConsumerStatefulWidget {
@@ -32,29 +34,55 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   List<StaffModel> _staff = [];
   List<AuditLogModel> _audits = [];
 
-  String _clinicId = 'clinic-a';
-  String _clinicName = '';
-  String _consultFeeRupees = '500';
-  String _gstRatePct = '0';
-  String _gstin = '';
-  String _clinicAddress = '';
-  String _clinicPhone = '';
-  String _letterheadText = '';
+  final _clinicIdCtrl = TextEditingController(text: 'clinic-a');
+  final _clinicNameCtrl = TextEditingController();
+  final _branchCtrl = TextEditingController();
+  final _timingsCtrl = TextEditingController();
+  final _feeCtrl = TextEditingController(text: '500');
+  final _gstRateCtrl = TextEditingController(text: '0');
+  final _gstinCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _letterheadCtrl = TextEditingController();
 
   String? _editingStaffId;
-  String _staffClinicId = 'clinic-a';
-  String _staffName = '';
-  String _staffEmail = '';
-  String _staffPhone = '';
+  final _staffClinicCtrl = TextEditingController(text: 'clinic-a');
+  final _staffNameCtrl = TextEditingController();
+  final _staffEmailCtrl = TextEditingController();
+  final _staffPhoneCtrl = TextEditingController();
   String _staffRole = 'Doctor';
-  String _staffRegNumber = '';
-  String _staffTempPassword = '';
-  String _auditOutcomeFilter = 'All';
+  final _staffRegCtrl = TextEditingController();
+  final _staffPassCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _clinicIdCtrl,
+      _clinicNameCtrl,
+      _branchCtrl,
+      _timingsCtrl,
+      _feeCtrl,
+      _gstRateCtrl,
+      _gstinCtrl,
+      _addressCtrl,
+      _phoneCtrl,
+      _letterheadCtrl,
+      _staffClinicCtrl,
+      _staffNameCtrl,
+      _staffEmailCtrl,
+      _staffPhoneCtrl,
+      _staffRegCtrl,
+      _staffPassCtrl,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -67,13 +95,12 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       final clinics = await repo.listAllClinics();
       final staff = await repo.listStaff();
       final audits = await repo.listAuditLogs();
-      if (mounted) {
-        setState(() {
-          _clinics = clinics;
-          _staff = staff;
-          _audits = audits;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _clinics = clinics;
+        _staff = staff;
+        _audits = audits;
+      });
     } catch (e) {
       if (mounted) setState(() => _loadError = e.toString());
     } finally {
@@ -81,26 +108,45 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     }
   }
 
+  void _prefillClinic(ClinicSettingsModel cl) {
+    setState(() {
+      _clinicIdCtrl.text = cl.clinicId;
+      _clinicNameCtrl.text = cl.name;
+      _branchCtrl.text = cl.branchName ?? '';
+      _timingsCtrl.text = cl.opdTimings ?? '';
+      _feeCtrl.text = '${cl.defaultConsultFeePaise ~/ 100}';
+      _gstRateCtrl.text = '${cl.gstRatePct}';
+      _gstinCtrl.text = cl.gstin ?? '';
+      _addressCtrl.text = cl.address ?? '';
+      _phoneCtrl.text = cl.phone ?? '';
+      _letterheadCtrl.text = cl.letterheadText ?? '';
+      _actionError = null;
+    });
+  }
+
   Future<void> _saveClinic() async {
-    if (_clinicId.trim().isEmpty || _clinicName.trim().isEmpty) {
+    if (_clinicIdCtrl.text.trim().isEmpty ||
+        _clinicNameCtrl.text.trim().isEmpty) {
       setState(() => _actionError = 'Clinic ID and Clinic Name are required.');
       return;
     }
     setState(() => _actionError = null);
-    final rupees = int.tryParse(_consultFeeRupees.trim()) ?? 500;
-    final gstPct = int.tryParse(_gstRatePct.trim()) ?? 0;
+    final rupees = int.tryParse(_feeCtrl.text.trim()) ?? 500;
+    final gstPct = int.tryParse(_gstRateCtrl.text.trim()) ?? 0;
     try {
       await ref
           .read(adminRepositoryProvider)
           .saveClinic(
-            clinicId: _clinicId.trim(),
-            name: _clinicName.trim(),
+            clinicId: _clinicIdCtrl.text.trim(),
+            name: _clinicNameCtrl.text.trim(),
+            branchName: _branchCtrl.text.trim(),
+            opdTimings: _timingsCtrl.text.trim(),
             defaultConsultFeePaise: rupees * 100,
             gstRatePct: gstPct,
-            address: _clinicAddress.trim(),
-            phone: _clinicPhone.trim(),
-            letterheadText: _letterheadText.trim(),
-            gstin: _gstin.trim(),
+            address: _addressCtrl.text.trim(),
+            phone: _phoneCtrl.text.trim(),
+            letterheadText: _letterheadCtrl.text.trim(),
+            gstin: _gstinCtrl.text.trim(),
           );
       await _load();
     } catch (e) {
@@ -110,7 +156,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
 
   Future<void> _saveStaff() async {
     // Why: Doctors must have a valid medical registration number before prescribing.
-    if (_staffRole == 'Doctor' && _staffRegNumber.trim().isEmpty) {
+    if (_staffRole == 'Doctor' && _staffRegCtrl.text.trim().isEmpty) {
       setState(
         () => _actionError =
             'Medical registration number is required for Doctors.',
@@ -123,33 +169,50 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       if (_editingStaffId != null) {
         await repo.updateStaff(
           staffId: _editingStaffId!,
-          clinicId: _staffClinicId.trim(),
-          name: _staffName.trim(),
-          phone: _staffPhone.trim(),
+          clinicId: _staffClinicCtrl.text.trim(),
+          name: _staffNameCtrl.text.trim(),
+          phone: _staffPhoneCtrl.text.trim(),
           role: _staffRole,
-          regNumber: _staffRegNumber.trim(),
+          regNumber: _staffRegCtrl.text.trim(),
         );
       } else {
-        if (_staffName.trim().isEmpty || _staffEmail.trim().isEmpty) {
+        if (_staffNameCtrl.text.trim().isEmpty ||
+            _staffEmailCtrl.text.trim().isEmpty) {
           setState(() => _actionError = 'Name and Email are required.');
           return;
         }
         await repo.createStaff(
-          clinicId: _staffClinicId.trim(),
-          name: _staffName.trim(),
-          email: _staffEmail.trim(),
-          phone: _staffPhone.trim(),
+          clinicId: _staffClinicCtrl.text.trim(),
+          name: _staffNameCtrl.text.trim(),
+          email: _staffEmailCtrl.text.trim(),
+          phone: _staffPhoneCtrl.text.trim(),
           role: _staffRole,
-          regNumber: _staffRegNumber.trim(),
-          tempPassword: _staffTempPassword,
+          regNumber: _staffRegCtrl.text.trim(),
+          tempPassword: _staffPassCtrl.text,
         );
       }
       _editingStaffId = null;
-      _staffName = '';
-      _staffEmail = '';
-      _staffPhone = '';
-      _staffRegNumber = '';
-      _staffTempPassword = '';
+      for (final ctrl in [
+        _staffNameCtrl,
+        _staffEmailCtrl,
+        _staffPhoneCtrl,
+        _staffRegCtrl,
+        _staffPassCtrl,
+      ]) {
+        ctrl.clear();
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _actionError = e.toString());
+    }
+  }
+
+  Future<void> _toggleStaffActive(StaffModel staff) async {
+    setState(() => _actionError = null);
+    try {
+      await ref
+          .read(adminRepositoryProvider)
+          .updateStaff(staffId: staff.id, isActive: !staff.isActive);
       await _load();
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
@@ -161,7 +224,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     final c = context.veayosColors;
     final conn = ref.watch(connectivityProvider);
     final role = ref.watch(authControllerProvider).valueOrNull?.role;
-
     if (role != ClinicRole.admin) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
@@ -174,6 +236,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
       );
     }
 
+    final isOffline = conn == VeayosConnectionState.offline;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(VeayosSpace.s5),
       child: VeayosStateView(
@@ -196,7 +259,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               const SizedBox(height: VeayosSpace.s3),
             ],
             VeayosSectionCard(
-              title: 'Clinics (${_clinics.length}) — VEAYOS Platform Admin',
+              title: 'Clinics (${_clinics.length}) — Profile, Timings & Fees',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -206,78 +269,82 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     crossAxisAlignment: WrapCrossAlignment.end,
                     children: [
                       SizedBox(
-                        width: 140,
-                        child: VeayosField(
-                          label: 'Clinic ID',
-                          value: _clinicId,
-                          onChanged: (v) => _clinicId = v,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 220,
-                        child: VeayosField(
-                          label: 'Clinic Name',
-                          value: _clinicName,
-                          onChanged: (v) => _clinicName = v,
-                        ),
-                      ),
-                      SizedBox(
                         width: 130,
                         child: VeayosField(
+                          label: 'Clinic ID',
+                          controller: _clinicIdCtrl,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 200,
+                        child: VeayosField(
+                          label: 'Clinic Name',
+                          controller: _clinicNameCtrl,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 160,
+                        child: VeayosField(
+                          label: 'Branch Name',
+                          controller: _branchCtrl,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 230,
+                        child: VeayosField(
+                          label: 'OPD Timings',
+                          hint: 'Mon-Sat 09:00-13:00',
+                          controller: _timingsCtrl,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 120,
+                        child: VeayosField(
                           label: 'Consult Fee (₹)',
-                          value: _consultFeeRupees,
                           isNumeric: true,
-                          onChanged: (v) => _consultFeeRupees = v,
+                          controller: _feeCtrl,
                         ),
                       ),
                       SizedBox(
                         width: 110,
                         child: VeayosField(
                           label: 'GST Rate (%)',
-                          value: _gstRatePct,
                           isNumeric: true,
-                          onChanged: (v) => _gstRatePct = v,
+                          controller: _gstRateCtrl,
                         ),
                       ),
                       SizedBox(
                         width: 170,
                         child: VeayosField(
                           label: 'GSTIN (Optional)',
-                          value: _gstin,
-                          onChanged: (v) => _gstin = v,
+                          controller: _gstinCtrl,
                         ),
                       ),
                       SizedBox(
                         width: 200,
                         child: VeayosField(
                           label: 'Clinic Address',
-                          value: _clinicAddress,
-                          onChanged: (v) => _clinicAddress = v,
+                          controller: _addressCtrl,
                         ),
                       ),
                       SizedBox(
                         width: 140,
                         child: VeayosField(
                           label: 'Clinic Phone',
-                          value: _clinicPhone,
                           isNumeric: true,
-                          onChanged: (v) => _clinicPhone = v,
+                          controller: _phoneCtrl,
                         ),
                       ),
                       SizedBox(
-                        width: 240,
+                        width: 220,
                         child: VeayosField(
                           label: 'Letterhead Note',
-                          hint: 'OPD Hours / Footer',
-                          value: _letterheadText,
-                          onChanged: (v) => _letterheadText = v,
+                          controller: _letterheadCtrl,
                         ),
                       ),
                       VeayosButton(
                         label: 'Save Clinic',
-                        onPressed: conn == VeayosConnectionState.offline
-                            ? null
-                            : _saveClinic,
+                        onPressed: isOffline ? null : _saveClinic,
                       ),
                     ],
                   ),
@@ -287,10 +354,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     runSpacing: VeayosSpace.s2,
                     children: [
                       for (final cl in _clinics)
-                        VeayosChip(
-                          label:
-                              '${cl.clinicId}: ${cl.name} (₹${cl.defaultConsultFeePaise ~/ 100} · GST ${cl.gstRatePct}%)',
-                          tone: VeayosChipTone.brand,
+                        ActionChip(
+                          label: Text(
+                            '${cl.clinicId}: ${cl.name} (₹${cl.defaultConsultFeePaise ~/ 100} · GST ${cl.gstRatePct}%)',
+                          ),
+                          onPressed: () => _prefillClinic(cl),
                         ),
                     ],
                   ),
@@ -314,16 +382,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                         width: 130,
                         child: VeayosField(
                           label: 'Target Clinic ID',
-                          value: _staffClinicId,
-                          onChanged: (v) => _staffClinicId = v,
+                          controller: _staffClinicCtrl,
                         ),
                       ),
                       SizedBox(
                         width: 180,
                         child: VeayosField(
                           label: 'Full Name',
-                          value: _staffName,
-                          onChanged: (v) => _staffName = v,
+                          controller: _staffNameCtrl,
                         ),
                       ),
                       if (_editingStaffId == null)
@@ -331,17 +397,15 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           width: 210,
                           child: VeayosField(
                             label: 'Email',
-                            value: _staffEmail,
-                            onChanged: (v) => _staffEmail = v,
+                            controller: _staffEmailCtrl,
                           ),
                         ),
                       SizedBox(
                         width: 140,
                         child: VeayosField(
                           label: 'Phone',
-                          value: _staffPhone,
                           isNumeric: true,
-                          onChanged: (v) => _staffPhone = v,
+                          controller: _staffPhoneCtrl,
                         ),
                       ),
                       DropdownButton<String>(
@@ -363,8 +427,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                         width: 170,
                         child: VeayosField(
                           label: 'Medical Reg No.',
-                          value: _staffRegNumber,
-                          onChanged: (v) => _staffRegNumber = v,
+                          controller: _staffRegCtrl,
                         ),
                       ),
                       if (_editingStaffId == null)
@@ -372,21 +435,34 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           width: 160,
                           child: VeayosField(
                             label: 'Password',
-                            value: _staffTempPassword,
-                            onChanged: (v) => _staffTempPassword = v,
+                            obscureText: true,
+                            controller: _staffPassCtrl,
                           ),
                         ),
                       VeayosButton(
                         label: _editingStaffId == null
                             ? 'Register Doctor / Staff'
                             : 'Update Details',
-                        onPressed: _saveStaff,
+                        onPressed: isOffline ? null : _saveStaff,
                       ),
+                      if (_editingStaffId != null)
+                        VeayosButton(
+                          label: 'Cancel Edit',
+                          variant: VeayosButtonVariant.ghost,
+                          onPressed: () =>
+                              setState(() => _editingStaffId = null),
+                        ),
                     ],
                   ),
                   const SizedBox(height: VeayosSpace.s3),
                   for (final s in _staff)
                     ListTile(
+                      leading: VeayosChip(
+                        label: s.isActive ? 'Active' : 'Disabled',
+                        tone: s.isActive
+                            ? VeayosChipTone.success
+                            : VeayosChipTone.critical,
+                      ),
                       title: Text(
                         '${s.name} · ${s.role} (${s.clinicId})',
                         style: VeayosTypography.bodySmall.copyWith(
@@ -399,71 +475,42 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           color: c.textSecondary,
                         ),
                       ),
-                      trailing: VeayosButton(
-                        label: 'Edit',
-                        size: VeayosButtonSize.sm,
-                        variant: VeayosButtonVariant.secondary,
-                        onPressed: () => setState(() {
-                          _editingStaffId = s.id;
-                          _staffClinicId = s.clinicId;
-                          _staffName = s.name;
-                          _staffPhone = s.phone ?? '';
-                          _staffRole = s.role;
-                          _staffRegNumber = s.regNumber ?? '';
-                        }),
+                      trailing: Wrap(
+                        spacing: VeayosSpace.s2,
+                        children: [
+                          VeayosButton(
+                            label: 'Edit',
+                            size: VeayosButtonSize.sm,
+                            variant: VeayosButtonVariant.secondary,
+                            onPressed: () => setState(() {
+                              _editingStaffId = s.id;
+                              _staffClinicCtrl.text = s.clinicId;
+                              _staffNameCtrl.text = s.name;
+                              _staffPhoneCtrl.text = s.phone ?? '';
+                              _staffRole = s.role;
+                              _staffRegCtrl.text = s.regNumber ?? '';
+                            }),
+                          ),
+                          VeayosButton(
+                            label: s.isActive ? 'Disable' : 'Enable',
+                            size: VeayosButtonSize.sm,
+                            variant: s.isActive
+                                ? VeayosButtonVariant.critical
+                                : VeayosButtonVariant.secondary,
+                            onPressed: isOffline
+                                ? null
+                                : () => _toggleStaffActive(s),
+                          ),
+                        ],
                       ),
                     ),
                 ],
               ),
             ),
             const SizedBox(height: VeayosSpace.s4),
-            VeayosSectionCard(
-              title: 'Audit Log (${_audits.length} — Read-only, No PII/PHI)',
-              trailing: Wrap(
-                spacing: VeayosSpace.s2,
-                children: [
-                  for (final f in ['All', 'Allowed', 'Denied'])
-                    ChoiceChip(
-                      label: Text(f),
-                      selected: _auditOutcomeFilter == f,
-                      onSelected: (_) =>
-                          setState(() => _auditOutcomeFilter = f),
-                    ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  for (final a
-                      in _audits
-                          .where(
-                            (e) =>
-                                _auditOutcomeFilter == 'All' ||
-                                e.outcome == _auditOutcomeFilter,
-                          )
-                          .take(25))
-                    ListTile(
-                      leading: VeayosChip(
-                        label: a.outcome,
-                        tone: a.outcome == 'Denied'
-                            ? VeayosChipTone.critical
-                            : VeayosChipTone.success,
-                      ),
-                      title: Text(
-                        '[${a.clinicId}] ${a.actorRole} · ${a.action} · ${a.resourceType}',
-                        style: VeayosTypography.bodySmall.copyWith(
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${a.timestamp} · ${a.summary}',
-                        style: VeayosTypography.caption.copyWith(
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            AdminReportsPanel(clinics: _clinics),
+            const SizedBox(height: VeayosSpace.s4),
+            AdminAuditPanel(audits: _audits),
           ],
         ),
       ),

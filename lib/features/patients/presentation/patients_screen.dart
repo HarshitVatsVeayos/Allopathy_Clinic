@@ -1,5 +1,5 @@
 // File: lib/features/patients/presentation/patients_screen.dart
-// Purpose: S2 Patient Registration, Search, and Nurse/Doctor-only Clinical History & Timeline screen.
+// Purpose: S2 Patient Registration, Search, Edit Demographics, and Clinical History screen.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +16,8 @@ import '../../auth/domain/auth_models.dart';
 import '../data/patient_repository.dart';
 import '../domain/patient_models.dart';
 import 'patient_history_panel.dart';
+import 'patient_onboarding_card.dart';
+import 'patient_visit_detail_dialog.dart';
 
 /// Patient registration, search, and clinical history screen (`S2`).
 class PatientsScreen extends ConsumerStatefulWidget {
@@ -32,32 +34,6 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
   PatientClinicalHistory? _history;
   bool _historyLoading = false;
   String? _actionError;
-
-  final _uhidCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
-  final _ageCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _addressCtrl = TextEditingController();
-  final _abhaCtrl = TextEditingController();
-  final _allergyCtrl = TextEditingController();
-  String _newSex = 'Female';
-  String _allergySeverity = 'Severe';
-
-  @override
-  void dispose() {
-    for (final ctrl in [
-      _uhidCtrl,
-      _nameCtrl,
-      _ageCtrl,
-      _phoneCtrl,
-      _addressCtrl,
-      _abhaCtrl,
-      _allergyCtrl,
-    ]) {
-      ctrl.dispose();
-    }
-    super.dispose();
-  }
 
   Future<void> _selectPatient(PatientModel p, ClinicRole role) async {
     setState(() {
@@ -79,47 +55,32 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
     }
   }
 
-  Future<void> _createPatient(bool canRecordAllergy) async {
-    final uhid = _uhidCtrl.text.trim();
-    final name = _nameCtrl.text.trim();
-    final age = int.tryParse(_ageCtrl.text.trim());
-    final phone = _phoneCtrl.text.trim();
-    final address = _addressCtrl.text.trim();
-    final abha = _abhaCtrl.text.trim();
-    final allergen = _allergyCtrl.text.trim();
-
-    // Why: Validate required demographics before sending to AppSync.
-    if (uhid.isEmpty || name.isEmpty || age == null || phone.isEmpty) {
-      setState(() => _actionError = 'UHID, name, age, and phone are required.');
-      return;
-    }
+  Future<bool> _createPatient(
+    PatientOnboardingData data,
+    bool canRecordAllergy,
+  ) async {
     setState(() => _actionError = null);
     try {
       final repo = ref.read(patientRepositoryProvider);
       final created = await repo.createPatient(
-        uhid: uhid,
-        name: name,
-        ageYears: age,
-        sex: _newSex,
-        phone: phone,
-        address: address,
-        abhaNumber: abha,
+        uhid: data.uhid,
+        name: data.name,
+        ageYears: data.ageYears,
+        sex: data.sex,
+        phone: data.phone,
+        emergencyContact: data.emergencyContact,
+        address: data.address,
+        abhaNumber: data.abhaNumber,
+        consentAccepted: data.consentAccepted,
       );
-      if (canRecordAllergy && allergen.isNotEmpty) {
+      if (canRecordAllergy && (data.allergen ?? '').isNotEmpty) {
         await repo.addAllergy(
           patientId: created.id,
-          allergen: allergen,
+          allergen: data.allergen!,
           type: 'Drug',
-          severity: _allergySeverity,
+          severity: data.allergySeverity,
         );
       }
-      _uhidCtrl.clear();
-      _nameCtrl.clear();
-      _ageCtrl.clear();
-      _phoneCtrl.clear();
-      _addressCtrl.clear();
-      _abhaCtrl.clear();
-      _allergyCtrl.clear();
       ref.invalidate(patientListProvider);
       if (mounted) {
         await _selectPatient(
@@ -128,9 +89,50 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
               ClinicRole.receptionist,
         );
       }
+      return true;
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
+      return false;
     }
+  }
+
+  Future<void> _editSelected(ClinicRole role) async {
+    final pat = _selected;
+    if (pat == null) return;
+    await showEditPatientDialog(
+      context,
+      patient: pat,
+      onSave:
+          ({
+            required name,
+            required ageYears,
+            required sex,
+            required phone,
+            required emergencyContact,
+            required address,
+            required abhaNumber,
+          }) async {
+            setState(() => _actionError = null);
+            try {
+              final updated = await ref
+                  .read(patientRepositoryProvider)
+                  .updatePatient(
+                    patientId: pat.id,
+                    name: name,
+                    ageYears: ageYears,
+                    sex: sex,
+                    phone: phone,
+                    emergencyContact: emergencyContact,
+                    address: address,
+                    abhaNumber: abhaNumber,
+                  );
+              ref.invalidate(patientListProvider);
+              if (mounted) await _selectPatient(updated, role);
+            } catch (e) {
+              if (mounted) setState(() => _actionError = e.toString());
+            }
+          },
+    );
   }
 
   @override
@@ -142,6 +144,8 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
         ClinicRole.receptionist;
     final listAsync = ref.watch(patientListProvider);
     final isClinical = role == ClinicRole.doctor || role == ClinicRole.nurse;
+    final canRegister =
+        role == ClinicRole.receptionist || role == ClinicRole.doctor;
     final isMasked = role == ClinicRole.nurse || role == ClinicRole.pharmacist;
 
     final filtered = (listAsync.valueOrNull ?? []).where((p) {
@@ -165,235 +169,12 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
-          if (role == ClinicRole.receptionist || role == ClinicRole.doctor) ...[
-            VeayosSectionCard(
-              title: 'Register New Patient',
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= 680;
-                  Widget rowOrWrap(List<(int flex, Widget child)> cells) {
-                    if (!wide) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < cells.length; i++) ...[
-                            cells[i].$2,
-                            if (i < cells.length - 1)
-                              const SizedBox(height: VeayosSpace.s3),
-                          ],
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < cells.length; i++) ...[
-                          Expanded(flex: cells[i].$1, child: cells[i].$2),
-                          if (i < cells.length - 1)
-                            const SizedBox(width: VeayosSpace.s3),
-                        ],
-                      ],
-                    );
-                  }
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      rowOrWrap([
-                        (
-                          2,
-                          VeayosField(
-                            label: 'UHID',
-                            hint: 'TEST-001',
-                            isNumeric: true,
-                            controller: _uhidCtrl,
-                          ),
-                        ),
-                        (
-                          3,
-                          VeayosField(
-                            label: 'Full Name',
-                            hint: 'Patient name',
-                            controller: _nameCtrl,
-                          ),
-                        ),
-                        (
-                          1,
-                          VeayosField(
-                            label: 'Age',
-                            hint: '34',
-                            isNumeric: true,
-                            controller: _ageCtrl,
-                          ),
-                        ),
-                        (
-                          2,
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Sex',
-                                style: VeayosTypography.label.copyWith(
-                                  color: c.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: VeayosSpace.s1),
-                              SizedBox(
-                                height: VeayosSize.controlMd,
-                                child: DropdownButtonFormField<String>(
-                                  value: _newSex,
-                                  isDense: true,
-                                  decoration: InputDecoration(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: VeayosSpace.s3,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        VeayosRadius.md,
-                                      ),
-                                    ),
-                                  ),
-                                  items: const ['Female', 'Male', 'Other']
-                                      .map(
-                                        (s) => DropdownMenuItem(
-                                          value: s,
-                                          child: Text(s),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _newSex = v);
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        (
-                          2,
-                          VeayosField(
-                            label: 'Phone',
-                            hint: '9000000001',
-                            isNumeric: true,
-                            controller: _phoneCtrl,
-                          ),
-                        ),
-                      ]),
-                      const SizedBox(height: VeayosSpace.s3),
-                      rowOrWrap([
-                        (
-                          3,
-                          VeayosField(
-                            label: 'Address',
-                            hint: 'City / Locality',
-                            controller: _addressCtrl,
-                          ),
-                        ),
-                        (
-                          2,
-                          VeayosField(
-                            label: 'ABHA (Optional)',
-                            hint: '99-0000-0000-0001',
-                            isNumeric: true,
-                            controller: _abhaCtrl,
-                          ),
-                        ),
-                      ]),
-                      const SizedBox(height: VeayosSpace.s3),
-                      if (isClinical)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: VeayosField(
-                                label: 'Known Allergy (Leave blank if none)',
-                                hint: 'e.g. Penicillin, Sulfa',
-                                controller: _allergyCtrl,
-                              ),
-                            ),
-                            const SizedBox(width: VeayosSpace.s3),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Severity',
-                                    style: VeayosTypography.label.copyWith(
-                                      color: c.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: VeayosSpace.s1),
-                                  SizedBox(
-                                    height: VeayosSize.controlMd,
-                                    child: DropdownButtonFormField<String>(
-                                      value: _allergySeverity,
-                                      isDense: true,
-                                      decoration: InputDecoration(
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: VeayosSpace.s3,
-                                            ),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            VeayosRadius.md,
-                                          ),
-                                        ),
-                                      ),
-                                      items:
-                                          const ['Mild', 'Moderate', 'Severe']
-                                              .map(
-                                                (s) => DropdownMenuItem(
-                                                  value: s,
-                                                  child: Text(s),
-                                                ),
-                                              )
-                                              .toList(),
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setState(() => _allergySeverity = v);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: VeayosSpace.s3),
-                            VeayosButton(
-                              label: 'Save Patient',
-                              onPressed: conn == VeayosConnectionState.offline
-                                  ? null
-                                  : () => _createPatient(isClinical),
-                            ),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Allergies & clinical conditions are recorded by Nurse or Doctor on the patient chart.',
-                                style: VeayosTypography.caption.copyWith(
-                                  color: c.textTertiary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: VeayosSpace.s3),
-                            VeayosButton(
-                              label: 'Save Patient',
-                              onPressed: conn == VeayosConnectionState.offline
-                                  ? null
-                                  : () => _createPatient(false),
-                            ),
-                          ],
-                        ),
-                    ],
-                  );
-                },
-              ),
+          if (canRegister) ...[
+            PatientOnboardingCard(
+              canRecordAllergy: isClinical,
+              isOffline: conn == VeayosConnectionState.offline,
+              onValidationError: (msg) => setState(() => _actionError = msg),
+              onSubmit: (data) => _createPatient(data, isClinical),
             ),
             const SizedBox(height: VeayosSpace.s4),
           ],
@@ -476,6 +257,33 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                   .map((a) => a.allergen)
                   .toList(),
             ),
+            const SizedBox(height: VeayosSpace.s2),
+            Wrap(
+              spacing: VeayosSpace.s2,
+              runSpacing: VeayosSpace.s2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (_selected!.dpdpConsentAt != null)
+                  const VeayosChip(
+                    label: 'DPDP Consent Verified',
+                    tone: VeayosChipTone.success,
+                  ),
+                if ((_selected!.emergencyContact ?? '').isNotEmpty)
+                  VeayosChip(
+                    label: 'Emergency: ${_selected!.emergencyContact}',
+                    tone: VeayosChipTone.neutral,
+                  ),
+                if (canRegister)
+                  VeayosButton(
+                    label: 'Edit Demographics',
+                    size: VeayosButtonSize.sm,
+                    variant: VeayosButtonVariant.secondary,
+                    onPressed: conn == VeayosConnectionState.offline
+                        ? null
+                        : () => _editSelected(role),
+                  ),
+              ],
+            ),
             if (isClinical) ...[
               const SizedBox(height: VeayosSpace.s4),
               PatientHistoryPanel(
@@ -523,6 +331,23 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                       );
                   await _selectPatient(_selected!, role);
                 },
+                onAddPastHistory: (category, desc, yr) async {
+                  await ref
+                      .read(patientRepositoryProvider)
+                      .addPastHistory(
+                        patientId: _selected!.id,
+                        category: category,
+                        description: desc,
+                        yearOrDate: yr,
+                      );
+                  await _selectPatient(_selected!, role);
+                },
+                onInspectVisit: (v) => showVisitDetailDialog(
+                  context,
+                  ref,
+                  visitId: v.id,
+                  headerLabel: 'Visit v${v.version} (${v.status})',
+                ),
               ),
             ],
           ],

@@ -27,6 +27,7 @@ abstract class AdminRepository {
     String? address,
     String? phone,
     String? letterheadText,
+    String? opdTimings,
     String? gstin,
   });
 
@@ -57,6 +58,17 @@ abstract class AdminRepository {
 
   /// Lists server-written audit logs (VEAYOS Admin only).
   Future<List<AuditLogModel>> listAuditLogs({String? clinicId});
+
+  /// Loads zero-PII operational visit, queue, and revenue totals.
+  Future<ClinicReportModel> getClinicReports({
+    String? clinicId,
+    String? fromDate,
+    String? toDate,
+  }) async => const ClinicReportModel();
+
+  /// Reads live DynamoDB PITR continuous backup verification (Admin only).
+  Future<BackupStatusModel> getBackupStatus() async =>
+      const BackupStatusModel();
 }
 
 /// Amplify AppSync implementation of [AdminRepository].
@@ -99,6 +111,7 @@ class AmplifyAdminRepository implements AdminRepository {
     String? address,
     String? phone,
     String? letterheadText,
+    String? opdTimings,
     String? gstin,
   }) async {
     final data = await _amplify.executeGraphQL(
@@ -117,6 +130,8 @@ class AmplifyAdminRepository implements AdminRepository {
           if (phone != null && phone.isNotEmpty) 'phone': phone,
           if (letterheadText != null && letterheadText.isNotEmpty)
             'letterheadText': letterheadText,
+          if (opdTimings != null && opdTimings.isNotEmpty)
+            'opdTimings': opdTimings,
           if (gstin != null && gstin.isNotEmpty) 'gstin': gstin,
         }),
       },
@@ -208,6 +223,34 @@ class AmplifyAdminRepository implements AdminRepository {
     return (data as List<dynamic>? ?? [])
         .map((e) => AuditLogModel.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
+  }
+
+  @override
+  Future<ClinicReportModel> getClinicReports({
+    String? clinicId,
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'query($c: String, $f: String, $t: String) { getClinicReports(clinicId: $c, fromDate: $f, toDate: $t) }',
+      fieldName: 'getClinicReports',
+      variables: {
+        if (clinicId != null && clinicId.isNotEmpty) 'c': clinicId,
+        if (fromDate != null && fromDate.isNotEmpty) 'f': fromDate,
+        if (toDate != null && toDate.isNotEmpty) 't': toDate,
+      },
+    );
+    return ClinicReportModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<BackupStatusModel> getBackupStatus() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { getBackupStatus }',
+      fieldName: 'getBackupStatus',
+    );
+    return BackupStatusModel.fromJson(Map<String, dynamic>.from(data as Map));
   }
 }
 

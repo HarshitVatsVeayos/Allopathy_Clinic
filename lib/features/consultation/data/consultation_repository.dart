@@ -30,6 +30,9 @@ abstract class ConsultationRepository {
     required List<DraftRxLine> items,
   });
 
+  /// Fetches visit, diagnoses, prescriptions (and Doctor-only privateNote if Doctor).
+  Future<Map<String, dynamic>> getVisitBundle(String visitId) async => const {};
+
   /// Lists clinic medicines from the Medicine master, merged with clearly labelled TEST entries.
   Future<List<MedicineMasterItem>> listMedicines();
 
@@ -63,6 +66,7 @@ class AmplifyConsultationRepository implements ConsultationRepository {
       'severity': draft.severity,
       'aggravatingFactors': draft.aggravatingFactors,
       'relievingFactors': draft.relievingFactors,
+      'historyNotes': draft.historyNotes,
       'examinationNotes': draft.examinationNotes,
       'diagnosisText': draft.diagnosisText,
       'icd10Code': draft.icd10Code,
@@ -94,6 +98,16 @@ class AmplifyConsultationRepository implements ConsultationRepository {
       variables: {'id': visitId},
       isMutation: true,
     );
+  }
+
+  @override
+  Future<Map<String, dynamic>> getVisitBundle(String visitId) async {
+    final data = await _amplify.executeGraphQL(
+      document: r'query($id: ID!) { getConsultationBundle(visitId: $id) }',
+      fieldName: 'getConsultationBundle',
+      variables: {'id': visitId},
+    );
+    return Map<String, dynamic>.from(data as Map);
   }
 
   @override
