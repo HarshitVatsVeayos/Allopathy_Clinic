@@ -1,0 +1,1084 @@
+{
+  "$description": "VEAYOS Allopathy ClinicalOS design tokens",
+  "color": {
+    "primitive": {
+      "navy": {
+        "600": {
+          "$value": "#143C80",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#0A2E6B",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#04215A",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#011C43",
+          "$type": "color"
+        }
+      },
+      "blue": {
+        "50": {
+          "$value": "#EEF5FB",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#DCEAF8",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#8FB9E6",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#2E7FD4",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#0E64AE",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#0D59B5",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#034291",
+          "$type": "color"
+        }
+      },
+      "teal": {
+        "50": {
+          "$value": "#EFF9F7",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#D6F0EB",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#7FD0C4",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#129E8A",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#119E95",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#0D8A82",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#0A556E",
+          "$type": "color"
+        }
+      },
+      "slate": {
+        "50": {
+          "$value": "#F6F8FB",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#EDF1F6",
+          "$type": "color"
+        },
+        "200": {
+          "$value": "#DEE5EE",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#C3CDDA",
+          "$type": "color"
+        },
+        "400": {
+          "$value": "#94A3B8",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#6B7D96",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#4A5D78",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#33455E",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#1E2D42",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#0F1B2D",
+          "$type": "color"
+        }
+      },
+      "white": {
+        "$value": "#FFFFFF",
+        "$type": "color"
+      },
+      "black": {
+        "$value": "#000000",
+        "$type": "color"
+      },
+      "red": {
+        "100": {
+          "$value": "#FDE7E6",
+          "$type": "color"
+        },
+        "500": {
+          "$value": "#E5484D",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#D13B30",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#B3261E",
+          "$type": "color"
+        }
+      },
+      "amber": {
+        "100": {
+          "$value": "#FDF2D9",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#C98A00",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#8A5A00",
+          "$type": "color"
+        }
+      },
+      "green": {
+        "100": {
+          "$value": "#DCF5E8",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#16A163",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#0E7A4D",
+          "$type": "color"
+        }
+      },
+      "ai": {
+        "50": {
+          "$value": "#F4F3FD",
+          "$type": "color"
+        },
+        "100": {
+          "$value": "#E8E6FB",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#5A4FCF",
+          "$type": "color"
+        },
+        "700": {
+          "$value": "#453BA8",
+          "$type": "color"
+        }
+      },
+      "dark": {
+        "canvas": {
+          "$value": "#0A1220",
+          "$type": "color"
+        },
+        "surface": {
+          "$value": "#121C2B",
+          "$type": "color"
+        },
+        "raised": {
+          "$value": "#18253A",
+          "$type": "color"
+        },
+        "sunken": {
+          "$value": "#0E1826",
+          "$type": "color"
+        },
+        "border": {
+          "$value": "#26344A",
+          "$type": "color"
+        },
+        "border-strong": {
+          "$value": "#354660",
+          "$type": "color"
+        },
+        "chrome": {
+          "$value": "#060D18",
+          "$type": "color"
+        }
+      },
+      "dark-slate": {
+        "50": {
+          "$value": "#E8EEF6",
+          "$type": "color"
+        },
+        "200": {
+          "$value": "#CFDAEA",
+          "$type": "color"
+        },
+        "300": {
+          "$value": "#9BAAC0",
+          "$type": "color"
+        },
+        "400": {
+          "$value": "#71829B",
+          "$type": "color"
+        },
+        "600": {
+          "$value": "#4E5E76",
+          "$type": "color"
+        },
+        "800": {
+          "$value": "#1C2738",
+          "$type": "color"
+        }
+      },
+      "dark-blue": {
+        "400": {
+          "$value": "#4D94E8",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#10243E",
+          "$type": "color"
+        }
+      },
+      "dark-teal": {
+        "400": {
+          "$value": "#2CBFB2",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#0F2A28",
+          "$type": "color"
+        }
+      },
+      "dark-red": {
+        "400": {
+          "$value": "#FF8079",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#2E1A1A",
+          "$type": "color"
+        }
+      },
+      "dark-amber": {
+        "400": {
+          "$value": "#E8AE3C",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#2B2112",
+          "$type": "color"
+        }
+      },
+      "dark-green": {
+        "400": {
+          "$value": "#3FC98A",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#11291F",
+          "$type": "color"
+        }
+      },
+      "dark-ai": {
+        "400": {
+          "$value": "#9A91F0",
+          "$type": "color"
+        },
+        "900": {
+          "$value": "#1A1733",
+          "$type": "color"
+        }
+      }
+    },
+    "light": {
+      "surface": {
+        "canvas": {
+          "$value": "{color.primitive.slate.50}",
+          "$type": "color",
+          "$description": "App background behind all panels"
+        },
+        "default": {
+          "$value": "{color.primitive.white}",
+          "$type": "color",
+          "$description": "Default panel / card surface"
+        },
+        "raised": {
+          "$value": "{color.primitive.white}",
+          "$type": "color",
+          "$description": "Popovers, menus, modals"
+        },
+        "sunken": {
+          "$value": "{color.primitive.slate.100}",
+          "$type": "color",
+          "$description": "Wells, table headers, inset areas"
+        },
+        "brand": {
+          "$value": "{color.primitive.navy.800}",
+          "$type": "color",
+          "$description": "App chrome: top bar and left nav"
+        },
+        "brand-subtle": {
+          "$value": "{color.primitive.blue.50}",
+          "$type": "color",
+          "$description": "Selected rows, active nav, info wells"
+        },
+        "accent-subtle": {
+          "$value": "{color.primitive.teal.50}",
+          "$type": "color",
+          "$description": "Accent wells"
+        },
+        "ai": {
+          "$value": "{color.primitive.ai.50}",
+          "$type": "color",
+          "$description": "AI reference rail only. Never on record surfaces."
+        },
+        "disabled": {
+          "$value": "{color.primitive.slate.100}",
+          "$type": "color",
+          "$description": "Disabled control background"
+        }
+      },
+      "text": {
+        "primary": {
+          "$value": "{color.primitive.navy.800}",
+          "$type": "color",
+          "$description": "Default body and heading text"
+        },
+        "secondary": {
+          "$value": "{color.primitive.slate.600}",
+          "$type": "color",
+          "$description": "Labels, supporting copy, metadata"
+        },
+        "tertiary": {
+          "$value": "{color.primitive.slate.500}",
+          "$type": "color",
+          "$description": "Timestamps, hints, placeholder"
+        },
+        "inverse": {
+          "$value": "{color.primitive.white}",
+          "$type": "color",
+          "$description": "Text on brand or dark surfaces"
+        },
+        "brand": {
+          "$value": "{color.primitive.blue.700}",
+          "$type": "color",
+          "$description": "Links and brand-weighted labels"
+        },
+        "accent": {
+          "$value": "{color.primitive.teal.700}",
+          "$type": "color",
+          "$description": "Accent emphasis. AA-safe teal."
+        },
+        "critical": {
+          "$value": "{color.primitive.red.700}",
+          "$type": "color",
+          "$description": "Allergy, contraindication, destructive"
+        },
+        "warning": {
+          "$value": "{color.primitive.amber.700}",
+          "$type": "color",
+          "$description": "Caution, pending, expiring"
+        },
+        "success": {
+          "$value": "{color.primitive.green.700}",
+          "$type": "color",
+          "$description": "Completed, paid, synced"
+        },
+        "disabled": {
+          "$value": "{color.primitive.slate.400}",
+          "$type": "color",
+          "$description": "Disabled control text"
+        },
+        "ai": {
+          "$value": "{color.primitive.ai.700}",
+          "$type": "color",
+          "$description": "AI reference text only"
+        }
+      },
+      "border": {
+        "default": {
+          "$value": "{color.primitive.slate.200}",
+          "$type": "color",
+          "$description": "Default 1px separators and input borders"
+        },
+        "strong": {
+          "$value": "{color.primitive.slate.300}",
+          "$type": "color",
+          "$description": "Emphasis dividers, table outlines"
+        },
+        "focus": {
+          "$value": "{color.primitive.blue.700}",
+          "$type": "color",
+          "$description": "Keyboard focus ring"
+        },
+        "critical": {
+          "$value": "{color.primitive.red.600}",
+          "$type": "color",
+          "$description": "Invalid input, allergy callout"
+        },
+        "ai": {
+          "$value": "{color.primitive.ai.600}",
+          "$type": "color",
+          "$description": "Left rule marking AI-generated content"
+        }
+      },
+      "action": {
+        "primary": {
+          "$value": "{color.primitive.blue.700}",
+          "$type": "color",
+          "$description": "Primary button fill"
+        },
+        "primary-hover": {
+          "$value": "{color.primitive.blue.900}",
+          "$type": "color",
+          "$description": "Primary button hover / press"
+        },
+        "accent": {
+          "$value": "{color.primitive.teal.700}",
+          "$type": "color",
+          "$description": "Accent button fill (Sign, Complete)"
+        },
+        "critical": {
+          "$value": "{color.primitive.red.600}",
+          "$type": "color",
+          "$description": "Destructive button fill"
+        },
+        "neutral": {
+          "$value": "{color.primitive.slate.100}",
+          "$type": "color",
+          "$description": "Secondary / tertiary button fill"
+        }
+      },
+      "status": {
+        "critical-bg": {
+          "$value": "{color.primitive.red.100}",
+          "$type": "color",
+          "$description": "Allergy and interaction banner background"
+        },
+        "warning-bg": {
+          "$value": "{color.primitive.amber.100}",
+          "$type": "color",
+          "$description": "Caution banner background"
+        },
+        "success-bg": {
+          "$value": "{color.primitive.green.100}",
+          "$type": "color",
+          "$description": "Success banner background"
+        },
+        "info-bg": {
+          "$value": "{color.primitive.blue.100}",
+          "$type": "color",
+          "$description": "Informational banner background"
+        }
+      },
+      "state": {
+        "offline-bg": {
+          "$value": "{color.primitive.slate.200}",
+          "$type": "color",
+          "$description": "Offline bar and disabled-feature chips"
+        },
+        "offline-fg": {
+          "$value": "{color.primitive.slate.600}",
+          "$type": "color",
+          "$description": "Offline icon and label"
+        },
+        "sync-bg": {
+          "$value": "{color.primitive.blue.100}",
+          "$type": "color",
+          "$description": "Sync-pending bar"
+        },
+        "sync-fg": {
+          "$value": "{color.primitive.blue.700}",
+          "$type": "color",
+          "$description": "Sync-pending icon and label"
+        },
+        "masked-bg": {
+          "$value": "{color.primitive.slate.200}",
+          "$type": "color",
+          "$description": "DPDP-masked value background"
+        },
+        "masked-fg": {
+          "$value": "{color.primitive.slate.500}",
+          "$type": "color",
+          "$description": "DPDP-masked value glyphs"
+        }
+      },
+      "queue": {
+        "waiting-bg": {
+          "$value": "{color.primitive.amber.100}",
+          "$type": "color",
+          "$description": "Token waiting"
+        },
+        "waiting-fg": {
+          "$value": "{color.primitive.amber.700}",
+          "$type": "color",
+          "$description": "Token waiting"
+        },
+        "in-consult-bg": {
+          "$value": "{color.primitive.blue.100}",
+          "$type": "color",
+          "$description": "Token in consultation"
+        },
+        "in-consult-fg": {
+          "$value": "{color.primitive.blue.700}",
+          "$type": "color",
+          "$description": "Token in consultation"
+        },
+        "done-bg": {
+          "$value": "{color.primitive.green.100}",
+          "$type": "color",
+          "$description": "Token completed"
+        },
+        "done-fg": {
+          "$value": "{color.primitive.green.700}",
+          "$type": "color",
+          "$description": "Token completed"
+        },
+        "noshow-bg": {
+          "$value": "{color.primitive.slate.200}",
+          "$type": "color",
+          "$description": "Token no-show / skipped"
+        },
+        "noshow-fg": {
+          "$value": "{color.primitive.slate.600}",
+          "$type": "color",
+          "$description": "Token no-show / skipped"
+        }
+      }
+    },
+    "dark": {
+      "surface": {
+        "canvas": {
+          "$value": "{color.primitive.dark.canvas}",
+          "$type": "color"
+        },
+        "default": {
+          "$value": "{color.primitive.dark.surface}",
+          "$type": "color"
+        },
+        "raised": {
+          "$value": "{color.primitive.dark.raised}",
+          "$type": "color"
+        },
+        "sunken": {
+          "$value": "{color.primitive.dark.sunken}",
+          "$type": "color"
+        },
+        "brand": {
+          "$value": "{color.primitive.dark.chrome}",
+          "$type": "color"
+        },
+        "brand-subtle": {
+          "$value": "{color.primitive.dark-blue.900}",
+          "$type": "color"
+        },
+        "accent-subtle": {
+          "$value": "{color.primitive.dark-teal.900}",
+          "$type": "color"
+        },
+        "ai": {
+          "$value": "{color.primitive.dark-ai.900}",
+          "$type": "color"
+        },
+        "disabled": {
+          "$value": "{color.primitive.dark-slate.800}",
+          "$type": "color"
+        }
+      },
+      "text": {
+        "primary": {
+          "$value": "{color.primitive.dark-slate.50}",
+          "$type": "color"
+        },
+        "secondary": {
+          "$value": "{color.primitive.dark-slate.300}",
+          "$type": "color"
+        },
+        "tertiary": {
+          "$value": "{color.primitive.dark-slate.400}",
+          "$type": "color"
+        },
+        "inverse": {
+          "$value": "{color.primitive.dark.canvas}",
+          "$type": "color"
+        },
+        "brand": {
+          "$value": "{color.primitive.dark-blue.400}",
+          "$type": "color"
+        },
+        "accent": {
+          "$value": "{color.primitive.dark-teal.400}",
+          "$type": "color"
+        },
+        "critical": {
+          "$value": "{color.primitive.dark-red.400}",
+          "$type": "color"
+        },
+        "warning": {
+          "$value": "{color.primitive.dark-amber.400}",
+          "$type": "color"
+        },
+        "success": {
+          "$value": "{color.primitive.dark-green.400}",
+          "$type": "color"
+        },
+        "disabled": {
+          "$value": "{color.primitive.dark-slate.600}",
+          "$type": "color"
+        },
+        "ai": {
+          "$value": "{color.primitive.dark-ai.400}",
+          "$type": "color"
+        }
+      },
+      "border": {
+        "default": {
+          "$value": "{color.primitive.dark.border}",
+          "$type": "color"
+        },
+        "strong": {
+          "$value": "{color.primitive.dark.border-strong}",
+          "$type": "color"
+        },
+        "focus": {
+          "$value": "{color.primitive.dark-blue.400}",
+          "$type": "color"
+        },
+        "critical": {
+          "$value": "{color.primitive.dark-red.400}",
+          "$type": "color"
+        },
+        "ai": {
+          "$value": "{color.primitive.dark-ai.400}",
+          "$type": "color"
+        }
+      },
+      "action": {
+        "primary": {
+          "$value": "{color.primitive.dark-blue.400}",
+          "$type": "color"
+        },
+        "primary-hover": {
+          "$value": "{color.primitive.dark-blue.900}",
+          "$type": "color"
+        },
+        "accent": {
+          "$value": "{color.primitive.dark-teal.400}",
+          "$type": "color"
+        },
+        "critical": {
+          "$value": "{color.primitive.dark-red.400}",
+          "$type": "color"
+        },
+        "neutral": {
+          "$value": "{color.primitive.dark-slate.800}",
+          "$type": "color"
+        }
+      },
+      "status": {
+        "critical-bg": {
+          "$value": "{color.primitive.dark-red.900}",
+          "$type": "color"
+        },
+        "warning-bg": {
+          "$value": "{color.primitive.dark-amber.900}",
+          "$type": "color"
+        },
+        "success-bg": {
+          "$value": "{color.primitive.dark-green.900}",
+          "$type": "color"
+        },
+        "info-bg": {
+          "$value": "{color.primitive.dark-blue.900}",
+          "$type": "color"
+        }
+      },
+      "state": {
+        "offline-bg": {
+          "$value": "{color.primitive.dark-slate.800}",
+          "$type": "color"
+        },
+        "offline-fg": {
+          "$value": "{color.primitive.dark-slate.300}",
+          "$type": "color"
+        },
+        "sync-bg": {
+          "$value": "{color.primitive.dark-blue.900}",
+          "$type": "color"
+        },
+        "sync-fg": {
+          "$value": "{color.primitive.dark-blue.400}",
+          "$type": "color"
+        },
+        "masked-bg": {
+          "$value": "{color.primitive.dark-slate.800}",
+          "$type": "color"
+        },
+        "masked-fg": {
+          "$value": "{color.primitive.dark-slate.400}",
+          "$type": "color"
+        }
+      },
+      "queue": {
+        "waiting-bg": {
+          "$value": "{color.primitive.dark-amber.900}",
+          "$type": "color"
+        },
+        "waiting-fg": {
+          "$value": "{color.primitive.dark-amber.400}",
+          "$type": "color"
+        },
+        "in-consult-bg": {
+          "$value": "{color.primitive.dark-blue.900}",
+          "$type": "color"
+        },
+        "in-consult-fg": {
+          "$value": "{color.primitive.dark-blue.400}",
+          "$type": "color"
+        },
+        "done-bg": {
+          "$value": "{color.primitive.dark-green.900}",
+          "$type": "color"
+        },
+        "done-fg": {
+          "$value": "{color.primitive.dark-green.400}",
+          "$type": "color"
+        },
+        "noshow-bg": {
+          "$value": "{color.primitive.dark-slate.800}",
+          "$type": "color"
+        },
+        "noshow-fg": {
+          "$value": "{color.primitive.dark-slate.300}",
+          "$type": "color"
+        }
+      }
+    }
+  },
+  "dimension": {
+    "space": {
+      "0": {
+        "$value": "0px",
+        "$type": "dimension"
+      },
+      "1": {
+        "$value": "4px",
+        "$type": "dimension"
+      },
+      "2": {
+        "$value": "8px",
+        "$type": "dimension"
+      },
+      "3": {
+        "$value": "12px",
+        "$type": "dimension"
+      },
+      "4": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "5": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "6": {
+        "$value": "24px",
+        "$type": "dimension"
+      },
+      "8": {
+        "$value": "32px",
+        "$type": "dimension"
+      },
+      "10": {
+        "$value": "40px",
+        "$type": "dimension"
+      },
+      "12": {
+        "$value": "48px",
+        "$type": "dimension"
+      },
+      "16": {
+        "$value": "64px",
+        "$type": "dimension"
+      }
+    },
+    "radius": {
+      "none": {
+        "$value": "0px",
+        "$type": "dimension"
+      },
+      "sm": {
+        "$value": "4px",
+        "$type": "dimension"
+      },
+      "md": {
+        "$value": "8px",
+        "$type": "dimension"
+      },
+      "lg": {
+        "$value": "10px",
+        "$type": "dimension"
+      },
+      "xl": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "pill": {
+        "$value": "999px",
+        "$type": "dimension"
+      }
+    },
+    "size": {
+      "control-sm": {
+        "$value": "28px",
+        "$type": "dimension"
+      },
+      "control-md": {
+        "$value": "36px",
+        "$type": "dimension"
+      },
+      "control-lg": {
+        "$value": "44px",
+        "$type": "dimension"
+      },
+      "row-dense": {
+        "$value": "36px",
+        "$type": "dimension"
+      },
+      "row-default": {
+        "$value": "48px",
+        "$type": "dimension"
+      },
+      "icon-sm": {
+        "$value": "16px",
+        "$type": "dimension"
+      },
+      "icon-md": {
+        "$value": "20px",
+        "$type": "dimension"
+      },
+      "icon-lg": {
+        "$value": "24px",
+        "$type": "dimension"
+      },
+      "rail-patient": {
+        "$value": "286px",
+        "$type": "dimension"
+      },
+      "rail-ai": {
+        "$value": "326px",
+        "$type": "dimension"
+      },
+      "nav": {
+        "$value": "76px",
+        "$type": "dimension"
+      },
+      "topbar": {
+        "$value": "64px",
+        "$type": "dimension"
+      }
+    },
+    "stroke": {
+      "hairline": {
+        "$value": "1px",
+        "$type": "dimension"
+      },
+      "emphasis": {
+        "$value": "2px",
+        "$type": "dimension"
+      },
+      "focus": {
+        "$value": "2px",
+        "$type": "dimension"
+      }
+    }
+  },
+  "typography": {
+    "Display-H1": {
+      "$type": "typography",
+      "$description": "Page hero. Rare in product UI.",
+      "$value": {
+        "fontFamily": "Poppins",
+        "fontWeight": "SemiBold",
+        "fontSize": "32px",
+        "lineHeight": "40px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Heading-H2": {
+      "$type": "typography",
+      "$description": "Screen title",
+      "$value": {
+        "fontFamily": "Poppins",
+        "fontWeight": "SemiBold",
+        "fontSize": "24px",
+        "lineHeight": "32px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Heading-H3": {
+      "$type": "typography",
+      "$description": "Panel title",
+      "$value": {
+        "fontFamily": "Poppins",
+        "fontWeight": "SemiBold",
+        "fontSize": "20px",
+        "lineHeight": "28px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Heading-H4": {
+      "$type": "typography",
+      "$description": "Section heading inside a panel",
+      "$value": {
+        "fontFamily": "Poppins",
+        "fontWeight": "Medium",
+        "fontSize": "16px",
+        "lineHeight": "24px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Body-Large": {
+      "$type": "typography",
+      "$description": "Patient-facing text, print, onboarding",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Regular",
+        "fontSize": "16px",
+        "lineHeight": "24px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Body-Default": {
+      "$type": "typography",
+      "$description": "Default UI body",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Regular",
+        "fontSize": "14px",
+        "lineHeight": "20px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Body-Default Strong": {
+      "$type": "typography",
+      "$description": "Emphasis inside body text",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Medium",
+        "fontSize": "14px",
+        "lineHeight": "20px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Body-Small": {
+      "$type": "typography",
+      "$description": "Dense tables and list rows",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Regular",
+        "fontSize": "13px",
+        "lineHeight": "18px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Label": {
+      "$type": "typography",
+      "$description": "Field labels, chips, column heads",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Medium",
+        "fontSize": "12px",
+        "lineHeight": "16px",
+        "letterSpacing": "0.2px"
+      }
+    },
+    "Label-Allcaps": {
+      "$type": "typography",
+      "$description": "Section eyebrows. Use sparingly.",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Bold",
+        "fontSize": "11px",
+        "lineHeight": "14px",
+        "letterSpacing": "0.6px"
+      }
+    },
+    "Caption": {
+      "$type": "typography",
+      "$description": "Timestamps, helper text, legal",
+      "$value": {
+        "fontFamily": "Roboto",
+        "fontWeight": "Regular",
+        "fontSize": "11px",
+        "lineHeight": "14px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Data-Default": {
+      "$type": "typography",
+      "$description": "Vitals, doses, amounts, tokens. Tabular alignment.",
+      "$value": {
+        "fontFamily": "Roboto Mono",
+        "fontWeight": "Medium",
+        "fontSize": "14px",
+        "lineHeight": "20px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Data-Small": {
+      "$type": "typography",
+      "$description": "Dense numeric table cells",
+      "$value": {
+        "fontFamily": "Roboto Mono",
+        "fontWeight": "Regular",
+        "fontSize": "12px",
+        "lineHeight": "16px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Rx-Devanagari": {
+      "$type": "typography",
+      "$description": "Hindi and Marathi patient instructions.",
+      "$value": {
+        "fontFamily": "Noto Sans Devanagari",
+        "fontWeight": "Regular",
+        "fontSize": "14px",
+        "lineHeight": "22px",
+        "letterSpacing": "0px"
+      }
+    },
+    "Rx-Devanagari Strong": {
+      "$type": "typography",
+      "$description": "Hindi and Marathi emphasis",
+      "$value": {
+        "fontFamily": "Noto Sans Devanagari",
+        "fontWeight": "Medium",
+        "fontSize": "14px",
+        "lineHeight": "22px",
+        "letterSpacing": "0px"
+      }
+    }
+  }
+}

@@ -1,0 +1,147 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>VEAYOS Allopathy — Foundations reference</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Roboto+Mono:wght@400;500&family=Roboto:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.6 Roboto,system-ui,sans-serif;color:#04215A;background:#F4F7FB;padding:40px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:600 28px/1.3 Poppins,sans-serif;letter-spacing:-.4px;margin-bottom:6px}
+h2{font:600 20px/1.3 Poppins,sans-serif;margin:40px 0 6px}
+h3{font:500 15px/1.3 Poppins,sans-serif;margin:24px 0 10px}
+p.lede{color:#4A5D78;margin-bottom:8px;max-width:760px}
+.panel{background:#fff;border-radius:16px;padding:28px 32px;margin-top:16px;box-shadow:0 1px 2px rgba(4,33,90,.05),0 4px 12px -2px rgba(4,33,90,.06)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:12px}
+.tok{background:#F6F8FB;border-radius:10px;padding:10px}
+.pair{display:flex;gap:4px;margin-bottom:7px}
+.sw{flex:1;height:38px;border-radius:6px;border:1px solid #DEE5EE}
+code{font:500 12px/1.4 'Roboto Mono',monospace;color:#04215A}
+.hx{font:400 11px/1.4 'Roboto Mono',monospace;color:#6B7D96;margin-top:2px}
+.hx b{color:#8294AC;font-weight:500}
+.note{font-size:11px;line-height:1.45;color:#8294AC;margin-top:4px}
+.trow{padding:12px 0;border-top:1px solid #E6ECF4}
+.tmeta{display:flex;align-items:baseline;gap:12px;margin-bottom:4px;flex-wrap:wrap}
+.tmeta span{font:400 11px/1.4 'Roboto Mono',monospace;color:#8294AC}
+.tmeta em{font-style:normal;font-size:11px;color:#8294AC;margin-left:auto}
+table{width:100%;border-collapse:collapse}
+td{padding:5px 10px 5px 0;border-top:1px solid #E6ECF4;vertical-align:middle}
+td.n{font:400 12px/1.4 'Roboto Mono',monospace;color:#6B7D96;width:70px}
+.cb{display:inline-block;background:#EEF5FB;color:#0D59B5;border-radius:6px;padding:3px 9px;font:500 12px/1.4 Roboto;margin-right:6px}
+</style></head><body><div class="wrap">
+<h1>Foundations reference</h1>
+<p class="lede">Every token in the VEAYOS Allopathy ClinicalOS design system, light and dark side by side. Generated from the Figma plugin source, so it cannot drift from what the plugin builds.</p>
+<p class="lede"><span class="cb">69 primitives</span><span class="cb">48 semantic tokens × 2 themes</span><span class="cb">29 scale tokens</span><span class="cb">15 text styles</span></p>
+<h2>Colour</h2><div class="panel"><h3>Surface</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#EFF9F7"></span><span class="sw" style="background:#0F2A28"></span></div>
+      <code>surface/accent-subtle</code><div class="hx"><b>L</b> #EFF9F7 &nbsp; <b>D</b> #0F2A28</div>
+      <div class="note">Accent wells</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#F4F3FD"></span><span class="sw" style="background:#1A1733"></span></div>
+      <code>surface/ai</code><div class="hx"><b>L</b> #F4F3FD &nbsp; <b>D</b> #1A1733</div>
+      <div class="note">AI reference rail only. Never on record surfaces.</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#04215A"></span><span class="sw" style="background:#060D18"></span></div>
+      <code>surface/brand</code><div class="hx"><b>L</b> #04215A &nbsp; <b>D</b> #060D18</div>
+      <div class="note">App chrome: top bar and left nav</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#EEF5FB"></span><span class="sw" style="background:#10243E"></span></div>
+      <code>surface/brand-subtle</code><div class="hx"><b>L</b> #EEF5FB &nbsp; <b>D</b> #10243E</div>
+      <div class="note">Selected rows, active nav, info wells</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#F6F8FB"></span><span class="sw" style="background:#0A1220"></span></div>
+      <code>surface/canvas</code><div class="hx"><b>L</b> #F6F8FB &nbsp; <b>D</b> #0A1220</div>
+      <div class="note">App background behind all panels</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#FFFFFF"></span><span class="sw" style="background:#121C2B"></span></div>
+      <code>surface/default</code><div class="hx"><b>L</b> #FFFFFF &nbsp; <b>D</b> #121C2B</div>
+      <div class="note">Default panel / card surface</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#EDF1F6"></span><span class="sw" style="background:#1C2738"></span></div>
+      <code>surface/disabled</code><div class="hx"><b>L</b> #EDF1F6 &nbsp; <b>D</b> #1C2738</div>
+      <div class="note">Disabled control background</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#FFFFFF"></span><span class="sw" style="background:#18253A"></span></div>
+      <code>surface/raised</code><div class="hx"><b>L</b> #FFFFFF &nbsp; <b>D</b> #18253A</div>
+      <div class="note">Popovers, menus, modals</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#EDF1F6"></span><span class="sw" style="background:#0E1826"></span></div>
+      <code>surface/sunken</code><div class="hx"><b>L</b> #EDF1F6 &nbsp; <b>D</b> #0E1826</div>
+      <div class="note">Wells, table headers, inset areas</div></div></div><h3>Text</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#0D8A82"></span><span class="sw" style="background:#2CBFB2"></span></div>
+      <code>text/accent</code><div class="hx"><b>L</b> #0D8A82 &nbsp; <b>D</b> #2CBFB2</div>
+      <div class="note">Accent emphasis. AA-safe teal.</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#453BA8"></span><span class="sw" style="background:#9A91F0"></span></div>
+      <code>text/ai</code><div class="hx"><b>L</b> #453BA8 &nbsp; <b>D</b> #9A91F0</div>
+      <div class="note">AI reference text only</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0D59B5"></span><span class="sw" style="background:#4D94E8"></span></div>
+      <code>text/brand</code><div class="hx"><b>L</b> #0D59B5 &nbsp; <b>D</b> #4D94E8</div>
+      <div class="note">Links and brand-weighted labels</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#B3261E"></span><span class="sw" style="background:#FF8079"></span></div>
+      <code>text/critical</code><div class="hx"><b>L</b> #B3261E &nbsp; <b>D</b> #FF8079</div>
+      <div class="note">Allergy, contraindication, destructive</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#94A3B8"></span><span class="sw" style="background:#4E5E76"></span></div>
+      <code>text/disabled</code><div class="hx"><b>L</b> #94A3B8 &nbsp; <b>D</b> #4E5E76</div>
+      <div class="note">Disabled control text</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#FFFFFF"></span><span class="sw" style="background:#0A1220"></span></div>
+      <code>text/inverse</code><div class="hx"><b>L</b> #FFFFFF &nbsp; <b>D</b> #0A1220</div>
+      <div class="note">Text on brand or dark surfaces</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#04215A"></span><span class="sw" style="background:#E8EEF6"></span></div>
+      <code>text/primary</code><div class="hx"><b>L</b> #04215A &nbsp; <b>D</b> #E8EEF6</div>
+      <div class="note">Default body and heading text</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#4A5D78"></span><span class="sw" style="background:#9BAAC0"></span></div>
+      <code>text/secondary</code><div class="hx"><b>L</b> #4A5D78 &nbsp; <b>D</b> #9BAAC0</div>
+      <div class="note">Labels, supporting copy, metadata</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0E7A4D"></span><span class="sw" style="background:#3FC98A"></span></div>
+      <code>text/success</code><div class="hx"><b>L</b> #0E7A4D &nbsp; <b>D</b> #3FC98A</div>
+      <div class="note">Completed, paid, synced</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#6B7D96"></span><span class="sw" style="background:#71829B"></span></div>
+      <code>text/tertiary</code><div class="hx"><b>L</b> #6B7D96 &nbsp; <b>D</b> #71829B</div>
+      <div class="note">Timestamps, hints, placeholder</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#8A5A00"></span><span class="sw" style="background:#E8AE3C"></span></div>
+      <code>text/warning</code><div class="hx"><b>L</b> #8A5A00 &nbsp; <b>D</b> #E8AE3C</div>
+      <div class="note">Caution, pending, expiring</div></div></div><h3>Border</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#5A4FCF"></span><span class="sw" style="background:#9A91F0"></span></div>
+      <code>border/ai</code><div class="hx"><b>L</b> #5A4FCF &nbsp; <b>D</b> #9A91F0</div>
+      <div class="note">Left rule marking AI-generated content</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#D13B30"></span><span class="sw" style="background:#FF8079"></span></div>
+      <code>border/critical</code><div class="hx"><b>L</b> #D13B30 &nbsp; <b>D</b> #FF8079</div>
+      <div class="note">Invalid input, allergy callout</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DEE5EE"></span><span class="sw" style="background:#26344A"></span></div>
+      <code>border/default</code><div class="hx"><b>L</b> #DEE5EE &nbsp; <b>D</b> #26344A</div>
+      <div class="note">Default 1px separators and input borders</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0D59B5"></span><span class="sw" style="background:#4D94E8"></span></div>
+      <code>border/focus</code><div class="hx"><b>L</b> #0D59B5 &nbsp; <b>D</b> #4D94E8</div>
+      <div class="note">Keyboard focus ring</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#C3CDDA"></span><span class="sw" style="background:#354660"></span></div>
+      <code>border/strong</code><div class="hx"><b>L</b> #C3CDDA &nbsp; <b>D</b> #354660</div>
+      <div class="note">Emphasis dividers, table outlines</div></div></div><h3>Action</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#0D8A82"></span><span class="sw" style="background:#2CBFB2"></span></div>
+      <code>action/accent</code><div class="hx"><b>L</b> #0D8A82 &nbsp; <b>D</b> #2CBFB2</div>
+      <div class="note">Accent button fill (Sign, Complete)</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#D13B30"></span><span class="sw" style="background:#FF8079"></span></div>
+      <code>action/critical</code><div class="hx"><b>L</b> #D13B30 &nbsp; <b>D</b> #FF8079</div>
+      <div class="note">Destructive button fill</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#EDF1F6"></span><span class="sw" style="background:#1C2738"></span></div>
+      <code>action/neutral</code><div class="hx"><b>L</b> #EDF1F6 &nbsp; <b>D</b> #1C2738</div>
+      <div class="note">Secondary / tertiary button fill</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0D59B5"></span><span class="sw" style="background:#4D94E8"></span></div>
+      <code>action/primary</code><div class="hx"><b>L</b> #0D59B5 &nbsp; <b>D</b> #4D94E8</div>
+      <div class="note">Primary button fill</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#034291"></span><span class="sw" style="background:#10243E"></span></div>
+      <code>action/primary-hover</code><div class="hx"><b>L</b> #034291 &nbsp; <b>D</b> #10243E</div>
+      <div class="note">Primary button hover / press</div></div></div><h3>Status</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#FDE7E6"></span><span class="sw" style="background:#2E1A1A"></span></div>
+      <code>status/critical-bg</code><div class="hx"><b>L</b> #FDE7E6 &nbsp; <b>D</b> #2E1A1A</div>
+      <div class="note">Allergy and interaction banner background</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DCEAF8"></span><span class="sw" style="background:#10243E"></span></div>
+      <code>status/info-bg</code><div class="hx"><b>L</b> #DCEAF8 &nbsp; <b>D</b> #10243E</div>
+      <div class="note">Informational banner background</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DCF5E8"></span><span class="sw" style="background:#11291F"></span></div>
+      <code>status/success-bg</code><div class="hx"><b>L</b> #DCF5E8 &nbsp; <b>D</b> #11291F</div>
+      <div class="note">Success banner background</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#FDF2D9"></span><span class="sw" style="background:#2B2112"></span></div>
+      <code>status/warning-bg</code><div class="hx"><b>L</b> #FDF2D9 &nbsp; <b>D</b> #2B2112</div>
+      <div class="note">Caution banner background</div></div></div><h3>State</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#DEE5EE"></span><span class="sw" style="background:#1C2738"></span></div>
+      <code>state/masked-bg</code><div class="hx"><b>L</b> #DEE5EE &nbsp; <b>D</b> #1C2738</div>
+      <div class="note">DPDP-masked value background</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#6B7D96"></span><span class="sw" style="background:#71829B"></span></div>
+      <code>state/masked-fg</code><div class="hx"><b>L</b> #6B7D96 &nbsp; <b>D</b> #71829B</div>
+      <div class="note">DPDP-masked value glyphs</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DEE5EE"></span><span class="sw" style="background:#1C2738"></span></div>
+      <code>state/offline-bg</code><div class="hx"><b>L</b> #DEE5EE &nbsp; <b>D</b> #1C2738</div>
+      <div class="note">Offline bar and disabled-feature chips</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#4A5D78"></span><span class="sw" style="background:#9BAAC0"></span></div>
+      <code>state/offline-fg</code><div class="hx"><b>L</b> #4A5D78 &nbsp; <b>D</b> #9BAAC0</div>
+      <div class="note">Offline icon and label</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DCEAF8"></span><span class="sw" style="background:#10243E"></span></div>
+      <code>state/sync-bg</code><div class="hx"><b>L</b> #DCEAF8 &nbsp; <b>D</b> #10243E</div>
+      <div class="note">Sync-pending bar</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0D59B5"></span><span class="sw" style="background:#4D94E8"></span></div>
+      <code>state/sync-fg</code><div class="hx"><b>L</b> #0D59B5 &nbsp; <b>D</b> #4D94E8</div>
+      <div class="note">Sync-pending icon and label</div></div></div><h3>Queue</h3><div class="grid"><div class="tok"><div class="pair"><span class="sw" style="background:#DCF5E8"></span><span class="sw" style="background:#11291F"></span></div>
+      <code>queue/done-bg</code><div class="hx"><b>L</b> #DCF5E8 &nbsp; <b>D</b> #11291F</div>
+      <div class="note">Token completed</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0E7A4D"></span><span class="sw" style="background:#3FC98A"></span></div>
+      <code>queue/done-fg</code><div class="hx"><b>L</b> #0E7A4D &nbsp; <b>D</b> #3FC98A</div>
+      <div class="note">Token completed</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DCEAF8"></span><span class="sw" style="background:#10243E"></span></div>
+      <code>queue/in-consult-bg</code><div class="hx"><b>L</b> #DCEAF8 &nbsp; <b>D</b> #10243E</div>
+      <div class="note">Token in consultation</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#0D59B5"></span><span class="sw" style="background:#4D94E8"></span></div>
+      <code>queue/in-consult-fg</code><div class="hx"><b>L</b> #0D59B5 &nbsp; <b>D</b> #4D94E8</div>
+      <div class="note">Token in consultation</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#DEE5EE"></span><span class="sw" style="background:#1C2738"></span></div>
+      <code>queue/noshow-bg</code><div class="hx"><b>L</b> #DEE5EE &nbsp; <b>D</b> #1C2738</div>
+      <div class="note">Token no-show / skipped</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#4A5D78"></span><span class="sw" style="background:#9BAAC0"></span></div>
+      <code>queue/noshow-fg</code><div class="hx"><b>L</b> #4A5D78 &nbsp; <b>D</b> #9BAAC0</div>
+      <div class="note">Token no-show / skipped</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#FDF2D9"></span><span class="sw" style="background:#2B2112"></span></div>
+      <code>queue/waiting-bg</code><div class="hx"><b>L</b> #FDF2D9 &nbsp; <b>D</b> #2B2112</div>
+      <div class="note">Token waiting</div></div><div class="tok"><div class="pair"><span class="sw" style="background:#8A5A00"></span><span class="sw" style="background:#E8AE3C"></span></div>
+      <code>queue/waiting-fg</code><div class="hx"><b>L</b> #8A5A00 &nbsp; <b>D</b> #E8AE3C</div>
+      <div class="note">Token waiting</div></div></div></div>
+<h2>Type ramp</h2><div class="panel"><div class="trow"><div class="tmeta"><code>Display/H1</code><span>Poppins SemiBold · 32/40</span><em>Page hero. Rare in product UI.</em></div>
+    <div style="font-family:'Poppins',sans-serif;font-weight:600;font-size:32px;line-height:40px;letter-spacing:0px;">Your clinic, one workflow</div></div><div class="trow"><div class="tmeta"><code>Heading/H2</code><span>Poppins SemiBold · 24/32</span><em>Screen title</em></div>
+    <div style="font-family:'Poppins',sans-serif;font-weight:600;font-size:24px;line-height:32px;letter-spacing:0px;">Consultation</div></div><div class="trow"><div class="tmeta"><code>Heading/H3</code><span>Poppins SemiBold · 20/28</span><em>Panel title</em></div>
+    <div style="font-family:'Poppins',sans-serif;font-weight:600;font-size:20px;line-height:28px;letter-spacing:0px;">Patient record</div></div><div class="trow"><div class="tmeta"><code>Heading/H4</code><span>Poppins Medium · 16/24</span><em>Section heading inside a panel</em></div>
+    <div style="font-family:'Poppins',sans-serif;font-weight:500;font-size:16px;line-height:24px;letter-spacing:0px;">Examination</div></div><div class="trow"><div class="tmeta"><code>Body/Large</code><span>Roboto Regular · 16/24</span><em>Patient-facing text, print, onboarding</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:400;font-size:16px;line-height:24px;letter-spacing:0px;">Take one tablet twice a day after food.</div></div><div class="trow"><div class="tmeta"><code>Body/Default</code><span>Roboto Regular · 14/20</span><em>Default UI body</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:400;font-size:14px;line-height:20px;letter-spacing:0px;">Complaint of fever and dry cough for three days.</div></div><div class="trow"><div class="tmeta"><code>Body/Default Strong</code><span>Roboto Medium · 14/20</span><em>Emphasis inside body text</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:500;font-size:14px;line-height:20px;letter-spacing:0px;">Allergy: Penicillin</div></div><div class="trow"><div class="tmeta"><code>Body/Small</code><span>Roboto Regular · 13/18</span><em>Dense tables and list rows</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:400;font-size:13px;line-height:18px;letter-spacing:0px;">Last visit 12 Dec 2026 · Dr A. Mehta</div></div><div class="trow"><div class="tmeta"><code>Label</code><span>Roboto Medium · 12/16 · +0.2</span><em>Field labels, chips, column heads</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:500;font-size:12px;line-height:16px;letter-spacing:0.2px;">Blood pressure</div></div><div class="trow"><div class="tmeta"><code>Label/Allcaps</code><span>Roboto Bold · 11/14 · +0.6</span><em>Section eyebrows. Use sparingly.</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:700;font-size:11px;line-height:14px;letter-spacing:0.6px;text-transform:uppercase;">Patient context</div></div><div class="trow"><div class="tmeta"><code>Caption</code><span>Roboto Regular · 11/14</span><em>Timestamps, helper text, legal</em></div>
+    <div style="font-family:'Roboto',sans-serif;font-weight:400;font-size:11px;line-height:14px;letter-spacing:0px;">Alerts assist. They do not replace your judgement.</div></div><div class="trow"><div class="tmeta"><code>Data/Default</code><span>Roboto Mono Medium · 14/20</span><em>Vitals, doses, amounts, tokens. Tabular alignment.</em></div>
+    <div style="font-family:'Roboto Mono',sans-serif;font-weight:500;font-size:14px;line-height:20px;letter-spacing:0px;">128/84 mmHg · 98.4 °F · SpO2 97%</div></div><div class="trow"><div class="tmeta"><code>Data/Small</code><span>Roboto Mono Regular · 12/16</span><em>Dense numeric table cells</em></div>
+    <div style="font-family:'Roboto Mono',sans-serif;font-weight:400;font-size:12px;line-height:16px;letter-spacing:0px;">T-042 · 10:24 · ₹1,250</div></div><div class="trow"><div class="tmeta"><code>Rx/Devanagari</code><span>Noto Sans Devanagari Regular · 14/22</span><em>Hindi and Marathi patient instructions.</em></div>
+    <div style="font-family:'Noto Sans Devanagari',sans-serif;font-weight:400;font-size:14px;line-height:22px;letter-spacing:0px;">दिन में दो बार, भोजन के बाद एक गोली लें।</div></div><div class="trow"><div class="tmeta"><code>Rx/Devanagari Strong</code><span>Noto Sans Devanagari Medium · 14/22</span><em>Hindi and Marathi emphasis</em></div>
+    <div style="font-family:'Noto Sans Devanagari',sans-serif;font-weight:500;font-size:14px;line-height:22px;letter-spacing:0px;">पाँच दिन तक जारी रखें</div></div></div>
+<h2>Scale</h2><div class="panel"><table><tr><td><code>space/0</code></td><td class="n">0px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:0px"></span></td></tr><tr><td><code>space/1</code></td><td class="n">4px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:4px"></span></td></tr><tr><td><code>space/2</code></td><td class="n">8px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:8px"></span></td></tr><tr><td><code>space/3</code></td><td class="n">12px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:12px"></span></td></tr><tr><td><code>space/4</code></td><td class="n">16px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:16px"></span></td></tr><tr><td><code>space/5</code></td><td class="n">20px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:20px"></span></td></tr><tr><td><code>space/6</code></td><td class="n">24px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:24px"></span></td></tr><tr><td><code>space/8</code></td><td class="n">32px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:32px"></span></td></tr><tr><td><code>space/10</code></td><td class="n">40px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:40px"></span></td></tr><tr><td><code>space/12</code></td><td class="n">48px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:48px"></span></td></tr><tr><td><code>space/16</code></td><td class="n">64px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:64px"></span></td></tr><tr><td><code>radius/none</code></td><td class="n">0px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:0px"></span></td></tr><tr><td><code>radius/sm</code></td><td class="n">4px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:4px"></span></td></tr><tr><td><code>radius/md</code></td><td class="n">8px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:8px"></span></td></tr><tr><td><code>radius/lg</code></td><td class="n">10px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:10px"></span></td></tr><tr><td><code>radius/xl</code></td><td class="n">16px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:16px"></span></td></tr><tr><td><code>radius/pill</code></td><td class="n">999px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:420px"></span></td></tr><tr><td><code>size/control-sm</code></td><td class="n">28px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:28px"></span></td></tr><tr><td><code>size/control-md</code></td><td class="n">36px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:36px"></span></td></tr><tr><td><code>size/control-lg</code></td><td class="n">44px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:44px"></span></td></tr><tr><td><code>size/row-dense</code></td><td class="n">36px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:36px"></span></td></tr><tr><td><code>size/row-default</code></td><td class="n">48px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:48px"></span></td></tr><tr><td><code>size/icon-sm</code></td><td class="n">16px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:16px"></span></td></tr><tr><td><code>size/icon-md</code></td><td class="n">20px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:20px"></span></td></tr><tr><td><code>size/icon-lg</code></td><td class="n">24px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:24px"></span></td></tr><tr><td><code>size/rail-patient</code></td><td class="n">286px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:286px"></span></td></tr><tr><td><code>size/rail-ai</code></td><td class="n">326px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:326px"></span></td></tr><tr><td><code>size/nav</code></td><td class="n">76px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:76px"></span></td></tr><tr><td><code>size/topbar</code></td><td class="n">64px</td><td><span style="display:inline-block;height:12px;border-radius:2px;background:#0D59B5;width:64px"></span></td></tr></table></div>
+</div></body></html>

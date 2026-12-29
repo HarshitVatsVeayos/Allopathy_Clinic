@@ -1,0 +1,238 @@
+/* VEAYOS Allopathy ClinicalOS — design tokens
+   Generated from the Figma plugin source. Do not hand-edit. */
+
+:root {
+  /* primitives */
+  --veayos-navy-900: #011C43;
+  --veayos-navy-800: #04215A;
+  --veayos-navy-700: #0A2E6B;
+  --veayos-navy-600: #143C80;
+  --veayos-blue-900: #034291;
+  --veayos-blue-700: #0D59B5;
+  --veayos-blue-600: #0E64AE;
+  --veayos-blue-500: #2E7FD4;
+  --veayos-blue-300: #8FB9E6;
+  --veayos-blue-100: #DCEAF8;
+  --veayos-blue-50: #EEF5FB;
+  --veayos-teal-800: #0A556E;
+  --veayos-teal-700: #0D8A82;
+  --veayos-teal-600: #119E95;
+  --veayos-teal-500: #129E8A;
+  --veayos-teal-300: #7FD0C4;
+  --veayos-teal-100: #D6F0EB;
+  --veayos-teal-50: #EFF9F7;
+  --veayos-slate-900: #0F1B2D;
+  --veayos-slate-800: #1E2D42;
+  --veayos-slate-700: #33455E;
+  --veayos-slate-600: #4A5D78;
+  --veayos-slate-500: #6B7D96;
+  --veayos-slate-400: #94A3B8;
+  --veayos-slate-300: #C3CDDA;
+  --veayos-slate-200: #DEE5EE;
+  --veayos-slate-100: #EDF1F6;
+  --veayos-slate-50: #F6F8FB;
+  --veayos-white: #FFFFFF;
+  --veayos-black: #000000;
+  --veayos-red-700: #B3261E;
+  --veayos-red-600: #D13B30;
+  --veayos-red-500: #E5484D;
+  --veayos-red-100: #FDE7E6;
+  --veayos-amber-700: #8A5A00;
+  --veayos-amber-600: #C98A00;
+  --veayos-amber-100: #FDF2D9;
+  --veayos-green-700: #0E7A4D;
+  --veayos-green-600: #16A163;
+  --veayos-green-100: #DCF5E8;
+  --veayos-ai-700: #453BA8;
+  --veayos-ai-600: #5A4FCF;
+  --veayos-ai-100: #E8E6FB;
+  --veayos-ai-50: #F4F3FD;
+
+  /* semantic — light */
+  --veayos-color-surface-canvas: var(--veayos-slate-50); /* App background behind all panels */
+  --veayos-color-surface-default: var(--veayos-white); /* Default panel / card surface */
+  --veayos-color-surface-raised: var(--veayos-white); /* Popovers, menus, modals */
+  --veayos-color-surface-sunken: var(--veayos-slate-100); /* Wells, table headers, inset areas */
+  --veayos-color-surface-brand: var(--veayos-navy-800); /* App chrome: top bar and left nav */
+  --veayos-color-surface-brand-subtle: var(--veayos-blue-50); /* Selected rows, active nav, info wells */
+  --veayos-color-surface-accent-subtle: var(--veayos-teal-50); /* Accent wells */
+  --veayos-color-surface-ai: var(--veayos-ai-50); /* AI reference rail only. Never on record surfaces. */
+  --veayos-color-surface-disabled: var(--veayos-slate-100); /* Disabled control background */
+  --veayos-color-text-primary: var(--veayos-navy-800); /* Default body and heading text */
+  --veayos-color-text-secondary: var(--veayos-slate-600); /* Labels, supporting copy, metadata */
+  --veayos-color-text-tertiary: var(--veayos-slate-500); /* Timestamps, hints, placeholder */
+  --veayos-color-text-inverse: var(--veayos-white); /* Text on brand or dark surfaces */
+  --veayos-color-text-brand: var(--veayos-blue-700); /* Links and brand-weighted labels */
+  --veayos-color-text-accent: var(--veayos-teal-700); /* Accent emphasis. AA-safe teal. */
+  --veayos-color-text-critical: var(--veayos-red-700); /* Allergy, contraindication, destructive */
+  --veayos-color-text-warning: var(--veayos-amber-700); /* Caution, pending, expiring */
+  --veayos-color-text-success: var(--veayos-green-700); /* Completed, paid, synced */
+  --veayos-color-text-disabled: var(--veayos-slate-400); /* Disabled control text */
+  --veayos-color-text-ai: var(--veayos-ai-700); /* AI reference text only */
+  --veayos-color-border-default: var(--veayos-slate-200); /* Default 1px separators and input borders */
+  --veayos-color-border-strong: var(--veayos-slate-300); /* Emphasis dividers, table outlines */
+  --veayos-color-border-focus: var(--veayos-blue-700); /* Keyboard focus ring */
+  --veayos-color-border-critical: var(--veayos-red-600); /* Invalid input, allergy callout */
+  --veayos-color-border-ai: var(--veayos-ai-600); /* Left rule marking AI-generated content */
+  --veayos-color-action-primary: var(--veayos-blue-700); /* Primary button fill */
+  --veayos-color-action-primary-hover: var(--veayos-blue-900); /* Primary button hover / press */
+  --veayos-color-action-accent: var(--veayos-teal-700); /* Accent button fill (Sign, Complete) */
+  --veayos-color-action-critical: var(--veayos-red-600); /* Destructive button fill */
+  --veayos-color-action-neutral: var(--veayos-slate-100); /* Secondary / tertiary button fill */
+  --veayos-color-status-critical-bg: var(--veayos-red-100); /* Allergy and interaction banner background */
+  --veayos-color-status-warning-bg: var(--veayos-amber-100); /* Caution banner background */
+  --veayos-color-status-success-bg: var(--veayos-green-100); /* Success banner background */
+  --veayos-color-status-info-bg: var(--veayos-blue-100); /* Informational banner background */
+  --veayos-color-state-offline-bg: var(--veayos-slate-200); /* Offline bar and disabled-feature chips */
+  --veayos-color-state-offline-fg: var(--veayos-slate-600); /* Offline icon and label */
+  --veayos-color-state-sync-bg: var(--veayos-blue-100); /* Sync-pending bar */
+  --veayos-color-state-sync-fg: var(--veayos-blue-700); /* Sync-pending icon and label */
+  --veayos-color-state-masked-bg: var(--veayos-slate-200); /* DPDP-masked value background */
+  --veayos-color-state-masked-fg: var(--veayos-slate-500); /* DPDP-masked value glyphs */
+  --veayos-color-queue-waiting-bg: var(--veayos-amber-100); /* Token waiting */
+  --veayos-color-queue-waiting-fg: var(--veayos-amber-700); /* Token waiting */
+  --veayos-color-queue-in-consult-bg: var(--veayos-blue-100); /* Token in consultation */
+  --veayos-color-queue-in-consult-fg: var(--veayos-blue-700); /* Token in consultation */
+  --veayos-color-queue-done-bg: var(--veayos-green-100); /* Token completed */
+  --veayos-color-queue-done-fg: var(--veayos-green-700); /* Token completed */
+  --veayos-color-queue-noshow-bg: var(--veayos-slate-200); /* Token no-show / skipped */
+  --veayos-color-queue-noshow-fg: var(--veayos-slate-600); /* Token no-show / skipped */
+
+  /* scale */
+  --veayos-space-0: 0px;
+  --veayos-space-1: 4px;
+  --veayos-space-2: 8px;
+  --veayos-space-3: 12px;
+  --veayos-space-4: 16px;
+  --veayos-space-5: 20px;
+  --veayos-space-6: 24px;
+  --veayos-space-8: 32px;
+  --veayos-space-10: 40px;
+  --veayos-space-12: 48px;
+  --veayos-space-16: 64px;
+  --veayos-radius-none: 0px;
+  --veayos-radius-sm: 4px;
+  --veayos-radius-md: 8px;
+  --veayos-radius-lg: 10px;
+  --veayos-radius-xl: 16px;
+  --veayos-radius-pill: 999px;
+  --veayos-size-control-sm: 28px;
+  --veayos-size-control-md: 36px;
+  --veayos-size-control-lg: 44px;
+  --veayos-size-row-dense: 36px;
+  --veayos-size-row-default: 48px;
+  --veayos-size-icon-sm: 16px;
+  --veayos-size-icon-md: 20px;
+  --veayos-size-icon-lg: 24px;
+  --veayos-size-rail-patient: 286px;
+  --veayos-size-rail-ai: 326px;
+  --veayos-size-nav: 76px;
+  --veayos-size-topbar: 64px;
+  --veayos-stroke-hairline: 1px;
+  --veayos-stroke-emphasis: 2px;
+  --veayos-stroke-focus: 2px;
+
+  /* typography */
+  --veayos-font-size-caption: 11px;
+  --veayos-font-size-label: 12px;
+  --veayos-font-size-body-sm: 13px;
+  --veayos-font-size-body: 14px;
+  --veayos-font-size-body-lg: 16px;
+  --veayos-font-size-h4: 16px;
+  --veayos-font-size-h3: 20px;
+  --veayos-font-size-h2: 24px;
+  --veayos-font-size-h1: 32px;
+  --veayos-font-line-caption: 14px;
+  --veayos-font-line-label: 16px;
+  --veayos-font-line-body-sm: 18px;
+  --veayos-font-line-body: 20px;
+  --veayos-font-line-body-lg: 24px;
+  --veayos-font-line-h4: 24px;
+  --veayos-font-line-h3: 28px;
+  --veayos-font-line-h2: 32px;
+  --veayos-font-line-h1: 40px;
+  --veayos-font-heading: Poppins, system-ui, sans-serif;
+  --veayos-font-body: Roboto, system-ui, sans-serif;
+  --veayos-font-data: "Roboto Mono", ui-monospace, monospace;
+  --veayos-font-devanagari: "Noto Sans Devanagari", sans-serif;
+}
+
+/* dark primitives */
+:root {
+  --veayos-dark-canvas: #0A1220;
+  --veayos-dark-surface: #121C2B;
+  --veayos-dark-raised: #18253A;
+  --veayos-dark-sunken: #0E1826;
+  --veayos-dark-border: #26344A;
+  --veayos-dark-border-strong: #354660;
+  --veayos-dark-chrome: #060D18;
+  --veayos-dark-slate-50: #E8EEF6;
+  --veayos-dark-slate-200: #CFDAEA;
+  --veayos-dark-slate-300: #9BAAC0;
+  --veayos-dark-slate-400: #71829B;
+  --veayos-dark-slate-600: #4E5E76;
+  --veayos-dark-slate-800: #1C2738;
+  --veayos-dark-blue-400: #4D94E8;
+  --veayos-dark-blue-900: #10243E;
+  --veayos-dark-teal-400: #2CBFB2;
+  --veayos-dark-teal-900: #0F2A28;
+  --veayos-dark-red-400: #FF8079;
+  --veayos-dark-red-900: #2E1A1A;
+  --veayos-dark-amber-400: #E8AE3C;
+  --veayos-dark-amber-900: #2B2112;
+  --veayos-dark-green-400: #3FC98A;
+  --veayos-dark-green-900: #11291F;
+  --veayos-dark-ai-400: #9A91F0;
+  --veayos-dark-ai-900: #1A1733;
+}
+
+[data-theme="dark"] {
+  --veayos-color-surface-canvas: var(--veayos-dark-canvas);
+  --veayos-color-surface-default: var(--veayos-dark-surface);
+  --veayos-color-surface-raised: var(--veayos-dark-raised);
+  --veayos-color-surface-sunken: var(--veayos-dark-sunken);
+  --veayos-color-surface-brand: var(--veayos-dark-chrome);
+  --veayos-color-surface-brand-subtle: var(--veayos-dark-blue-900);
+  --veayos-color-surface-accent-subtle: var(--veayos-dark-teal-900);
+  --veayos-color-surface-ai: var(--veayos-dark-ai-900);
+  --veayos-color-surface-disabled: var(--veayos-dark-slate-800);
+  --veayos-color-text-primary: var(--veayos-dark-slate-50);
+  --veayos-color-text-secondary: var(--veayos-dark-slate-300);
+  --veayos-color-text-tertiary: var(--veayos-dark-slate-400);
+  --veayos-color-text-inverse: var(--veayos-dark-canvas);
+  --veayos-color-text-brand: var(--veayos-dark-blue-400);
+  --veayos-color-text-accent: var(--veayos-dark-teal-400);
+  --veayos-color-text-critical: var(--veayos-dark-red-400);
+  --veayos-color-text-warning: var(--veayos-dark-amber-400);
+  --veayos-color-text-success: var(--veayos-dark-green-400);
+  --veayos-color-text-disabled: var(--veayos-dark-slate-600);
+  --veayos-color-text-ai: var(--veayos-dark-ai-400);
+  --veayos-color-border-default: var(--veayos-dark-border);
+  --veayos-color-border-strong: var(--veayos-dark-border-strong);
+  --veayos-color-border-focus: var(--veayos-dark-blue-400);
+  --veayos-color-border-critical: var(--veayos-dark-red-400);
+  --veayos-color-border-ai: var(--veayos-dark-ai-400);
+  --veayos-color-action-primary: var(--veayos-dark-blue-400);
+  --veayos-color-action-primary-hover: var(--veayos-dark-blue-900);
+  --veayos-color-action-accent: var(--veayos-dark-teal-400);
+  --veayos-color-action-critical: var(--veayos-dark-red-400);
+  --veayos-color-action-neutral: var(--veayos-dark-slate-800);
+  --veayos-color-status-critical-bg: var(--veayos-dark-red-900);
+  --veayos-color-status-warning-bg: var(--veayos-dark-amber-900);
+  --veayos-color-status-success-bg: var(--veayos-dark-green-900);
+  --veayos-color-status-info-bg: var(--veayos-dark-blue-900);
+  --veayos-color-state-offline-bg: var(--veayos-dark-slate-800);
+  --veayos-color-state-offline-fg: var(--veayos-dark-slate-300);
+  --veayos-color-state-sync-bg: var(--veayos-dark-blue-900);
+  --veayos-color-state-sync-fg: var(--veayos-dark-blue-400);
+  --veayos-color-state-masked-bg: var(--veayos-dark-slate-800);
+  --veayos-color-state-masked-fg: var(--veayos-dark-slate-400);
+  --veayos-color-queue-waiting-bg: var(--veayos-dark-amber-900);
+  --veayos-color-queue-waiting-fg: var(--veayos-dark-amber-400);
+  --veayos-color-queue-in-consult-bg: var(--veayos-dark-blue-900);
+  --veayos-color-queue-in-consult-fg: var(--veayos-dark-blue-400);
+  --veayos-color-queue-done-bg: var(--veayos-dark-green-900);
+  --veayos-color-queue-done-fg: var(--veayos-dark-green-400);
+  --veayos-color-queue-noshow-bg: var(--veayos-dark-slate-800);
+  --veayos-color-queue-noshow-fg: var(--veayos-dark-slate-300);
+}
