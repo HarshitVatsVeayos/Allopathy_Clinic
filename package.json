@@ -1,0 +1,12 @@
+{
+  "name": "allopathy-veayos-root",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "amplify"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.12"
+  }
+}

@@ -1,0 +1,244 @@
+// File: amplify/functions/clinical-ops/types.ts
+// Purpose: Shared domain types, roles, caller identity, and error classes for clinical ops.
+
+/** Supported clinic staff roles enforced by Cognito groups and server checks. */
+export type Role = 'Admin' | 'Doctor' | 'Receptionist' | 'Nurse' | 'Pharmacist';
+
+/** Verified identity extracted strictly from Cognito token claims, never client args. */
+export interface CallerContext {
+  userId: string;
+  clinicId: string;
+  role: Role;
+}
+
+/** Error thrown when an unauthenticated or unauthorized action is attempted. */
+export class ForbiddenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
+/** Error thrown when server-side business or clinical validation fails. */
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
+export interface ClinicRecord {
+  id: string;
+  clinicId: string;
+  name: string;
+  defaultConsultFeePaise: number;
+  isActive: boolean;
+}
+
+export interface StaffRecord {
+  id: string;
+  clinicId: string;
+  authUserId: string;
+  name: string;
+  email: string;
+  role: Role;
+  regNumber?: string;
+  isActive: boolean;
+}
+
+export interface PatientRecord {
+  id: string;
+  clinicId: string;
+  uhid: string;
+  name: string;
+  ageYears: number;
+  sex: 'Male' | 'Female' | 'Other';
+  phone: string;
+  address?: string;
+  abhaNumber?: string;
+}
+
+export interface AllergyRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  allergen: string;
+  type: 'Drug' | 'Food' | 'Other';
+  severity: 'Mild' | 'Moderate' | 'Severe';
+  recordedById: string;
+}
+
+export interface ChronicConditionRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  conditionName: string;
+  status: 'Active' | 'Controlled' | 'Resolved';
+}
+
+export interface QueueEntryRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  doctorId: string;
+  tokenNumber: string;
+  queueDate: string;
+  status: 'Waiting' | 'InConsult' | 'Done' | 'NoShow';
+}
+
+export interface VitalsRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  visitId?: string;
+  recordedById: string;
+  bpSystolic?: number;
+  bpDiastolic?: number;
+  pulseBpm?: number;
+  tempF?: number;
+  spo2Pct?: number;
+  recordedAt: string;
+}
+
+export interface VisitRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  doctorId: string;
+  version: number;
+  parentVisitId?: string;
+  status: 'Draft' | 'Signed' | 'Superseded';
+  chiefComplaint?: string;
+  examinationNotes?: string;
+  advice?: string;
+  signedAt?: string;
+}
+
+export interface VisitPrivateNoteRecord {
+  id: string;
+  clinicId: string;
+  visitId: string;
+  doctorId: string;
+  noteText: string;
+}
+
+export interface DiagnosisRecord {
+  id: string;
+  clinicId: string;
+  visitId: string;
+  description: string;
+  icd10Code?: string;
+  type: 'Provisional' | 'Final';
+}
+
+export interface MedicineRecord {
+  id: string;
+  clinicId: string;
+  genericName: string;
+  brandName: string;
+  drugClass: string;
+}
+
+export interface PrescriptionItem {
+  medicineId: string;
+  medicineName: string;
+  genericName: string;
+  drugClass: string;
+  dose: string;
+  frequency: string;
+  durationDays: number;
+  quantity: number;
+  dispensedQuantity: number;
+}
+
+export interface PrescriptionRecord {
+  id: string;
+  clinicId: string;
+  visitId: string;
+  patientId: string;
+  doctorId: string;
+  status: 'Draft' | 'Signed' | 'Superseded';
+  dispenseStatus: 'Pending' | 'Partial' | 'Dispensed';
+  allergyOverrideReason?: string;
+  items: PrescriptionItem[];
+  signedAt?: string;
+}
+
+export interface LabOrderRecord {
+  id: string;
+  clinicId: string;
+  visitId: string;
+  patientId: string;
+  orderedById: string;
+  testName: string;
+  status: 'Ordered' | 'SampleCollected' | 'Completed' | 'Cancelled';
+}
+
+export interface LabResultRecord {
+  id: string;
+  clinicId: string;
+  labOrderId: string;
+  patientId: string;
+  testName: string;
+  valueText: string;
+  abnormalFlag: 'Normal' | 'Low' | 'High' | 'Critical';
+  uploadedById: string;
+}
+
+export interface StockBatchRecord {
+  id: string;
+  clinicId: string;
+  medicineId: string;
+  batchNumber: string;
+  expiryDate: string;
+  quantityOnHand: number;
+  mrpPaise: number;
+}
+
+export interface DispenseRecord {
+  id: string;
+  clinicId: string;
+  prescriptionId: string;
+  patientId: string;
+  pharmacistId: string;
+  dispensedAt: string;
+  isPartial: boolean;
+  items: Array<{
+    medicineId: string;
+    stockBatchId: string;
+    quantityDispensed: number;
+  }>;
+}
+
+export interface BillLineItem {
+  description: string;
+  qty: number;
+  unitPricePaise: number;
+  discountPaise: number;
+  gstPct: number;
+}
+
+export interface BillRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  totalPaise: number;
+  paidPaise: number;
+  refundedPaise: number;
+  duePaise: number;
+  status: 'Unpaid' | 'Partial' | 'Paid' | 'Refunded';
+  items: BillLineItem[];
+}
+
+export interface AuditLogRecord {
+  id: string;
+  clinicId: string;
+  actorId: string;
+  actorRole: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  outcome: 'Allowed' | 'Denied';
+  summary: string;
+  timestamp: string;
+}

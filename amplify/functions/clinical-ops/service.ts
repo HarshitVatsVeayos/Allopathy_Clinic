@@ -1,0 +1,538 @@
+// File: amplify/functions/clinical-ops/service.ts
+// Purpose: Server-enforced clinical & operational service enforcing roles, clinicId, and audit logs.
+
+import { buildAuditEntry } from './audit.ts';
+import {
+  maskPatientForRole,
+  requireAuth,
+  requireRole,
+  requireSameClinic,
+} from './authz.ts';
+import type { InMemoryClinicalStore } from './store.ts';
+import {
+  type AllergyRecord,
+  type AuditLogRecord,
+  type BillLineItem,
+  type BillRecord,
+  type CallerContext,
+  type ChronicConditionRecord,
+  type DiagnosisRecord,
+  type DispenseRecord,
+  ForbiddenError,
+  type LabOrderRecord,
+  type LabResultRecord,
+  type PatientRecord,
+  type PrescriptionRecord,
+  type QueueEntryRecord,
+  type StaffRecord,
+  type VisitPrivateNoteRecord,
+  type VisitRecord,
+  type VitalsRecord,
+  ValidationError,
+} from './types.ts';
+import {
+  calculateBillTotalPaise,
+  formatIstDate,
+  validateDispenseRequest,
+  validatePrescriptionSigning,
+} from './validation.ts';
+
+/**
+ * Server-side service enforcing every rule in `docs/PLAN.md`.
+ * Every method derives `clinicId` strictly from `caller` and writes an `AuditLog`.
+ */
+export class ClinicalOpsService {
+  private readonly store: InMemoryClinicalStore;
+  private seq = 1;
+
+  constructor(store: InMemoryClinicalStore) {
+    this.store = store;
+  }
+
+  private nextId(prefix: string): string {
+    this.seq += 1;
+    return `${prefix}-${this.seq}`;
+  }
+
+  private log(
+    caller: CallerContext | null,
+    action: string,
+    resourceType: string,
+    resourceId: string,
+    outcome: 'Allowed' | 'Denied',
+    summary: string,
+  ): void {
+    this.store.auditLogs.push(
+      buildAuditEntry({
+        id: this.nextId('audit'),
+        caller,
+        action,
+        resourceType,
+        resourceId,
+        outcome,
+        summary,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+  }
+
+  private guard<T>(
+    caller: CallerContext | null | undefined,
+    action: string,
+    resourceType: string,
+    resourceId: string,
+    fn: (c: CallerContext) => T,
+  ): T {
+    try {
+      const c = requireAuth(caller);
+      const result = fn(c);
+      this.log(c, action, resourceType, resourceId, 'Allowed', `${action} ${resourceType}`);
+      return result;
+    } catch (err) {
+      if (err instanceof ForbiddenError) {
+        this.log(
+          caller ?? null,
+          action,
+          resourceType,
+          resourceId,
+          'Denied',
+          err.message,
+        );
+      }
+      throw err;
+    }
+  }
+
+  /** Reads a patient; applies DPDP masking for Nurse and Pharmacist. */
+  getPatient(caller: CallerContext | null, patientId: string): PatientRecord {
+    return this.guard(caller, 'READ', 'Patient', patientId, (c) => {
+      requireRole(c, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
+      const patient = this.store.patients.get(patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      return maskPatientForRole(patient, c.role);
+    });
+  }
+
+  /** Adds an allergy; restricted to Nurse and Doctor (Receptionist and Admin blocked). */
+  addAllergy(
+    caller: CallerContext | null,
+    input: Omit<AllergyRecord, 'id' | 'clinicId' | 'recordedById'>,
+  ): AllergyRecord {
+    return this.guard(caller, 'CREATE', 'Allergy', input.patientId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'add allergy');
+      const patient = this.store.patients.get(input.patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      const record: AllergyRecord = {
+        ...input,
+        id: this.nextId('alg'),
+        clinicId: c.clinicId,
+        recordedById: c.userId,
+      };
+      this.store.allergies.set(record.id, record);
+      return record;
+    });
+  }
+
+  /** Reads allergies; Admin is blocked from all clinical data. */
+  listAllergies(caller: CallerContext | null, patientId: string): AllergyRecord[] {
+    return this.guard(caller, 'READ', 'Allergy', patientId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse', 'Pharmacist'], 'read allergies');
+      const patient = this.store.patients.get(patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      return [...this.store.allergies.values()].filter(
+        (a) => a.clinicId === c.clinicId && a.patientId === patientId,
+      );
+    });
+  }
+
+  /** Adds a chronic condition; restricted to Nurse and Doctor. */
+  addChronicCondition(
+    caller: CallerContext | null,
+    input: Omit<ChronicConditionRecord, 'id' | 'clinicId'>,
+  ): ChronicConditionRecord {
+    return this.guard(caller, 'CREATE', 'ChronicCondition', input.patientId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'add chronic condition');
+      const patient = this.store.patients.get(input.patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      const record: ChronicConditionRecord = {
+        ...input,
+        id: this.nextId('cc'),
+        clinicId: c.clinicId,
+      };
+      this.store.chronicConditions.set(record.id, record);
+      return record;
+    });
+  }
+
+  /** Creates a queue token in IST and blocks duplicate active entries for the same patient/day. */
+  createQueueToken(
+    caller: CallerContext | null,
+    patientId: string,
+    doctorId: string,
+    now: Date = new Date(),
+  ): QueueEntryRecord {
+    return this.guard(caller, 'CREATE', 'QueueEntry', patientId, (c) => {
+      requireRole(c, ['Receptionist', 'Doctor'], 'create queue token');
+      const patient = this.store.patients.get(patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+
+      const queueDate = formatIstDate(now);
+      const duplicate = [...this.store.queueEntries.values()].find(
+        (q) =>
+          q.clinicId === c.clinicId &&
+          q.patientId === patientId &&
+          q.queueDate === queueDate &&
+          (q.status === 'Waiting' || q.status === 'InConsult'),
+      );
+      if (duplicate) {
+        throw new ValidationError('Patient already has an active queue entry today (IST).');
+      }
+
+      const todayCount = [...this.store.queueEntries.values()].filter(
+        (q) => q.clinicId === c.clinicId && q.queueDate === queueDate,
+      ).length;
+
+      const entry: QueueEntryRecord = {
+        id: this.nextId('q'),
+        clinicId: c.clinicId,
+        patientId,
+        doctorId,
+        tokenNumber: `T-${String(todayCount + 1).padStart(3, '0')}`,
+        queueDate,
+        status: 'Waiting',
+      };
+      this.store.queueEntries.set(entry.id, entry);
+      return entry;
+    });
+  }
+
+  /** Records vitals; Nurse or Doctor only. */
+  recordVitals(
+    caller: CallerContext | null,
+    input: Omit<VitalsRecord, 'id' | 'clinicId' | 'recordedById'>,
+  ): VitalsRecord {
+    return this.guard(caller, 'CREATE', 'Vitals', input.patientId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'record vitals');
+      const patient = this.store.patients.get(input.patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      const record: VitalsRecord = {
+        ...input,
+        id: this.nextId('vit'),
+        clinicId: c.clinicId,
+        recordedById: c.userId,
+      };
+      this.store.vitals.set(record.id, record);
+      return record;
+    });
+  }
+
+  /** Reads a Visit; Pharmacist and Admin are blocked. */
+  getVisit(caller: CallerContext | null, visitId: string): VisitRecord {
+    return this.guard(caller, 'READ', 'Visit', visitId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'read visit');
+      const visit = this.store.visits.get(visitId);
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, visit.clinicId);
+      return visit;
+    });
+  }
+
+  /** Updates a Draft visit; rejects editing Signed visits. */
+  updateVisit(
+    caller: CallerContext | null,
+    visitId: string,
+    patch: Partial<Pick<VisitRecord, 'chiefComplaint' | 'examinationNotes' | 'advice'>>,
+  ): VisitRecord {
+    return this.guard(caller, 'UPDATE', 'Visit', visitId, (c) => {
+      requireRole(c, ['Doctor'], 'update visit');
+      const visit = this.store.visits.get(visitId);
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, visit.clinicId);
+      // Why: Signed visits are immutable clinical-legal records; corrections create a new version.
+      if (visit.status !== 'Draft') {
+        throw new ValidationError('Signed visits cannot be edited; create a correction version.');
+      }
+      const updated: VisitRecord = { ...visit, ...patch };
+      this.store.visits.set(visitId, updated);
+      return updated;
+    });
+  }
+
+  /** Creates a new version of a Signed visit and supersedes its old Prescription. */
+  createVisitCorrection(
+    caller: CallerContext | null,
+    visitId: string,
+    patch: Partial<Pick<VisitRecord, 'chiefComplaint' | 'examinationNotes' | 'advice'>>,
+  ): VisitRecord {
+    return this.guard(caller, 'CORRECT', 'Visit', visitId, (c) => {
+      requireRole(c, ['Doctor'], 'correct visit');
+      const oldVisit = this.store.visits.get(visitId);
+      if (!oldVisit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, oldVisit.clinicId);
+      if (oldVisit.status !== 'Signed') {
+        throw new ValidationError('Only Signed visits can be corrected.');
+      }
+
+      this.store.visits.set(visitId, { ...oldVisit, status: 'Superseded' });
+      for (const rx of this.store.prescriptions.values()) {
+        if (rx.visitId === visitId && rx.clinicId === c.clinicId) {
+          this.store.prescriptions.set(rx.id, { ...rx, status: 'Superseded' });
+        }
+      }
+
+      const corrected: VisitRecord = {
+        ...oldVisit,
+        ...patch,
+        id: this.nextId('visit'),
+        version: oldVisit.version + 1,
+        parentVisitId: oldVisit.id,
+        status: 'Draft',
+        signedAt: undefined,
+      };
+      this.store.visits.set(corrected.id, corrected);
+      return corrected;
+    });
+  }
+
+  /** Writes or reads Doctor-only private notes. */
+  writePrivateNote(
+    caller: CallerContext | null,
+    visitId: string,
+    noteText: string,
+  ): VisitPrivateNoteRecord {
+    return this.guard(caller, 'CREATE', 'VisitPrivateNote', visitId, (c) => {
+      requireRole(c, ['Doctor'], 'write private note');
+      const visit = this.store.visits.get(visitId);
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, visit.clinicId);
+      const note: VisitPrivateNoteRecord = {
+        id: this.nextId('pnote'),
+        clinicId: c.clinicId,
+        visitId,
+        doctorId: c.userId,
+        noteText,
+      };
+      this.store.privateNotes.set(note.id, note);
+      return note;
+    });
+  }
+
+  readPrivateNote(caller: CallerContext | null, noteId: string): VisitPrivateNoteRecord {
+    return this.guard(caller, 'READ', 'VisitPrivateNote', noteId, (c) => {
+      requireRole(c, ['Doctor'], 'read private note');
+      const note = this.store.privateNotes.get(noteId);
+      if (!note) throw new ValidationError('Private note not found.');
+      requireSameClinic(c, note.clinicId);
+      return note;
+    });
+  }
+
+  /** Writes a Diagnosis; Nurse, Receptionist, Pharmacist, and Admin are blocked. */
+  addDiagnosis(
+    caller: CallerContext | null,
+    input: Omit<DiagnosisRecord, 'id' | 'clinicId'>,
+  ): DiagnosisRecord {
+    return this.guard(caller, 'CREATE', 'Diagnosis', input.visitId, (c) => {
+      requireRole(c, ['Doctor'], 'write diagnosis');
+      const visit = this.store.visits.get(input.visitId);
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, visit.clinicId);
+      const diag: DiagnosisRecord = {
+        ...input,
+        id: this.nextId('diag'),
+        clinicId: c.clinicId,
+      };
+      this.store.diagnoses.set(diag.id, diag);
+      return diag;
+    });
+  }
+
+  /** Signs a Prescription after server-side allergy check. */
+  signPrescription(
+    caller: CallerContext | null,
+    prescriptionId: string,
+    allergyOverrideReason?: string,
+  ): PrescriptionRecord {
+    return this.guard(caller, 'SIGN', 'Prescription', prescriptionId, (c) => {
+      requireRole(c, ['Doctor'], 'sign prescription');
+      const rx = this.store.prescriptions.get(prescriptionId);
+      if (!rx) throw new ValidationError('Prescription not found.');
+      requireSameClinic(c, rx.clinicId);
+
+      const allergies = [...this.store.allergies.values()].filter(
+        (a) => a.clinicId === c.clinicId && a.patientId === rx.patientId,
+      );
+      validatePrescriptionSigning(rx, allergies, allergyOverrideReason);
+
+      const signed: PrescriptionRecord = {
+        ...rx,
+        status: 'Signed',
+        allergyOverrideReason,
+        signedAt: new Date().toISOString(),
+      };
+      this.store.prescriptions.set(rx.id, signed);
+      return signed;
+    });
+  }
+
+  /** Reads a Prescription; Pharmacist only sees Signed (finalised) prescriptions. */
+  getPrescription(caller: CallerContext | null, prescriptionId: string): PrescriptionRecord {
+    return this.guard(caller, 'READ', 'Prescription', prescriptionId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist'], 'read prescription');
+      const rx = this.store.prescriptions.get(prescriptionId);
+      if (!rx) throw new ValidationError('Prescription not found.');
+      requireSameClinic(c, rx.clinicId);
+      if (c.role === 'Pharmacist' && rx.status !== 'Signed') {
+        throw new ForbiddenError('Pharmacist can only view finalised (Signed) prescriptions.');
+      }
+      return rx;
+    });
+  }
+
+  /** Reads lab results; Admin, Receptionist, and Pharmacist are blocked. */
+  getLabResult(caller: CallerContext | null, resultId: string): LabResultRecord {
+    return this.guard(caller, 'READ', 'LabResult', resultId, (c) => {
+      requireRole(c, ['Doctor', 'Nurse'], 'read lab result');
+      const res = this.store.labResults.get(resultId);
+      if (!res) throw new ValidationError('Lab result not found.');
+      requireSameClinic(c, res.clinicId);
+      return res;
+    });
+  }
+
+  /** Orders a lab test; Doctor only. */
+  createLabOrder(
+    caller: CallerContext | null,
+    input: Omit<LabOrderRecord, 'id' | 'clinicId' | 'orderedById' | 'status'>,
+  ): LabOrderRecord {
+    return this.guard(caller, 'CREATE', 'LabOrder', input.visitId, (c) => {
+      requireRole(c, ['Doctor'], 'order lab test');
+      const visit = this.store.visits.get(input.visitId);
+      if (!visit) throw new ValidationError('Visit not found.');
+      requireSameClinic(c, visit.clinicId);
+      const order: LabOrderRecord = {
+        ...input,
+        id: this.nextId('lab'),
+        clinicId: c.clinicId,
+        orderedById: c.userId,
+        status: 'Ordered',
+      };
+      this.store.labOrders.set(order.id, order);
+      return order;
+    });
+  }
+
+  /** Atomically dispenses medicine from a non-expired batch and updates prescription & stock. */
+  dispenseMedicine(
+    caller: CallerContext | null,
+    prescriptionId: string,
+    requests: Array<{ medicineId: string; stockBatchId: string; quantityDispensed: number }>,
+    now: Date = new Date(),
+  ): DispenseRecord {
+    return this.guard(caller, 'DISPENSE', 'Dispense', prescriptionId, (c) => {
+      requireRole(c, ['Pharmacist'], 'dispense medicine');
+      const rx = this.store.prescriptions.get(prescriptionId);
+      if (!rx) throw new ValidationError('Prescription not found.');
+      requireSameClinic(c, rx.clinicId);
+
+      const todayIst = formatIstDate(now);
+      for (const req of requests) {
+        const batch = this.store.stockBatches.get(req.stockBatchId);
+        if (!batch) throw new ValidationError('Stock batch not found.');
+        requireSameClinic(c, batch.clinicId);
+        validateDispenseRequest({
+          prescription: rx,
+          medicineId: req.medicineId,
+          batch,
+          quantityToDispense: req.quantityDispensed,
+          todayIst,
+        });
+      }
+
+      // Apply atomic updates after all lines pass validation.
+      const updatedItems = rx.items.map((item) => {
+        const req = requests.find((r) => r.medicineId === item.medicineId);
+        return req
+          ? { ...item, dispensedQuantity: item.dispensedQuantity + req.quantityDispensed }
+          : item;
+      });
+      for (const req of requests) {
+        const batch = this.store.stockBatches.get(req.stockBatchId)!;
+        this.store.stockBatches.set(batch.id, {
+          ...batch,
+          quantityOnHand: batch.quantityOnHand - req.quantityDispensed,
+        });
+      }
+
+      const allDispensed = updatedItems.every((i) => i.dispensedQuantity >= i.quantity);
+      this.store.prescriptions.set(rx.id, {
+        ...rx,
+        items: updatedItems,
+        dispenseStatus: allDispensed ? 'Dispensed' : 'Partial',
+      });
+
+      const dispense: DispenseRecord = {
+        id: this.nextId('disp'),
+        clinicId: c.clinicId,
+        prescriptionId,
+        patientId: rx.patientId,
+        pharmacistId: c.userId,
+        dispensedAt: now.toISOString(),
+        isPartial: !allDispensed,
+        items: requests,
+      };
+      this.store.dispenses.set(dispense.id, dispense);
+      return dispense;
+    });
+  }
+
+  /** Creates a bill with server-calculated integer paise totals. */
+  createBill(
+    caller: CallerContext | null,
+    patientId: string,
+    items: BillLineItem[],
+  ): BillRecord {
+    return this.guard(caller, 'CREATE', 'Bill', patientId, (c) => {
+      requireRole(c, ['Admin', 'Receptionist', 'Pharmacist'], 'create bill');
+      const patient = this.store.patients.get(patientId);
+      if (!patient) throw new ValidationError('Patient not found.');
+      requireSameClinic(c, patient.clinicId);
+      const totalPaise = calculateBillTotalPaise(items);
+      const bill: BillRecord = {
+        id: this.nextId('bill'),
+        clinicId: c.clinicId,
+        patientId,
+        totalPaise,
+        paidPaise: 0,
+        refundedPaise: 0,
+        duePaise: totalPaise,
+        status: totalPaise === 0 ? 'Paid' : 'Unpaid',
+        items,
+      };
+      this.store.bills.set(bill.id, bill);
+      return bill;
+    });
+  }
+
+  /** Lists Staff for the caller's clinic; Admin only. */
+  listStaff(caller: CallerContext | null): StaffRecord[] {
+    return this.guard(caller, 'READ', 'Staff', 'list', (c) => {
+      requireRole(c, ['Admin'], 'manage staff');
+      return [...this.store.staff.values()].filter((s) => s.clinicId === c.clinicId);
+    });
+  }
+
+  /** Reads AuditLog for the caller's clinic; Admin only. */
+  listAuditLogs(caller: CallerContext | null): AuditLogRecord[] {
+    return this.guard(caller, 'READ', 'AuditLog', 'list', (c) => {
+      requireRole(c, ['Admin'], 'read audit log');
+      return this.store.auditLogs.filter((a) => a.clinicId === c.clinicId);
+    });
+  }
+}
