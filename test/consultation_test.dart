@@ -254,7 +254,7 @@ void main() {
 
       expect(find.byType(CollapsedAiTab), findsOneWidget);
       expect(find.text('RECORDED ALLERGIES'), findsOneWidget);
-      expect(find.text('Sign & print'), findsOneWidget);
+      expect(find.text('Review & sign'), findsOneWidget);
     },
   );
 

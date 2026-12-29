@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_theme.dart';
@@ -20,6 +21,7 @@ import 'consultation_commit_bar.dart';
 import 'consultation_controller.dart';
 import 'consultation_form_sections.dart';
 import 'consultation_left_rail.dart';
+import 'consultation_review_screen.dart';
 
 class _TabIntent extends Intent {
   const _TabIntent(this.index);
@@ -91,7 +93,7 @@ class ConsultationScreen extends ConsumerWidget {
             onInvoke: (_) => ctrl.syncDraft(),
           ),
           _SignIntent: CallbackAction<_SignIntent>(
-            onInvoke: (_) => ctrl.signAndPrint(),
+            onInvoke: (_) => _openReview(context),
           ),
         },
         child: FocusTraversalGroup(
@@ -125,13 +127,27 @@ class ConsultationScreen extends ConsumerWidget {
                 isSigned: state.draft.visitStatus == 'Signed',
                 onDiscard: ctrl.discardDraft,
                 onSaveDraft: ctrl.syncDraft,
-                onSignAndPrint: ctrl.signAndPrint,
+                onSignAndPrint: () => _openReview(context),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  void _openReview(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go('/consult/$patientId/review');
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              Scaffold(body: ConsultationReviewScreen(patientId: patientId)),
+        ),
+      );
+    }
   }
 
   Widget _buildWorkspace(

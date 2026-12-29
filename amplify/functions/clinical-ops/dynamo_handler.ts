@@ -14,10 +14,10 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
+import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import {
   type AllergyRecord,
-  type BillLineItem,
   type CallerContext,
   ForbiddenError,
   type PatientRecord,
@@ -28,7 +28,6 @@ import {
   type VisitRecord,
 } from './types.ts';
 import {
-  calculateBillTotalPaise,
   formatIstDate,
   validateDispenseRequest,
   validatePrescriptionSigning,
@@ -99,7 +98,10 @@ async function executeField(
     case 'dispensePrescription':
       return dispensePrescription(caller, String(args.prescriptionId ?? ''), (args.itemsJson as Array<{ medicineId: string; stockBatchId: string; quantityDispensed: number }>) ?? []);
     case 'createOrPayBill':
-      return createBill(caller, (args.payloadJson as { patientId?: string; items?: BillLineItem[] }) ?? {});
+    case 'listClinicBills':
+    case 'recordBillPayment':
+    case 'recordBillRefund':
+      return handleBillingOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }
@@ -306,36 +308,4 @@ async function dispensePrescription(
 
   await doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
   return dispense;
-}
-
-async function createBill(
-  caller: CallerContext,
-  payload: { patientId?: string; items?: BillLineItem[] },
-): Promise<Record<string, unknown>> {
-  requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist'], 'create bill');
-  const patientId = String(payload.patientId ?? '');
-  const patRes = await doc.send(new GetCommand({ TableName: table('TABLE_PATIENT'), Key: { id: patientId } }));
-  const patient = patRes.Item as PatientRecord | undefined;
-  if (!patient) throw new ValidationError('Patient not found.');
-  requireSameClinic(caller, patient.clinicId);
-
-  const items = payload.items ?? [];
-  const totalPaise = calculateBillTotalPaise(items);
-  const now = new Date().toISOString();
-  const bill = {
-    id: randomUUID(),
-    clinicId: caller.clinicId,
-    patientId,
-    billNumber: `INV-${Date.now()}`,
-    itemsJson: JSON.stringify(items),
-    totalPaise,
-    paidPaise: 0,
-    refundedPaise: 0,
-    duePaise: totalPaise,
-    status: totalPaise === 0 ? 'Paid' : 'Unpaid',
-    createdAt: now,
-    updatedAt: now,
-  };
-  await doc.send(new PutCommand({ TableName: table('TABLE_BILL'), Item: bill }));
-  return bill;
 }

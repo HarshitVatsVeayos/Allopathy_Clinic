@@ -93,6 +93,42 @@ export function validatePrescriptionSigning(
 }
 
 /**
+ * Calculates bill subtotal, GST, and total in integer paise on the server.
+ * Why: Client-submitted totals or tax rates can be tampered with; integer paise avoids floating-point drift.
+ */
+export function calculateBillBreakdownPaise(
+  items: readonly BillLineItem[],
+  clinicGstRatePct = 0,
+): { subtotalPaise: number; gstPaise: number; totalPaise: number } {
+  if (!Number.isInteger(clinicGstRatePct) || clinicGstRatePct < 0 || clinicGstRatePct > 100) {
+    throw new ValidationError('Clinic GST rate must be an integer between 0 and 100.');
+  }
+  let subtotalPaise = 0;
+  let gstPaise = 0;
+  for (const item of items) {
+    if (!Number.isInteger(item.qty) || item.qty <= 0) {
+      throw new ValidationError('Line item qty must be a positive integer.');
+    }
+    if (!Number.isInteger(item.unitPricePaise) || item.unitPricePaise < 0) {
+      throw new ValidationError('unitPricePaise must be a non-negative integer.');
+    }
+    if (!Number.isInteger(item.discountPaise) || item.discountPaise < 0) {
+      throw new ValidationError('discountPaise must be a non-negative integer.');
+    }
+    const lineSub = item.qty * item.unitPricePaise - item.discountPaise;
+    if (lineSub < 0) {
+      throw new ValidationError('Line item discount cannot exceed subtotal.');
+    }
+    // Why: Server enforces authoritative GST rate from Clinic settings.
+    const rate = clinicGstRatePct;
+    const lineGst = Math.round((lineSub * rate) / 100);
+    subtotalPaise += lineSub;
+    gstPaise += lineGst;
+  }
+  return { subtotalPaise, gstPaise, totalPaise: subtotalPaise + gstPaise };
+}
+
+/**
  * Calculates bill totals in integer paise on the server.
  * Why: Client-submitted totals can be tampered with; integer paise avoids floating-point drift.
  */

@@ -35,7 +35,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   String _clinicId = 'clinic-a';
   String _clinicName = '';
   String _consultFeeRupees = '500';
+  String _gstRatePct = '0';
   String _gstin = '';
+  String _clinicAddress = '';
+  String _clinicPhone = '';
+  String _letterheadText = '';
 
   String? _editingStaffId;
   String _staffClinicId = 'clinic-a';
@@ -84,6 +88,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     }
     setState(() => _actionError = null);
     final rupees = int.tryParse(_consultFeeRupees.trim()) ?? 500;
+    final gstPct = int.tryParse(_gstRatePct.trim()) ?? 0;
     try {
       await ref
           .read(adminRepositoryProvider)
@@ -91,6 +96,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             clinicId: _clinicId.trim(),
             name: _clinicName.trim(),
             defaultConsultFeePaise: rupees * 100,
+            gstRatePct: gstPct,
+            address: _clinicAddress.trim(),
+            phone: _clinicPhone.trim(),
+            letterheadText: _letterheadText.trim(),
             gstin: _gstin.trim(),
           );
       await _load();
@@ -222,11 +231,46 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                         ),
                       ),
                       SizedBox(
+                        width: 110,
+                        child: VeayosField(
+                          label: 'GST Rate (%)',
+                          value: _gstRatePct,
+                          isNumeric: true,
+                          onChanged: (v) => _gstRatePct = v,
+                        ),
+                      ),
+                      SizedBox(
                         width: 170,
                         child: VeayosField(
                           label: 'GSTIN (Optional)',
                           value: _gstin,
                           onChanged: (v) => _gstin = v,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 200,
+                        child: VeayosField(
+                          label: 'Clinic Address',
+                          value: _clinicAddress,
+                          onChanged: (v) => _clinicAddress = v,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 140,
+                        child: VeayosField(
+                          label: 'Clinic Phone',
+                          value: _clinicPhone,
+                          isNumeric: true,
+                          onChanged: (v) => _clinicPhone = v,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 240,
+                        child: VeayosField(
+                          label: 'Letterhead Note',
+                          hint: 'OPD Hours / Footer',
+                          value: _letterheadText,
+                          onChanged: (v) => _letterheadText = v,
                         ),
                       ),
                       VeayosButton(
@@ -245,7 +289,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                       for (final cl in _clinics)
                         VeayosChip(
                           label:
-                              '${cl.clinicId}: ${cl.name} (₹${cl.defaultConsultFeePaise ~/ 100})',
+                              '${cl.clinicId}: ${cl.name} (₹${cl.defaultConsultFeePaise ~/ 100} · GST ${cl.gstRatePct}%)',
                           tone: VeayosChipTone.brand,
                         ),
                     ],

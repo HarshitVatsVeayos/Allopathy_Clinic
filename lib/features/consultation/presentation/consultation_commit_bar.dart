@@ -110,10 +110,10 @@ class ConsultationCommitBar extends StatelessWidget {
                 onPressed: isSigned ? null : onSaveDraft,
               ),
               VeayosButton(
-                label: isSigned ? 'Signed' : 'Sign & print',
+                label: isSigned ? 'View & print PDF' : 'Review & sign',
                 variant: VeayosButtonVariant.accent,
                 shortcutHint: isSigned ? null : '⏎',
-                onPressed: isSigned ? null : onSignAndPrint,
+                onPressed: onSignAndPrint,
               ),
             ],
           );

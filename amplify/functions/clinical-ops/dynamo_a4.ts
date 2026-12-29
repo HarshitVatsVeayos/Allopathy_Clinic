@@ -57,14 +57,39 @@ export async function handleA4Operation(
   switch (field) {
     case 'getClinicSettings': {
       requireRole(caller, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read clinic settings');
-      const res = await doc.send(
-        new ScanCommand({
-          TableName: tbl('TABLE_CLINIC'),
-          FilterExpression: 'clinicId = :c',
-          ExpressionAttributeValues: { ':c': caller.clinicId },
-        }),
-      );
-      return (res.Items ?? [])[0] ?? { clinicId: caller.clinicId, name: 'VEAYOS Clinic', defaultConsultFeePaise: 50000, isActive: true };
+      const [clinicRes, staffRes] = await Promise.all([
+        doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_CLINIC'),
+            FilterExpression: 'clinicId = :c',
+            ExpressionAttributeValues: { ':c': caller.clinicId },
+          }),
+        ),
+        doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_STAFF'),
+            FilterExpression: 'clinicId = :c AND #r = :doc',
+            ExpressionAttributeNames: { '#r': 'role' },
+            ExpressionAttributeValues: { ':c': caller.clinicId, ':doc': 'Doctor' },
+          }),
+        ),
+      ]);
+      const clinic = (clinicRes.Items ?? [])[0] ?? {
+        clinicId: caller.clinicId,
+        name: 'VEAYOS Clinic',
+        defaultConsultFeePaise: 50000,
+        gstRatePct: 0,
+        isActive: true,
+      };
+      const doctor = (staffRes.Items ?? [])[0] as
+        | { name?: string; regNumber?: string }
+        | undefined;
+      return {
+        ...clinic,
+        gstRatePct: Number((clinic as { gstRatePct?: number }).gstRatePct ?? 0),
+        doctorName: doctor?.name ?? null,
+        doctorRegNumber: doctor?.regNumber ?? null,
+      };
     }
     case 'listClinicPatients': {
       requireRole(caller, ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'list patients');

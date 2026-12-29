@@ -238,7 +238,11 @@ final patientRepositoryProvider = Provider<PatientRepository>(
   (ref) => AmplifyPatientRepository(ref.watch(amplifyServiceProvider)),
 );
 
-/// Reactive patient list provider for the clinic.
-final patientListProvider = FutureProvider<List<PatientModel>>(
-  (ref) => ref.watch(patientRepositoryProvider).listPatients(),
-);
+/// Reactive patient list provider scoped to the signed-in session (clears cache on sign-out/clinic switch).
+final patientListProvider = FutureProvider.autoDispose<List<PatientModel>>((
+  ref,
+) {
+  final session = ref.watch(authControllerProvider).valueOrNull;
+  if (session == null) return const [];
+  return ref.watch(patientRepositoryProvider).listPatients();
+});

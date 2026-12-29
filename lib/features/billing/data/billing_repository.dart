@@ -1,0 +1,141 @@
+// File: lib/features/billing/data/billing_repository.dart
+// Purpose: Billing repository communicating with server-enforced AppSync mutations and queries.
+
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/amplify_service.dart';
+import '../../auth/data/auth_repository.dart';
+import '../domain/billing_models.dart';
+
+/// Contract for Billing, manual Cash/UPI payments, receipts, and refunds.
+abstract class BillingRepository {
+  /// Lists bills and payment/refund history for the signed-in user's clinic.
+  Future<List<BillModel>> listBills();
+
+  /// Creates a bill using server-calculated subtotal, clinic GST, and total paise.
+  Future<BillModel> createBill({
+    required String patientId,
+    required List<BillLineItemModel> items,
+    String? visitId,
+  });
+
+  /// Records a full or partial manual Cash/UPI payment against a bill.
+  Future<void> recordPayment({
+    required String billId,
+    required String mode,
+    required int amountPaise,
+    String? referenceNumber,
+  });
+
+  /// Issues a manual Cash/UPI refund with mandatory clinical/billing reason.
+  Future<void> recordRefund({
+    required String billId,
+    required String mode,
+    required int amountPaise,
+    required String reason,
+    String? referenceNumber,
+  });
+}
+
+/// Amplify AppSync implementation of [BillingRepository].
+class AmplifyBillingRepository implements BillingRepository {
+  /// Creates an [AmplifyBillingRepository].
+  AmplifyBillingRepository(this._amplify);
+
+  final AmplifyService _amplify;
+
+  @override
+  Future<List<BillModel>> listBills() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { listClinicBills }',
+      fieldName: 'listClinicBills',
+    );
+    return (data as List<dynamic>? ?? [])
+        .map((e) => BillModel.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+  }
+
+  @override
+  Future<BillModel> createBill({
+    required String patientId,
+    required List<BillLineItemModel> items,
+    String? visitId,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document: r'mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }',
+      fieldName: 'createOrPayBill',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          if (visitId != null && visitId.isNotEmpty) 'visitId': visitId,
+          'items': items.map((e) => e.toJson()).toList(),
+        }),
+      },
+      isMutation: true,
+    );
+    return BillModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<void> recordPayment({
+    required String billId,
+    required String mode,
+    required int amountPaise,
+    String? referenceNumber,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }',
+      fieldName: 'recordBillPayment',
+      variables: {
+        'p': jsonEncode({
+          'billId': billId,
+          'mode': mode,
+          'amountPaise': amountPaise,
+          if (referenceNumber != null && referenceNumber.trim().isNotEmpty)
+            'referenceNumber': referenceNumber.trim(),
+        }),
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<void> recordRefund({
+    required String billId,
+    required String mode,
+    required int amountPaise,
+    required String reason,
+    String? referenceNumber,
+  }) async {
+    await _amplify.executeGraphQL(
+      document: r'mutation($p: AWSJSON!) { recordBillRefund(payloadJson: $p) }',
+      fieldName: 'recordBillRefund',
+      variables: {
+        'p': jsonEncode({
+          'billId': billId,
+          'mode': mode,
+          'amountPaise': amountPaise,
+          'reason': reason.trim(),
+          if (referenceNumber != null && referenceNumber.trim().isNotEmpty)
+            'referenceNumber': referenceNumber.trim(),
+        }),
+      },
+      isMutation: true,
+    );
+  }
+}
+
+/// Billing repository provider.
+final billingRepositoryProvider = Provider<BillingRepository>(
+  (ref) => AmplifyBillingRepository(ref.watch(amplifyServiceProvider)),
+);
+
+/// Clinic bills provider scoped to the signed-in session.
+final billListProvider = FutureProvider.autoDispose<List<BillModel>>((ref) {
+  final session = ref.watch(authControllerProvider).valueOrNull;
+  if (session == null) return const [];
+  return ref.watch(billingRepositoryProvider).listBills();
+});

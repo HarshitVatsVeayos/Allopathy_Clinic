@@ -130,12 +130,19 @@ final queueRepositoryProvider = Provider<QueueRepository>(
   (ref) => AmplifyQueueRepository(ref.watch(amplifyServiceProvider)),
 );
 
-/// Reactive live queue provider.
-final queueListProvider = FutureProvider<List<QueueEntryModel>>(
-  (ref) => ref.watch(queueRepositoryProvider).listQueue(),
-);
+/// Reactive live queue provider scoped to the signed-in session.
+final queueListProvider = FutureProvider.autoDispose<List<QueueEntryModel>>((
+  ref,
+) {
+  final session = ref.watch(authControllerProvider).valueOrNull;
+  if (session == null) return const [];
+  return ref.watch(queueRepositoryProvider).listQueue();
+});
 
-/// Reactive clinic appointments & follow-ups provider.
-final appointmentListProvider = FutureProvider<List<AppointmentModel>>(
-  (ref) => ref.watch(queueRepositoryProvider).listAppointments(),
-);
+/// Reactive clinic appointments & follow-ups provider scoped to the signed-in session.
+final appointmentListProvider =
+    FutureProvider.autoDispose<List<AppointmentModel>>((ref) {
+      final session = ref.watch(authControllerProvider).valueOrNull;
+      if (session == null) return const [];
+      return ref.watch(queueRepositoryProvider).listAppointments();
+    });

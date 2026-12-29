@@ -11,6 +11,7 @@ import '../../patients/domain/patient_models.dart';
 import '../../vitals/domain/vitals_models.dart';
 import '../data/icd10_catalog.dart';
 import '../data/medicine_master.dart';
+import '../data/rx_phrase_catalog.dart';
 import '../domain/consultation_models.dart';
 import 'consultation_rx_section.dart';
 
@@ -69,6 +70,7 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
   String _weight = '';
   String _icdQuery = '';
   String _templateName = '';
+  int _adviceRev = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -434,8 +436,34 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
             ),
           ],
           const SizedBox(height: VeayosSpace.s3),
+          Wrap(
+            spacing: VeayosSpace.s1,
+            runSpacing: VeayosSpace.s1,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Fixed Advice Presets (EN / HI / MR):',
+                style: VeayosTypography.caption.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+              for (final preset in RxPhraseCatalog.fixedAdvicePresets)
+                for (final lang in RxInstructionLanguage.values)
+                  ActionChip(
+                    label: Text('${lang.shortCode}: ${preset[lang]!}'),
+                    onPressed: () {
+                      final nextAdvice = d.advice.trim().isEmpty
+                          ? preset[lang]!
+                          : '${d.advice.trim()}\n${preset[lang]!}';
+                      setState(() => _adviceRev++);
+                      widget.onDraftChanged(d.copyWith(advice: nextAdvice));
+                    },
+                  ),
+            ],
+          ),
+          const SizedBox(height: VeayosSpace.s2),
           _freeTextArea(
-            label: 'Advice & instructions',
+            label: 'Advice & instructions (Free text stays verbatim)',
             initialValue: d.advice,
             onChanged: (v) => widget.onDraftChanged(d.copyWith(advice: v)),
           ),
@@ -499,7 +527,9 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
   }) {
     final c = context.veayosColors;
     return TextFormField(
-      key: ValueKey('$label-${widget.selectedTab}-${widget.draft.patientId}'),
+      key: ValueKey(
+        '$label-${widget.selectedTab}-${widget.draft.patientId}-$_adviceRev',
+      ),
       initialValue: initialValue,
       maxLines: 4,
       onChanged: onChanged,

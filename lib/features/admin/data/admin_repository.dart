@@ -11,6 +11,9 @@ import '../domain/admin_models.dart';
 
 /// Contract for VEAYOS Employee Admin operations across clinics.
 abstract class AdminRepository {
+  /// Reads the signed-in user's clinic settings, GSTIN/GST rate, and doctor reg metadata.
+  Future<ClinicSettingsModel> getClinicSettings();
+
   /// Lists all onboarded clinics (VEAYOS Admin only).
   Future<List<ClinicSettingsModel>> listAllClinics();
 
@@ -19,7 +22,11 @@ abstract class AdminRepository {
     required String clinicId,
     required String name,
     required int defaultConsultFeePaise,
+    int gstRatePct = 0,
     String? branchName,
+    String? address,
+    String? phone,
+    String? letterheadText,
     String? gstin,
   });
 
@@ -60,6 +67,15 @@ class AmplifyAdminRepository implements AdminRepository {
   final AmplifyService _amplify;
 
   @override
+  Future<ClinicSettingsModel> getClinicSettings() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { getClinicSettings }',
+      fieldName: 'getClinicSettings',
+    );
+    return ClinicSettingsModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
   Future<List<ClinicSettingsModel>> listAllClinics() async {
     final data = await _amplify.executeGraphQL(
       document: 'query { listAllClinics }',
@@ -78,7 +94,11 @@ class AmplifyAdminRepository implements AdminRepository {
     required String clinicId,
     required String name,
     required int defaultConsultFeePaise,
+    int gstRatePct = 0,
     String? branchName,
+    String? address,
+    String? phone,
+    String? letterheadText,
     String? gstin,
   }) async {
     final data = await _amplify.executeGraphQL(
@@ -90,8 +110,13 @@ class AmplifyAdminRepository implements AdminRepository {
           'clinicId': clinicId,
           'name': name,
           'defaultConsultFeePaise': defaultConsultFeePaise,
+          'gstRatePct': gstRatePct,
           if (branchName != null && branchName.isNotEmpty)
             'branchName': branchName,
+          if (address != null && address.isNotEmpty) 'address': address,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          if (letterheadText != null && letterheadText.isNotEmpty)
+            'letterheadText': letterheadText,
           if (gstin != null && gstin.isNotEmpty) 'gstin': gstin,
         }),
       },
@@ -190,3 +215,18 @@ class AmplifyAdminRepository implements AdminRepository {
 final adminRepositoryProvider = Provider<AdminRepository>(
   (ref) => AmplifyAdminRepository(ref.watch(amplifyServiceProvider)),
 );
+
+/// Signed-in clinic settings provider (letterhead, GSTIN, GST rate, consult fee, doctor reg).
+final clinicSettingsProvider = FutureProvider.autoDispose<ClinicSettingsModel>((
+  ref,
+) {
+  final session = ref.watch(authControllerProvider).valueOrNull;
+  if (session == null) {
+    return const ClinicSettingsModel(
+      clinicId: '',
+      name: 'VEAYOS Clinic',
+      defaultConsultFeePaise: 50000,
+    );
+  }
+  return ref.watch(adminRepositoryProvider).getClinicSettings();
+});

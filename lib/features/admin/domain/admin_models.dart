@@ -1,16 +1,21 @@
 // File: lib/features/admin/domain/admin_models.dart
 // Purpose: Domain models for Clinic onboarding, Doctor/Staff directory, and AuditLog entries.
 
-/// Clinic configuration (consultation fee stored in integer paise).
+/// Clinic configuration (consultation fee in integer paise, GSTIN & GST rate, letterhead metadata).
 class ClinicSettingsModel {
   /// Creates a [ClinicSettingsModel].
   const ClinicSettingsModel({
     required this.clinicId,
     required this.name,
     required this.defaultConsultFeePaise,
+    this.gstRatePct = 0,
     this.branchName,
+    this.address,
     this.gstin,
     this.phone,
+    this.letterheadText,
+    this.doctorName,
+    this.doctorRegNumber,
     this.isActive = true,
   });
 
@@ -21,18 +26,28 @@ class ClinicSettingsModel {
         name: json['name'] as String? ?? 'VEAYOS Clinic',
         defaultConsultFeePaise:
             (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
+        gstRatePct: (json['gstRatePct'] as num?)?.toInt() ?? 0,
         branchName: json['branchName'] as String?,
+        address: json['address'] as String?,
         gstin: json['gstin'] as String?,
         phone: json['phone'] as String?,
+        letterheadText: json['letterheadText'] as String?,
+        doctorName: json['doctorName'] as String?,
+        doctorRegNumber: json['doctorRegNumber'] as String?,
         isActive: json['isActive'] as bool? ?? true,
       );
 
   final String clinicId;
   final String name;
   final int defaultConsultFeePaise;
+  final int gstRatePct;
   final String? branchName;
+  final String? address;
   final String? gstin;
   final String? phone;
+  final String? letterheadText;
+  final String? doctorName;
+  final String? doctorRegNumber;
   final bool isActive;
 }
 

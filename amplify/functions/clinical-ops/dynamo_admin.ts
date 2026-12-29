@@ -65,11 +65,16 @@ export async function handleAdminOperation(
       if (!Number.isInteger(fee) || fee < 0) {
         throw new ValidationError('defaultConsultFeePaise must be a non-negative integer.');
       }
+      const gstRatePct = Number(p.gstRatePct ?? 0);
+      if (!Number.isInteger(gstRatePct) || gstRatePct < 0 || gstRatePct > 100) {
+        throw new ValidationError('gstRatePct must be an integer between 0 and 100.');
+      }
       const item = {
         ...p,
         id: clinicId,
         clinicId,
         name,
+        gstRatePct,
         defaultConsultFeePaise: fee,
         isActive: p.isActive ?? true,
         updatedAt: now,

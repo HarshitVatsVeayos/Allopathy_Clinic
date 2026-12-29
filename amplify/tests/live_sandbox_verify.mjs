@@ -321,6 +321,39 @@ async function main() {
   const bill = parseField(billRes, 'createOrPayBill');
   record('Persistence: Bill server-calculated totalPaise == 50000', bill?.totalPaise === 50000, `totalPaise=${bill?.totalPaise}`);
 
+  // 10. Live Billing (Server GST, Part-Payments, Refunds, Cross-clinic/Role checks)
+  expectAllowed('VEAYOS Admin: sets Clinic A GST Rate 5% + GSTIN', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 5, gstin: '27TESTG1234F1Z5' }) }));
+  const gstBillRes = await gql(
+    tokens['clinic-a'].Receptionist,
+    `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`,
+    { p: JSON.stringify({ patientId: patAId, items: [{ description: 'Consult GST TEST', qty: 1, unitPricePaise: 50000, discountPaise: 0, gstPct: 0 }] }) },
+  );
+  expectAllowed('Billing: createOrPayBill applies Clinic GST 5%', gstBillRes);
+  const gstBill = parseField(gstBillRes, 'createOrPayBill');
+  record('Persistence: Server overrides client gstPct using Clinic 5% -> 52500 paise', gstBill?.subtotalPaise === 50000 && gstBill?.gstPaise === 2500 && gstBill?.totalPaise === 52500, `total=${gstBill?.totalPaise}`);
+
+  if (gstBill?.id) {
+    expectDenied('Billing: Signed-out cannot listClinicBills', await gql(null, `query { listClinicBills }`));
+    expectDenied('Billing: Nurse cannot listClinicBills', await gql(tokens['clinic-a'].Nurse, `query { listClinicBills }`));
+    expectAllowed('Billing: Receptionist lists Clinic A bills', await gql(tokens['clinic-a'].Receptionist, `query { listClinicBills }`));
+
+    expectDenied('Billing: UPI payment requires referenceNumber (UTR)', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'UPI', amountPaise: 20000 }) }));
+    expectAllowed('Billing: Receptionist records partial UPI payment (20000 paise)', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'UPI', amountPaise: 20000, referenceNumber: 'UTR-LIVE-1' }) }));
+    expectDenied('Billing: Cross-clinic Receptionist B cannot pay Clinic A bill', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 1000 }) }));
+    expectDenied('Billing: Payment cannot exceed remaining due (32500)', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 40000 }) }));
+    expectAllowed('Billing: Receptionist pays remaining balance in Cash -> Paid', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 32500 }) }));
+    expectDenied('Billing: Refund requires reason', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillRefund(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 5000 }) }));
+    expectDenied('Billing: Refund cannot exceed paid amount', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillRefund(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 60000, reason: 'Over' }) }));
+    expectAllowed('Billing: Receptionist issues Cash refund (5000 paise)', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillRefund(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 5000, reason: 'Test adjustment' }) }));
+    expectDenied('Billing: Cross-clinic Receptionist B cannot refund Clinic A bill', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { recordBillRefund(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'Cash', amountPaise: 1000, reason: 'Hack' }) }));
+  }
+
+  // Restore Clinic A GST Rate to 0% default after GST verification
+  expectAllowed('VEAYOS Admin: restores Clinic A default GST Rate 0%', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 0 }) }));
+  const settingsDoc = await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`);
+  const parsedSettings = parseField(settingsDoc, 'getClinicSettings');
+  record('ClinicSettings: includes gstRatePct & doctor letterhead fields', typeof parsedSettings?.gstRatePct === 'number' && 'doctorName' in (parsedSettings ?? {}), `gstRatePct=${parsedSettings?.gstRatePct}, doc=${parsedSettings?.doctorName}`);
+
   const auditRes = await gql(tokens['clinic-a'].Admin, `query { listClinicAuditLogs }`);
   expectAllowed('Admin: reads AuditLog from DynamoDB', auditRes);
   const audits = parseField(auditRes, 'listClinicAuditLogs') ?? [];

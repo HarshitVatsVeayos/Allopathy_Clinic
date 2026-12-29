@@ -324,6 +324,26 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicBills: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordBillPayment: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordBillRefund: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Admin', 'Receptionist', 'Pharmacist'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

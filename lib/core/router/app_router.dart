@@ -8,6 +8,8 @@ import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/billing/presentation/billing_screen.dart';
+import '../../features/consultation/presentation/consultation_review_screen.dart';
 import '../../features/consultation/presentation/consultation_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
 import '../../features/queue/presentation/queue_screen.dart';
@@ -56,6 +58,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/patients') && session.role == ClinicRole.admin) {
         return '/admin';
       }
+      if (loc.startsWith('/billing') && session.role == ClinicRole.nurse) {
+        return _homeForRole(session.role);
+      }
       return null;
     },
     routes: [
@@ -75,6 +80,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               patientId: state.pathParameters['patientId'] ?? '',
             ),
           ),
+          GoRoute(
+            path: '/consult/:patientId/review',
+            builder: (context, state) => ConsultationReviewScreen(
+              patientId: state.pathParameters['patientId'] ?? '',
+            ),
+          ),
+          GoRoute(path: '/billing', builder: (_, __) => const BillingScreen()),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
             path: '/preview',

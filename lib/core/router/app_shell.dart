@@ -202,6 +202,13 @@ class AppShell extends ConsumerWidget {
         icon: Icons.monitor_heart_outlined,
       ));
     }
+    if (role != ClinicRole.nurse) {
+      items.add((
+        route: '/billing',
+        label: 'Billing',
+        icon: Icons.receipt_long_outlined,
+      ));
+    }
     if (role == ClinicRole.admin) {
       items.add((
         route: '/admin',

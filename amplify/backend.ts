@@ -128,6 +128,7 @@ const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_STOCK_BATCH', 'StockBatch', 'readwrite'],
   ['TABLE_DISPENSE', 'Dispense', 'write'],
   ['TABLE_BILL', 'Bill', 'readwrite'],
+  ['TABLE_PAYMENT', 'Payment', 'readwrite'],
   ['TABLE_AUDIT_LOG', 'AuditLog', 'readwrite'],
 ];
 
