@@ -56,29 +56,20 @@ class ConsultationAiRail extends StatelessWidget {
           ],
         ),
         const SizedBox(height: VeayosSpace.s3),
-        if (!isEnabled)
-          const VeayosSectionCard(
-            title: 'Medicine AI muted',
-            state: VeayosSectionState.empty,
-            emptyMessage: 'Muted by clinician. Toggle on to view AI reference.',
-          )
-        else if (isOffline)
-          const VeayosSectionCard(
-            title: 'Medicine AI paused',
-            state: VeayosSectionState.offlineDisabled,
-            offlineReason:
-                'Paused while offline. Clinical consultation and prescription drafting continue locally.',
-          )
-        else
-          const VeayosSectionCard(
-            title: 'AI Reference (Later)',
-            state: VeayosSectionState.empty,
-            emptyMessage:
-                'Cloud Medicine AI checks (interactions, renal, pregnancy) are scheduled for the Later phase. Allergy warnings remain active.',
-          ),
+        VeayosSectionCard(
+          title: isEnabled
+              ? 'Medicine AI unavailable'
+              : 'Medicine AI turned off',
+          state: VeayosSectionState.offlineDisabled,
+          offlineReason: !isEnabled
+              ? 'Turned off by clinician. No AI service is connected in this build; clinical drafting and TEST allergy warnings continue.'
+              : isOffline
+              ? 'Offline, and no AI service is connected in this build. Clinical consultation and prescription drafting continue locally.'
+              : 'No AI service is connected in this build. Allergy class checks use the labelled TEST list only.',
+        ),
         const SizedBox(height: VeayosSpace.s3),
         Text(
-          'You decide. A missing alert does not mean a combination is safe. Identifiers are removed before processing.',
+          'No AI service is connected in this build. A missing alert never implies a medicine or combination is safe.',
           style: VeayosTypography.caption.copyWith(color: c.textTertiary),
         ),
       ],

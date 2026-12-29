@@ -26,11 +26,14 @@ class DraftRxLine {
     required this.medicineName,
     required this.genericName,
     required this.drugClass,
+    this.strength = '',
+    this.form = 'Tablet',
     required this.dose,
+    this.route = 'Oral',
     required this.frequency,
+    this.mealTiming = 'After food',
     required this.durationDays,
     required this.quantity,
-    this.mealTiming = 'After food',
     this.instructions = '',
   });
 
@@ -40,11 +43,14 @@ class DraftRxLine {
     medicineName: json['medicineName'] as String? ?? '',
     genericName: json['genericName'] as String? ?? '',
     drugClass: json['drugClass'] as String? ?? '',
+    strength: json['strength'] as String? ?? '',
+    form: json['form'] as String? ?? 'Tablet',
     dose: json['dose'] as String? ?? '',
+    route: json['route'] as String? ?? 'Oral',
     frequency: json['frequency'] as String? ?? '1-0-1',
+    mealTiming: json['mealTiming'] as String? ?? 'After food',
     durationDays: (json['durationDays'] as num?)?.toInt() ?? 5,
     quantity: (json['quantity'] as num?)?.toInt() ?? 10,
-    mealTiming: json['mealTiming'] as String? ?? 'After food',
     instructions: json['instructions'] as String? ?? '',
   );
 
@@ -54,7 +60,10 @@ class DraftRxLine {
     'medicineName': medicineName,
     'genericName': genericName,
     'drugClass': drugClass,
+    'strength': strength,
+    'form': form,
     'dose': dose,
+    'route': route,
     'frequency': frequency,
     'durationDays': durationDays,
     'quantity': quantity,
@@ -67,7 +76,10 @@ class DraftRxLine {
   final String medicineName;
   final String genericName;
   final String drugClass;
+  final String strength;
+  final String form;
   final String dose;
+  final String route;
   final String frequency;
   final int durationDays;
   final int quantity;
@@ -98,6 +110,7 @@ class ConsultationDraft {
     this.advice = '',
     this.followUpDate = '',
     this.privateNoteText = '',
+    this.allergyOverrideReason = '',
     this.rxLines = const [],
     this.updatedAtIso = '',
     this.queuedForSync = false,
@@ -125,6 +138,7 @@ class ConsultationDraft {
         advice: json['advice'] as String? ?? '',
         followUpDate: json['followUpDate'] as String? ?? '',
         privateNoteText: json['privateNoteText'] as String? ?? '',
+        allergyOverrideReason: json['allergyOverrideReason'] as String? ?? '',
         rxLines: (json['rxLines'] as List<dynamic>? ?? [])
             .map(
               (e) => DraftRxLine.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -155,6 +169,7 @@ class ConsultationDraft {
     'advice': advice,
     'followUpDate': followUpDate,
     'privateNoteText': privateNoteText,
+    'allergyOverrideReason': allergyOverrideReason,
     'rxLines': rxLines.map((e) => e.toJson()).toList(),
     'updatedAtIso': updatedAtIso,
     'queuedForSync': queuedForSync,
@@ -180,6 +195,7 @@ class ConsultationDraft {
     String? advice,
     String? followUpDate,
     String? privateNoteText,
+    String? allergyOverrideReason,
     List<DraftRxLine>? rxLines,
     String? updatedAtIso,
     bool? queuedForSync,
@@ -203,6 +219,7 @@ class ConsultationDraft {
     advice: advice ?? this.advice,
     followUpDate: followUpDate ?? this.followUpDate,
     privateNoteText: privateNoteText ?? this.privateNoteText,
+    allergyOverrideReason: allergyOverrideReason ?? this.allergyOverrideReason,
     rxLines: rxLines ?? this.rxLines,
     updatedAtIso: updatedAtIso ?? this.updatedAtIso,
     queuedForSync: queuedForSync ?? this.queuedForSync,
@@ -227,6 +244,7 @@ class ConsultationDraft {
   final String advice;
   final String followUpDate;
   final String privateNoteText;
+  final String allergyOverrideReason;
   final List<DraftRxLine> rxLines;
   final String updatedAtIso;
   final bool queuedForSync;

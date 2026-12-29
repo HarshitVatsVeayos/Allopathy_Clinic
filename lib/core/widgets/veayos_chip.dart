@@ -88,7 +88,14 @@ class VeayosChip extends StatelessWidget {
             Icon(icon, size: VeayosSize.iconSm, color: fg),
             const SizedBox(width: VeayosSpace.s1),
           ],
-          Text(label, style: VeayosTypography.label.copyWith(color: fg)),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: VeayosTypography.label.copyWith(color: fg),
+            ),
+          ),
         ],
       ),
     );

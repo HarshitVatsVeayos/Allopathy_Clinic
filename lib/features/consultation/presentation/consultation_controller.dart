@@ -12,7 +12,9 @@ import '../../patients/data/patient_repository.dart';
 import '../../patients/domain/patient_models.dart';
 import '../../vitals/data/vitals_repository.dart';
 import '../../vitals/domain/vitals_models.dart';
+import '../data/allergy_checker.dart';
 import '../data/consultation_repository.dart';
+import '../data/medicine_master.dart';
 import '../domain/consultation_models.dart';
 
 /// Immutable UI state for [ConsultationController].
@@ -24,11 +26,13 @@ class ConsultationState {
     this.history = const PatientClinicalHistory(),
     this.vitals = const [],
     this.templates = const [],
+    this.medicines = kLabelledTestMedicines,
+    this.favouriteMedicineIds = const {},
     this.syncStatus = ConsultationSyncStatus.synced,
     this.isLoading = true,
     this.errorMessage,
     this.selectedTab = 0,
-    this.aiEnabled = true,
+    this.aiEnabled = false,
     this.aiExpandedAtMedium = false,
   });
 
@@ -39,6 +43,8 @@ class ConsultationState {
     PatientClinicalHistory? history,
     List<VitalsModel>? vitals,
     List<PrescriptionTemplateModel>? templates,
+    List<MedicineMasterItem>? medicines,
+    Set<String>? favouriteMedicineIds,
     ConsultationSyncStatus? syncStatus,
     bool? isLoading,
     String? errorMessage,
@@ -52,6 +58,8 @@ class ConsultationState {
     history: history ?? this.history,
     vitals: vitals ?? this.vitals,
     templates: templates ?? this.templates,
+    medicines: medicines ?? this.medicines,
+    favouriteMedicineIds: favouriteMedicineIds ?? this.favouriteMedicineIds,
     syncStatus: syncStatus ?? this.syncStatus,
     isLoading: isLoading ?? this.isLoading,
     errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -65,6 +73,8 @@ class ConsultationState {
   final PatientClinicalHistory history;
   final List<VitalsModel> vitals;
   final List<PrescriptionTemplateModel> templates;
+  final List<MedicineMasterItem> medicines;
+  final Set<String> favouriteMedicineIds;
   final ConsultationSyncStatus syncStatus;
   final bool isLoading;
   final String? errorMessage;
@@ -101,6 +111,7 @@ class ConsultationController extends StateNotifier<ConsultationState> {
       final store = _ref.read(encryptedDraftStoreProvider);
       final mode = await store.loadDoctorNoteMode(_doctorId);
       final localDraft = await store.loadDraft(_clinicId, patientId);
+      final favs = await store.loadDoctorFavouriteMedicines(_doctorId);
 
       final patients = await _ref
           .read(patientRepositoryProvider)
@@ -112,9 +123,15 @@ class ConsultationController extends StateNotifier<ConsultationState> {
       final vitals = await _ref
           .read(vitalsRepositoryProvider)
           .getVitalsHistory(patientId);
-      final templates = await _ref
-          .read(consultationRepositoryProvider)
-          .listTemplates();
+      final consultRepo = _ref.read(consultationRepositoryProvider);
+      final templates = await consultRepo.listTemplates();
+      List<MedicineMasterItem> medicines = kLabelledTestMedicines;
+      try {
+        medicines = await consultRepo.listMedicines();
+      } catch (_) {
+        // Offline or unreachable catalog falls back to labelled TEST data only.
+        medicines = kLabelledTestMedicines;
+      }
 
       final draft = (localDraft ?? ConsultationDraft(patientId: patientId))
           .copyWith(noteMode: localDraft?.noteMode ?? mode);
@@ -124,6 +141,8 @@ class ConsultationController extends StateNotifier<ConsultationState> {
         history: history,
         vitals: vitals,
         templates: templates,
+        medicines: medicines,
+        favouriteMedicineIds: favs,
         draft: draft,
         syncStatus: draft.queuedForSync
             ? ConsultationSyncStatus.savedLocallyQueued
@@ -150,6 +169,18 @@ class ConsultationController extends StateNotifier<ConsultationState> {
   /// Toggles Medicine AI rail on or off.
   void toggleAiEnabled(bool enabled) =>
       state = state.copyWith(aiEnabled: enabled);
+
+  /// Toggles a medicine as a doctor favourite and persists in encrypted local storage.
+  Future<void> toggleFavouriteMedicine(String medicineId) async {
+    final next = {...state.favouriteMedicineIds};
+    if (!next.add(medicineId)) {
+      next.remove(medicineId);
+    }
+    state = state.copyWith(favouriteMedicineIds: next);
+    await _ref
+        .read(encryptedDraftStoreProvider)
+        .saveDoctorFavouriteMedicines(_doctorId, next);
+  }
 
   /// Expands or collapses the 48px AI rail overlay on 1366px screens.
   void toggleAiOverlay() =>
@@ -285,8 +316,23 @@ class ConsultationController extends StateNotifier<ConsultationState> {
     );
   }
 
-  /// Syncs draft and signs/locks the visit on the server.
+  /// Syncs draft, checks allergies, and signs/locks the visit and prescription on the server.
   Future<void> signAndPrint() async {
+    // Why: Prevent signing a matched allergy without an explicit clinician override reason.
+    final allergyHits = AllergyChecker.findMatches(
+      allergies: state.history.allergies,
+      lines: state.draft.rxLines,
+    );
+    final override = state.draft.allergyOverrideReason.trim();
+    if (allergyHits.isNotEmpty && override.isEmpty) {
+      state = state.copyWith(
+        selectedTab: 4,
+        errorMessage:
+            'Recorded allergy matches prescribed medicine. Confirm with an allergy override reason before signing.',
+      );
+      return;
+    }
+
     await syncDraft();
     final visitId = state.draft.visitId;
     if (visitId == null) {
@@ -296,7 +342,16 @@ class ConsultationController extends StateNotifier<ConsultationState> {
       return;
     }
     try {
-      await _ref.read(consultationRepositoryProvider).signVisitRemote(visitId);
+      final repo = _ref.read(consultationRepositoryProvider);
+      if (state.draft.rxLines.isNotEmpty) {
+        await repo.createAndSignPrescription(
+          visitId: visitId,
+          patientId: patientId,
+          items: state.draft.rxLines,
+          allergyOverrideReason: override.isEmpty ? null : override,
+        );
+      }
+      await repo.signVisitRemote(visitId);
       final signed = state.draft.copyWith(
         visitStatus: 'Signed',
         queuedForSync: false,

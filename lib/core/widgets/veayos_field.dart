@@ -38,6 +38,9 @@ class VeayosField extends StatelessWidget {
     this.errorText,
     this.state = VeayosFieldState.normal,
     this.isNumeric = false,
+    this.controller,
+    this.focusNode,
+    this.onSubmitted,
     this.onChanged,
   });
 
@@ -48,6 +51,9 @@ class VeayosField extends StatelessWidget {
   final String? errorText;
   final VeayosFieldState state;
   final bool isNumeric;
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -104,10 +110,13 @@ class VeayosField extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: isEditable && onChanged != null
+                child: isEditable && (onChanged != null || controller != null)
                     ? TextFormField(
-                        initialValue: value,
+                        controller: controller,
+                        focusNode: focusNode,
+                        initialValue: controller == null ? value : null,
                         onChanged: onChanged,
+                        onFieldSubmitted: onSubmitted,
                         style: valueStyle,
                         decoration: InputDecoration(
                           isDense: true,

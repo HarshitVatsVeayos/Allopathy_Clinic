@@ -70,6 +70,20 @@ class EncryptedDraftStore {
       'draft_${clinicId}_$patientId';
 
   String _modeKey(String doctorId) => 'note_mode_$doctorId';
+  String _favKey(String doctorId) => 'fav_meds_$doctorId';
+
+  /// Saves the doctor's favourite medicine IDs locally in encrypted storage.
+  Future<void> saveDoctorFavouriteMedicines(
+    String doctorId,
+    Set<String> medicineIds,
+  ) => _kv.write(_favKey(doctorId), jsonEncode(medicineIds.toList()));
+
+  /// Reads the doctor's favourite medicine IDs.
+  Future<Set<String>> loadDoctorFavouriteMedicines(String doctorId) async {
+    final raw = await _kv.read(_favKey(doctorId));
+    if (raw == null || raw.isEmpty) return <String>{};
+    return (jsonDecode(raw) as List<dynamic>).map((e) => e.toString()).toSet();
+  }
 
   /// Saves the doctor's preferred Structured vs Free-text mode locally.
   Future<void> saveDoctorNoteMode(String doctorId, ConsultationNoteMode mode) =>

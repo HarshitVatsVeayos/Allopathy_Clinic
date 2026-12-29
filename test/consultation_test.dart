@@ -3,14 +3,17 @@
 
 import 'package:allopathy_veayos/core/network/connectivity_provider.dart';
 import 'package:allopathy_veayos/core/theme/veayos_theme.dart';
-import 'package:allopathy_veayos/core/widgets/veayos_connection_bar.dart';
+import 'package:allopathy_veayos/core/widgets/veayos_widgets.dart';
 import 'package:allopathy_veayos/features/auth/data/auth_repository.dart';
 import 'package:allopathy_veayos/features/auth/domain/auth_models.dart';
+import 'package:allopathy_veayos/features/consultation/data/allergy_checker.dart';
 import 'package:allopathy_veayos/features/consultation/data/consultation_repository.dart';
 import 'package:allopathy_veayos/features/consultation/data/encrypted_draft_store.dart';
 import 'package:allopathy_veayos/features/consultation/data/icd10_catalog.dart';
+import 'package:allopathy_veayos/features/consultation/data/medicine_master.dart';
 import 'package:allopathy_veayos/features/consultation/domain/consultation_models.dart';
 import 'package:allopathy_veayos/features/consultation/presentation/consultation_ai_rail.dart';
+import 'package:allopathy_veayos/features/consultation/presentation/consultation_controller.dart';
 import 'package:allopathy_veayos/features/consultation/presentation/consultation_screen.dart';
 import 'package:allopathy_veayos/features/patients/data/patient_repository.dart';
 import 'package:allopathy_veayos/features/patients/domain/patient_models.dart';
@@ -130,8 +133,15 @@ class _FakeVitalsRepo implements VitalsRepository {
 
 class _FakeConsultRepo implements ConsultationRepository {
   int saves = 0;
+  int signedVisits = 0;
+  int signedPrescriptions = 0;
+  String? lastOverrideReason;
+
   @override
   Future<List<PrescriptionTemplateModel>> listTemplates() async => const [];
+  @override
+  Future<List<MedicineMasterItem>> listMedicines() async =>
+      kLabelledTestMedicines;
   @override
   Future<ConsultationDraft> saveDraftRemote(ConsultationDraft draft) async {
     saves += 1;
@@ -145,7 +155,20 @@ class _FakeConsultRepo implements ConsultationRepository {
     required List<DraftRxLine> items,
   }) => throw UnimplementedError();
   @override
-  Future<void> signVisitRemote(String visitId) async {}
+  Future<void> signVisitRemote(String visitId) async {
+    signedVisits += 1;
+  }
+
+  @override
+  Future<void> createAndSignPrescription({
+    required String visitId,
+    required String patientId,
+    required List<DraftRxLine> items,
+    String? allergyOverrideReason,
+  }) async {
+    signedPrescriptions += 1;
+    lastOverrideReason = allergyOverrideReason;
+  }
 }
 
 Widget _wrapConsultation(
@@ -248,4 +271,213 @@ void main() {
     expect(find.text('RECORDED ALLERGIES'), findsOneWidget);
     expect(find.text('MEDICINE AI'), findsOneWidget);
   });
+
+  test(
+    'Medicine Master searches generic/brand TEST data and filters doctor favourites',
+    () {
+      final byGeneric = searchMedicineMaster(
+        items: kLabelledTestMedicines,
+        query: 'amoxicillin',
+      );
+      expect(byGeneric.single.brandName, 'TEST-Mox 500');
+
+      final byBrand = searchMedicineMaster(
+        items: kLabelledTestMedicines,
+        query: 'crocin',
+      );
+      expect(byBrand.single.genericName, 'Paracetamol');
+
+      final favOnly = searchMedicineMaster(
+        items: kLabelledTestMedicines,
+        query: '',
+        favouriteIds: const {'test-med-para'},
+        favouritesOnly: true,
+      );
+      expect(favOnly.single.id, 'test-med-para');
+    },
+  );
+
+  test(
+    'AllergyChecker flags Penicillin allergy against Amoxicillin using labelled TEST list',
+    () {
+      const allergies = [
+        AllergyModel(
+          id: 'a1',
+          allergen: 'Penicillin',
+          type: 'Drug',
+          severity: 'Severe',
+        ),
+      ];
+      const amox = DraftRxLine(
+        medicineId: 'test-med-amox',
+        medicineName: 'TEST-Mox 500',
+        genericName: 'Amoxicillin',
+        drugClass: 'Penicillin',
+        strength: '500 mg',
+        form: 'Capsule',
+        dose: '500 mg',
+        route: 'Oral',
+        frequency: '1-0-1',
+        durationDays: 5,
+        quantity: 10,
+      );
+      const para = DraftRxLine(
+        medicineId: 'test-med-para',
+        medicineName: 'TEST-Crocin 650',
+        genericName: 'Paracetamol',
+        drugClass: 'Analgesic',
+        dose: '650 mg',
+        frequency: '1-0-1',
+        durationDays: 3,
+        quantity: 6,
+      );
+
+      final hits = AllergyChecker.findMatches(
+        allergies: allergies,
+        lines: const [amox],
+      );
+      expect(hits, isNotEmpty);
+      expect(hits.single, contains('TEST-Mox 500'));
+      expect(hits.single, contains('[TEST list]'));
+
+      final nonHits = AllergyChecker.findMatches(
+        allergies: allergies,
+        lines: const [para],
+      );
+      expect(nonHits, isEmpty);
+    },
+  );
+
+  test(
+    'signAndPrint requires allergyOverrideReason when allergy matches and succeeds when confirmed',
+    () async {
+      final repo = _FakeConsultRepo();
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          patientRepositoryProvider.overrideWithValue(_FakePatientRepo()),
+          vitalsRepositoryProvider.overrideWithValue(_FakeVitalsRepo()),
+          consultationRepositoryProvider.overrideWithValue(repo),
+          secureKvStoreProvider.overrideWithValue(InMemorySecureKvStore()),
+          connectivityProvider.overrideWith((ref) {
+            final c = ConnectivityController();
+            c.setStateValue(VeayosConnectionState.online);
+            return c;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final sub = container.listen(
+        consultationControllerProvider('pat-1'),
+        (_, __) {},
+      );
+      addTearDown(sub.close);
+
+      final ctrl = container.read(
+        consultationControllerProvider('pat-1').notifier,
+      );
+      await ctrl.reload();
+      await ctrl.updateDraft(
+        const ConsultationDraft(
+          patientId: 'pat-1',
+          rxLines: [
+            DraftRxLine(
+              medicineId: 'test-med-amox',
+              medicineName: 'TEST-Mox 500',
+              genericName: 'Amoxicillin',
+              drugClass: 'Penicillin',
+              dose: '500 mg',
+              frequency: '1-0-1',
+              durationDays: 5,
+              quantity: 10,
+            ),
+          ],
+        ),
+      );
+
+      await ctrl.signAndPrint();
+      var state = container.read(consultationControllerProvider('pat-1'));
+      expect(repo.signedVisits, 0);
+      expect(repo.signedPrescriptions, 0);
+      expect(state.errorMessage, contains('override reason'));
+
+      await ctrl.updateDraft(
+        state.draft.copyWith(
+          allergyOverrideReason: 'Patient previously tolerated; monitor',
+        ),
+      );
+      await ctrl.signAndPrint();
+      state = container.read(consultationControllerProvider('pat-1'));
+      expect(repo.signedVisits, 1);
+      expect(repo.signedPrescriptions, 1);
+      expect(repo.lastOverrideReason, 'Patient previously tolerated; monitor');
+      expect(state.draft.visitStatus, 'Signed');
+    },
+  );
+
+  testWidgets(
+    'ConsultationAiRail shows disabled state with reason and on/off control without AI advice cards',
+    (WidgetTester tester) async {
+      bool enabled = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: VeayosTheme.light(),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ConsultationAiRail(
+                isEnabled: enabled,
+                isOffline: false,
+                onToggleEnabled: (v) => setState(() => enabled = v),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(Switch), findsOneWidget);
+      expect(find.byType(VeayosAiReferenceCard), findsNothing);
+      expect(find.text('MEDICINE AI TURNED OFF'), findsOneWidget);
+      expect(
+        find.textContaining('No AI service is connected'),
+        findsAtLeastNWidgets(1),
+      );
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VeayosAiReferenceCard), findsNothing);
+      expect(find.text('MEDICINE AI UNAVAILABLE'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Prescription tab selects TEST-Mox 500, adds 9-field line, and shows Penicillin allergy warning',
+    (WidgetTester tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(
+        _wrapConsultation(tester, size: const Size(1400, 950)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Prescription'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('TEST-Mox 500'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Line'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Allergy warning — doctor confirmation required'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Allergy override confirmation (Required to sign)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('TEST-Mox 500 500 mg'), findsOneWidget);
+    },
+  );
 }

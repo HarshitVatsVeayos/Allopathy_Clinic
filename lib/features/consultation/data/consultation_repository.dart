@@ -10,6 +10,7 @@ import '../../auth/data/auth_repository.dart';
 import '../domain/consultation_models.dart';
 import 'encrypted_draft_store.dart';
 import 'icd10_catalog.dart';
+import 'medicine_master.dart';
 
 /// Contract for Consultation persistence, templates, and encrypted draft sync.
 abstract class ConsultationRepository {
@@ -27,6 +28,17 @@ abstract class ConsultationRepository {
     required String name,
     required String advice,
     required List<DraftRxLine> items,
+  });
+
+  /// Lists clinic medicines from the Medicine master, merged with clearly labelled TEST entries.
+  Future<List<MedicineMasterItem>> listMedicines();
+
+  /// Creates and signs a prescription on the server (server enforces allergy override check).
+  Future<void> createAndSignPrescription({
+    required String visitId,
+    required String patientId,
+    required List<DraftRxLine> items,
+    String? allergyOverrideReason,
   });
 }
 
@@ -120,6 +132,55 @@ class AmplifyConsultationRepository implements ConsultationRepository {
     );
     return PrescriptionTemplateModel.fromJson(
       Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  @override
+  Future<List<MedicineMasterItem>> listMedicines() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { listClinicMedicines }',
+      fieldName: 'listClinicMedicines',
+    );
+    final serverMeds = (data as List<dynamic>? ?? [])
+        .map(
+          (e) =>
+              MedicineMasterItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
+    return [...serverMeds, ...kLabelledTestMedicines];
+  }
+
+  @override
+  Future<void> createAndSignPrescription({
+    required String visitId,
+    required String patientId,
+    required List<DraftRxLine> items,
+    String? allergyOverrideReason,
+  }) async {
+    final draftRes = await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { createPrescriptionDraft(payloadJson: $p) }',
+      fieldName: 'createPrescriptionDraft',
+      variables: {
+        'p': jsonEncode({
+          'visitId': visitId,
+          'patientId': patientId,
+          'items': items.map((e) => e.toJson()).toList(),
+        }),
+      },
+      isMutation: true,
+    );
+    final rxId = (draftRes as Map)['id'] as String;
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $r: String) { signPrescription(prescriptionId: $id, allergyOverrideReason: $r) }',
+      fieldName: 'signPrescription',
+      variables: {
+        'id': rxId,
+        if (allergyOverrideReason != null && allergyOverrideReason.isNotEmpty)
+          'r': allergyOverrideReason,
+      },
+      isMutation: true,
     );
   }
 }

@@ -10,7 +10,9 @@ import '../../../core/widgets/veayos_widgets.dart';
 import '../../patients/domain/patient_models.dart';
 import '../../vitals/domain/vitals_models.dart';
 import '../data/icd10_catalog.dart';
+import '../data/medicine_master.dart';
 import '../domain/consultation_models.dart';
+import 'consultation_rx_section.dart';
 
 /// Renders the active Consultation section in Structured or Free-text mode.
 class ConsultationFormBody extends StatefulWidget {
@@ -22,9 +24,12 @@ class ConsultationFormBody extends StatefulWidget {
     required this.history,
     required this.vitals,
     required this.templates,
+    required this.medicines,
+    required this.favouriteIds,
     required this.icd10Catalog,
     required this.onDraftChanged,
     required this.onAddVitals,
+    required this.onToggleFavourite,
     required this.onApplyTemplate,
     required this.onSaveTemplate,
   });
@@ -34,6 +39,8 @@ class ConsultationFormBody extends StatefulWidget {
   final PatientClinicalHistory history;
   final List<VitalsModel> vitals;
   final List<PrescriptionTemplateModel> templates;
+  final List<MedicineMasterItem> medicines;
+  final Set<String> favouriteIds;
   final Icd10Catalog icd10Catalog;
   final ValueChanged<ConsultationDraft> onDraftChanged;
   final void Function({
@@ -45,6 +52,7 @@ class ConsultationFormBody extends StatefulWidget {
     double? weightKg,
   })
   onAddVitals;
+  final ValueChanged<String> onToggleFavourite;
   final ValueChanged<PrescriptionTemplateModel> onApplyTemplate;
   final ValueChanged<String> onSaveTemplate;
 
@@ -61,9 +69,6 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
   String _weight = '';
   String _icdQuery = '';
   String _templateName = '';
-  String _medName = '';
-  String _medDose = '';
-  String _medFreq = '1-0-1';
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +80,17 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
       1 => _buildHistory(d, isFree),
       2 => _buildExamination(d, isFree),
       3 => _buildAssessment(d, isFree),
-      _ => _buildPrescription(d),
+      _ => ConsultationRxSection(
+        draft: d,
+        allergies: widget.history.allergies,
+        medicines: widget.medicines,
+        favouriteIds: widget.favouriteIds,
+        templates: widget.templates,
+        onDraftChanged: widget.onDraftChanged,
+        onToggleFavourite: widget.onToggleFavourite,
+        onApplyTemplate: widget.onApplyTemplate,
+        onSaveTemplate: widget.onSaveTemplate,
+      ),
     };
   }
 
@@ -423,102 +438,6 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
             onChanged: (v) =>
                 widget.onDraftChanged(d.copyWith(privateNoteText: v)),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPrescription(ConsultationDraft d) {
-    final allergies = widget.history.allergies
-        .map((a) => a.allergen.toLowerCase())
-        .toList();
-
-    return VeayosSectionCard(
-      title: 'Prescription Draft (${d.rxLines.length})',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: VeayosSpace.s2,
-            runSpacing: VeayosSpace.s2,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            children: [
-              SizedBox(
-                width: 180,
-                child: VeayosField(
-                  label: 'Medicine',
-                  hint: 'Medicine name',
-                  onChanged: (v) => _medName = v,
-                ),
-              ),
-              SizedBox(
-                width: 110,
-                child: VeayosField(
-                  label: 'Dose',
-                  hint: '500 mg',
-                  onChanged: (v) => _medDose = v,
-                ),
-              ),
-              SizedBox(
-                width: 100,
-                child: VeayosField(
-                  label: 'Frequency',
-                  value: _medFreq,
-                  isNumeric: true,
-                  onChanged: (v) => _medFreq = v,
-                ),
-              ),
-              VeayosButton(
-                label: 'Add Line',
-                size: VeayosButtonSize.sm,
-                onPressed: () {
-                  if (_medName.trim().isEmpty) return;
-                  final line = DraftRxLine(
-                    medicineId:
-                        'custom-${DateTime.now().millisecondsSinceEpoch}',
-                    medicineName: _medName.trim(),
-                    genericName: _medName.trim(),
-                    drugClass: '',
-                    dose: _medDose.trim(),
-                    frequency: _medFreq.trim(),
-                    durationDays: 5,
-                    quantity: 10,
-                  );
-                  widget.onDraftChanged(
-                    d.copyWith(rxLines: [...d.rxLines, line]),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: VeayosSpace.s3),
-          for (var i = 0; i < d.rxLines.length; i++) ...[
-            Builder(
-              builder: (context) {
-                final line = d.rxLines[i];
-                final hit = allergies.any(
-                  (a) =>
-                      line.medicineName.toLowerCase().contains(a) ||
-                      line.genericName.toLowerCase().contains(a),
-                );
-                return VeayosMedicineLine(
-                  medicineName: '${line.medicineName} ${line.dose}',
-                  dosageSummary:
-                      '${line.frequency} · ${line.mealTiming} · ${line.durationDays} days',
-                  quantityText: '${line.quantity}',
-                  state: hit
-                      ? VeayosMedicineLineState.flagged
-                      : VeayosMedicineLineState.normal,
-                  flagReason: hit ? 'Matches patient allergy' : null,
-                  onRemove: () {
-                    final next = [...d.rxLines]..removeAt(i);
-                    widget.onDraftChanged(d.copyWith(rxLines: next));
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: VeayosSpace.s2),
-          ],
         ],
       ),
     );
