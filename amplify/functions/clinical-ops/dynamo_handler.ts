@@ -16,6 +16,7 @@ import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
+import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import {
   type AllergyRecord,
@@ -24,13 +25,11 @@ import {
   type PatientRecord,
   type PrescriptionItem,
   type PrescriptionRecord,
-  type StockBatchRecord,
   ValidationError,
   type VisitRecord,
 } from './types.ts';
 import {
   formatIstDate,
-  validateDispenseRequest,
   validatePrescriptionSigning,
 } from './validation.ts';
 
@@ -97,7 +96,13 @@ async function executeField(
     case 'createVisitCorrection':
       return createVisitCorrection(caller, String(args.visitId ?? ''), (args.changesJson as Record<string, string>) ?? {});
     case 'dispensePrescription':
-      return dispensePrescription(caller, String(args.prescriptionId ?? ''), (args.itemsJson as Array<{ medicineId: string; stockBatchId: string; quantityDispensed: number }>) ?? []);
+    case 'createStockBatchRecord':
+    case 'adjustStockBatch':
+    case 'listClinicStockBatches':
+    case 'createClinicMedicine':
+    case 'listDispenseQueuePrescriptions':
+    case 'listClinicDispenses':
+      return handlePharmacyOperation(caller, field, args);
     case 'createOrPayBill':
     case 'listClinicBills':
     case 'recordBillPayment':
@@ -250,71 +255,4 @@ async function createVisitCorrection(
     );
   }
   return newVisit;
-}
-
-async function dispensePrescription(
-  caller: CallerContext,
-  prescriptionId: string,
-  requests: Array<{ medicineId: string; stockBatchId: string; quantityDispensed: number }>,
-): Promise<Record<string, unknown>> {
-  requireRole(caller, ['Pharmacist'], 'dispense medicine');
-  const rxRes = await doc.send(new GetCommand({ TableName: table('TABLE_PRESCRIPTION'), Key: { id: prescriptionId } }));
-  const raw = rxRes.Item;
-  if (!raw) throw new ValidationError('Prescription not found.');
-  requireSameClinic(caller, String(raw.clinicId));
-
-  const items = (typeof raw.itemsJson === 'string' ? JSON.parse(raw.itemsJson) : raw.itemsJson ?? []) as PrescriptionItem[];
-  const rx: PrescriptionRecord = { ...(raw as PrescriptionRecord), items };
-  const todayIst = formatIstDate();
-
-  const transactItems: NonNullable<ConstructorParameters<typeof TransactWriteCommand>[0]['TransactItems']> = [];
-  for (const req of requests) {
-    const bRes = await doc.send(new GetCommand({ TableName: table('TABLE_STOCK_BATCH'), Key: { id: req.stockBatchId } }));
-    const batch = bRes.Item as StockBatchRecord | undefined;
-    if (!batch) throw new ValidationError('Stock batch not found.');
-    requireSameClinic(caller, batch.clinicId);
-    validateDispenseRequest({ prescription: rx, medicineId: req.medicineId, batch, quantityToDispense: req.quantityDispensed, todayIst });
-
-    transactItems.push({
-      Update: {
-        TableName: table('TABLE_STOCK_BATCH'),
-        Key: { id: req.stockBatchId },
-        UpdateExpression: 'SET quantityOnHand = quantityOnHand - :qty',
-        ConditionExpression: 'quantityOnHand >= :qty',
-        ExpressionAttributeValues: { ':qty': req.quantityDispensed },
-      },
-    });
-  }
-
-  const updatedItems = items.map((item) => {
-    const req = requests.find((r) => r.medicineId === item.medicineId);
-    return req ? { ...item, dispensedQuantity: item.dispensedQuantity + req.quantityDispensed } : item;
-  });
-  const allDispensed = updatedItems.every((i) => i.dispensedQuantity >= i.quantity);
-  const now = new Date().toISOString();
-  const dispense = {
-    id: randomUUID(),
-    clinicId: caller.clinicId,
-    prescriptionId,
-    patientId: rx.patientId,
-    pharmacistId: caller.userId,
-    dispensedAt: now,
-    isPartial: !allDispensed,
-    itemsJson: JSON.stringify(requests),
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  transactItems.push({
-    Update: {
-      TableName: table('TABLE_PRESCRIPTION'),
-      Key: { id: prescriptionId },
-      UpdateExpression: 'SET itemsJson = :items, dispenseStatus = :ds, updatedAt = :now',
-      ExpressionAttributeValues: { ':items': JSON.stringify(updatedItems), ':ds': allDispensed ? 'Dispensed' : 'Partial', ':now': now },
-    },
-  });
-  transactItems.push({ Put: { TableName: table('TABLE_DISPENSE'), Item: dispense } });
-
-  await doc.send(new TransactWriteCommand({ TransactItems: transactItems }));
-  return dispense;
 }

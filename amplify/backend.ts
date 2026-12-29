@@ -142,7 +142,7 @@ const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_PRESCRIPTION', 'Prescription', 'readwrite'],
   ['TABLE_PRESCRIPTION_TEMPLATE', 'PrescriptionTemplate', 'readwrite'],
   ['TABLE_STOCK_BATCH', 'StockBatch', 'readwrite'],
-  ['TABLE_DISPENSE', 'Dispense', 'write'],
+  ['TABLE_DISPENSE', 'Dispense', 'readwrite'],
   ['TABLE_LAB_ORDER', 'LabOrder', 'readwrite'],
   ['TABLE_LAB_RESULT', 'LabResult', 'readwrite'],
   ['TABLE_BILL', 'Bill', 'readwrite'],

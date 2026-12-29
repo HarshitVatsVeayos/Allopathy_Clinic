@@ -137,6 +137,10 @@ export interface MedicineRecord {
   genericName: string;
   brandName: string;
   drugClass: string;
+  form?: string;
+  strength?: string;
+  unit?: string;
+  isActive?: boolean;
 }
 
 export interface PrescriptionItem {
@@ -213,7 +217,12 @@ export interface StockBatchRecord {
   batchNumber: string;
   expiryDate: string;
   quantityOnHand: number;
+  lowStockThreshold?: number;
   mrpPaise: number;
+  purchasePricePaise?: number;
+  supplierName?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DispenseRecord {
@@ -227,7 +236,9 @@ export interface DispenseRecord {
   items: Array<{
     medicineId: string;
     stockBatchId: string;
+    batchNumber?: string;
     quantityDispensed: number;
+    unitPricePaise?: number;
   }>;
 }
 

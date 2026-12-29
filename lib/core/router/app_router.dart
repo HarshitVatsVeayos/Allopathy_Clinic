@@ -13,6 +13,7 @@ import '../../features/consultation/presentation/consultation_review_screen.dart
 import '../../features/consultation/presentation/consultation_screen.dart';
 import '../../features/lab/presentation/lab_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
+import '../../features/pharmacy/presentation/pharmacy_screen.dart';
 import '../../features/queue/presentation/queue_screen.dart';
 import '../../features/vitals/presentation/vitals_screen.dart';
 import '../preview/component_preview_screen.dart';
@@ -68,6 +69,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           session.role != ClinicRole.receptionist) {
         return _homeForRole(session.role);
       }
+      if (loc.startsWith('/pharmacy') &&
+          session.role != ClinicRole.pharmacist &&
+          session.role != ClinicRole.doctor) {
+        return _homeForRole(session.role);
+      }
       return null;
     },
     routes: [
@@ -100,6 +106,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(path: '/billing', builder: (_, __) => const BillingScreen()),
+          GoRoute(
+            path: '/pharmacy',
+            builder: (_, __) => const PharmacyScreen(),
+          ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
             path: '/preview',
@@ -119,6 +129,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 String _homeForRole(ClinicRole role) => switch (role) {
   ClinicRole.admin => '/admin',
-  ClinicRole.pharmacist => '/patients',
+  ClinicRole.pharmacist => '/pharmacy',
   _ => '/queue',
 };

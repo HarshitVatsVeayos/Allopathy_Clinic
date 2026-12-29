@@ -9,6 +9,25 @@ import '../../../core/network/amplify_service.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/billing_models.dart';
 
+/// Pre-filled billing draft handed over from a Pharmacy dispense transaction.
+class PendingPharmacyBill {
+  /// Creates a [PendingPharmacyBill].
+  const PendingPharmacyBill({
+    required this.patientId,
+    required this.dispenseId,
+    required this.items,
+  });
+
+  final String patientId;
+  final String dispenseId;
+  final List<BillLineItemModel> items;
+}
+
+/// Optional pending pharmacy bill passed when Pharmacist selects "Create Pharmacy Bill".
+final pendingPharmacyBillProvider = StateProvider<PendingPharmacyBill?>(
+  (ref) => null,
+);
+
 /// Contract for Billing, manual Cash/UPI payments, receipts, and refunds.
 abstract class BillingRepository {
   /// Lists bills and payment/refund history for the signed-in user's clinic.
@@ -19,6 +38,7 @@ abstract class BillingRepository {
     required String patientId,
     required List<BillLineItemModel> items,
     String? visitId,
+    String? dispenseId,
   });
 
   /// Records a full or partial manual Cash/UPI payment against a bill.
@@ -62,6 +82,7 @@ class AmplifyBillingRepository implements BillingRepository {
     required String patientId,
     required List<BillLineItemModel> items,
     String? visitId,
+    String? dispenseId,
   }) async {
     final data = await _amplify.executeGraphQL(
       document: r'mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }',
@@ -70,6 +91,8 @@ class AmplifyBillingRepository implements BillingRepository {
         'p': jsonEncode({
           'patientId': patientId,
           if (visitId != null && visitId.isNotEmpty) 'visitId': visitId,
+          if (dispenseId != null && dispenseId.isNotEmpty)
+            'dispenseId': dispenseId,
           'items': items.map((e) => e.toJson()).toList(),
         }),
       },

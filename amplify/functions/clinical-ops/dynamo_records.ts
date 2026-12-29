@@ -185,14 +185,6 @@ export async function handleRecordOperation(
       }
       return rx;
     }
-    case 'createStockBatchRecord': {
-      requireRole(caller, ['Pharmacist'], 'create stock batch');
-      const payload = parseJson(args.payloadJson);
-      const now = new Date().toISOString();
-      const item = { ...payload, id: randomUUID(), clinicId: caller.clinicId, createdAt: now, updatedAt: now };
-      await doc.send(new PutCommand({ TableName: tbl('TABLE_STOCK_BATCH'), Item: item }));
-      return item;
-    }
     case 'listAllClinics':
     case 'createOrUpdateClinic':
     case 'listClinicStaff':

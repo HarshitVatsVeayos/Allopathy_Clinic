@@ -32,8 +32,25 @@ class BillingScreen extends ConsumerStatefulWidget {
 
 class _BillingScreenState extends ConsumerState<BillingScreen> {
   String _selectedPatientId = '';
+  String? _linkedDispenseId;
   String _statusFilter = 'All';
   final List<BillLineItemModel> _draftItems = [];
+
+  @override
+  void initState() {
+    super.initState();
+    final pending = ref.read(pendingPharmacyBillProvider);
+    if (pending != null) {
+      _selectedPatientId = pending.patientId;
+      _linkedDispenseId = pending.dispenseId;
+      _draftItems.addAll(pending.items);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(pendingPharmacyBillProvider.notifier).state = null;
+        }
+      });
+    }
+  }
 
   final _descCtrl = TextEditingController();
   final _qtyCtrl = TextEditingController(text: '1');
@@ -103,8 +120,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     try {
       await ref
           .read(billingRepositoryProvider)
-          .createBill(patientId: _selectedPatientId, items: _draftItems);
+          .createBill(
+            patientId: _selectedPatientId,
+            items: _draftItems,
+            dispenseId: _linkedDispenseId,
+          );
       _draftItems.clear();
+      _linkedDispenseId = null;
       ref.invalidate(billListProvider);
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
@@ -264,9 +286,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       DropdownButton<String>(
-                        value: _selectedPatientId.isEmpty
-                            ? null
-                            : _selectedPatientId,
+                        value: patients.any((p) => p.id == _selectedPatientId)
+                            ? _selectedPatientId
+                            : null,
                         hint: const Text('Select patient'),
                         items: [
                           for (final p in patients)
@@ -278,22 +300,28 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                         onChanged: (v) =>
                             setState(() => _selectedPatientId = v ?? ''),
                       ),
-                      VeayosButton(
-                        label:
-                            '+ Consult Fee (${formatPaise(clinic.defaultConsultFeePaise)})',
-                        size: VeayosButtonSize.sm,
-                        variant: VeayosButtonVariant.secondary,
-                        onPressed: () => setState(() {
-                          _draftItems.add(
-                            BillLineItemModel(
-                              description: 'OPD Consultation Fee',
-                              qty: 1,
-                              unitPricePaise: clinic.defaultConsultFeePaise,
-                              gstPct: clinic.gstRatePct,
-                            ),
-                          );
-                        }),
-                      ),
+                      if (role != ClinicRole.pharmacist)
+                        VeayosButton(
+                          label:
+                              '+ Consult Fee (${formatPaise(clinic.defaultConsultFeePaise)})',
+                          size: VeayosButtonSize.sm,
+                          variant: VeayosButtonVariant.secondary,
+                          onPressed: () => setState(() {
+                            _draftItems.add(
+                              BillLineItemModel(
+                                description: 'OPD Consultation Fee',
+                                qty: 1,
+                                unitPricePaise: clinic.defaultConsultFeePaise,
+                                gstPct: clinic.gstRatePct,
+                              ),
+                            );
+                          }),
+                        ),
+                      if (_linkedDispenseId != null)
+                        const VeayosChip(
+                          label: 'Pharmacy dispense linked',
+                          tone: VeayosChipTone.brand,
+                        ),
                     ],
                   ),
                   const SizedBox(height: VeayosSpace.s3),

@@ -335,6 +335,7 @@ class _FakeBillingRepo implements BillingRepository {
     required String patientId,
     required List<BillLineItemModel> items,
     String? visitId,
+    String? dispenseId,
   }) async {
     const gstPct = 5;
     var sub = 0;

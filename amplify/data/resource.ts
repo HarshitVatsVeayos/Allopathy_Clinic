@@ -396,6 +396,40 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicStockBatches: a
+      .query()
+      .arguments({ medicineId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    adjustStockBatch: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createClinicMedicine: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listDispenseQueuePrescriptions: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicDispenses: a
+      .query()
+      .arguments({ prescriptionId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

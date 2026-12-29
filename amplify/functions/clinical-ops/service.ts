@@ -31,15 +31,21 @@ import {
   type PrescriptionRecord,
   type QueueEntryRecord,
   type StaffRecord,
+  type StockBatchRecord,
   type VisitPrivateNoteRecord,
   type VisitRecord,
   type VitalsRecord,
   ValidationError,
 } from './types.ts';
 import {
+  aggregateAndValidateDispense,
+  computeBatchAlerts,
+  validateStockAdjustmentInput,
+  validateStockBatchInput,
+} from './pharmacy_validation.ts';
+import {
   calculateBillTotalPaise,
   formatIstDate,
-  validateDispenseRequest,
   validatePrescriptionSigning,
 } from './validation.ts';
 
@@ -534,7 +540,64 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Atomically dispenses medicine from a non-expired batch and updates prescription & stock. */
+  /** Lists clinic StockBatches sorted FEFO with low-stock and expiry flags; Pharmacist and Doctor only. */
+  listStockBatches(
+    caller: CallerContext | null,
+    medicineId?: string,
+    now: Date = new Date(),
+  ): Array<StockBatchRecord & { isExpired: boolean; isExpiringSoon: boolean; isLowStock: boolean }> {
+    return this.guard(caller, 'READ', 'StockBatch', medicineId ?? '*', (c) => {
+      requireRole(c, ['Pharmacist', 'Doctor'], 'list stock batches');
+      const todayIst = formatIstDate(now);
+      return [...this.store.stockBatches.values()]
+        .filter((b) => b.clinicId === c.clinicId && (!medicineId || b.medicineId === medicineId))
+        .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+        .map((b) => ({ ...b, ...computeBatchAlerts(b, todayIst) }));
+    });
+  }
+
+  /** Creates a validated StockBatch; Pharmacist only. */
+  createStockBatch(
+    caller: CallerContext | null,
+    payload: Record<string, unknown>,
+  ): StockBatchRecord {
+    return this.guard(caller, 'CREATE', 'StockBatch', String(payload.medicineId ?? ''), (c) => {
+      requireRole(c, ['Pharmacist'], 'create stock batch');
+      const input = validateStockBatchInput(payload);
+      const batch: StockBatchRecord = {
+        id: this.nextId('batch'),
+        clinicId: c.clinicId,
+        ...input,
+      };
+      this.store.stockBatches.set(batch.id, batch);
+      return batch;
+    });
+  }
+
+  /** Adjusts StockBatch quantity atomically; prevents dropping below zero; Pharmacist only. */
+  adjustStockBatch(
+    caller: CallerContext | null,
+    payload: Record<string, unknown>,
+  ): StockBatchRecord {
+    return this.guard(caller, 'UPDATE', 'StockBatch', String(payload.stockBatchId ?? ''), (c) => {
+      requireRole(c, ['Pharmacist'], 'adjust stock batch');
+      const { stockBatchId, delta } = validateStockAdjustmentInput(payload);
+      const batch = this.store.stockBatches.get(stockBatchId);
+      if (!batch) throw new ValidationError('Stock batch not found.');
+      requireSameClinic(c, batch.clinicId);
+      if (batch.quantityOnHand + delta < 0) {
+        throw new ValidationError('Stock quantity cannot drop below zero.');
+      }
+      const updated: StockBatchRecord = {
+        ...batch,
+        quantityOnHand: batch.quantityOnHand + delta,
+      };
+      this.store.stockBatches.set(batch.id, updated);
+      return updated;
+    });
+  }
+
+  /** Atomically dispenses medicine from non-expired batches and updates prescription & stock. */
   dispenseMedicine(
     caller: CallerContext | null,
     prescriptionId: string,
@@ -548,31 +611,32 @@ export class ClinicalOpsService {
       requireSameClinic(c, rx.clinicId);
 
       const todayIst = formatIstDate(now);
+      const batchesById = new Map<string, StockBatchRecord>();
       for (const req of requests) {
         const batch = this.store.stockBatches.get(req.stockBatchId);
         if (!batch) throw new ValidationError('Stock batch not found.');
         requireSameClinic(c, batch.clinicId);
-        validateDispenseRequest({
-          prescription: rx,
-          medicineId: req.medicineId,
-          batch,
-          quantityToDispense: req.quantityDispensed,
-          todayIst,
-        });
+        batchesById.set(batch.id, batch);
       }
 
-      // Apply atomic updates after all lines pass validation.
+      const { perBatchQty, perMedicineQty } = aggregateAndValidateDispense({
+        prescription: rx,
+        requests,
+        batchesById,
+        todayIst,
+      });
+
       const updatedItems = rx.items.map((item) => {
-        const req = requests.find((r) => r.medicineId === item.medicineId);
-        return req
-          ? { ...item, dispensedQuantity: item.dispensedQuantity + req.quantityDispensed }
+        const added = perMedicineQty.get(item.medicineId) ?? 0;
+        return added > 0
+          ? { ...item, dispensedQuantity: item.dispensedQuantity + added }
           : item;
       });
-      for (const req of requests) {
-        const batch = this.store.stockBatches.get(req.stockBatchId)!;
+      for (const [batchId, qty] of perBatchQty.entries()) {
+        const batch = this.store.stockBatches.get(batchId)!;
         this.store.stockBatches.set(batch.id, {
           ...batch,
-          quantityOnHand: batch.quantityOnHand - req.quantityDispensed,
+          quantityOnHand: batch.quantityOnHand - qty,
         });
       }
 
@@ -591,7 +655,11 @@ export class ClinicalOpsService {
         pharmacistId: c.userId,
         dispensedAt: now.toISOString(),
         isPartial: !allDispensed,
-        items: requests,
+        items: requests.map((req) => ({
+          ...req,
+          batchNumber: batchesById.get(req.stockBatchId)?.batchNumber,
+          unitPricePaise: batchesById.get(req.stockBatchId)?.mrpPaise,
+        })),
       };
       this.store.dispenses.set(dispense.id, dispense);
       return dispense;
