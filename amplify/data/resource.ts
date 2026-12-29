@@ -28,7 +28,9 @@ const schema = a
       .query()
       .arguments({ patientId: a.id().required() })
       .returns(a.json())
-      .authorization((allow) => [allow.groups(allRoles)])
+      .authorization((allow) => [
+        allow.groups(['Doctor', 'Receptionist', 'Nurse', 'Pharmacist']),
+      ])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     getVisitRecord: a
@@ -56,6 +58,20 @@ const schema = a
 
     listClinicAuditLogs: a
       .query()
+      .arguments({ clinicId: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Admin')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listAllClinics: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Admin')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createOrUpdateClinic: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Admin')])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -67,15 +83,9 @@ const schema = a
       .authorization((allow) => [allow.groups(allRoles)])
       .handler(a.handler.function(clinicalOpsHandler)),
 
-    updateClinicSettings: a
-      .mutation()
-      .arguments({ payloadJson: a.json().required() })
-      .returns(a.json())
-      .authorization((allow) => [allow.group('Admin')])
-      .handler(a.handler.function(clinicalOpsHandler)),
-
     listClinicStaff: a
       .query()
+      .arguments({ clinicId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Admin')])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -87,10 +97,17 @@ const schema = a
       .authorization((allow) => [allow.group('Admin')])
       .handler(a.handler.function(clinicalOpsHandler)),
 
+    updateClinicStaff: a
+      .mutation()
+      .arguments({ staffId: a.id().required(), payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Admin')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
     listClinicPatients: a
       .query()
       .returns(a.json())
-      .authorization((allow) => [allow.groups(allRoles)])
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     addChronicConditionRecord: a
@@ -167,14 +184,14 @@ const schema = a
       .mutation()
       .arguments({ payloadJson: a.json().required() })
       .returns(a.json())
-      .authorization((allow) => [allow.groups(['Admin', 'Doctor', 'Receptionist'])])
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     updatePatientRecord: a
       .mutation()
       .arguments({ patientId: a.id().required(), payloadJson: a.json().required() })
       .returns(a.json())
-      .authorization((allow) => [allow.groups(['Admin', 'Doctor', 'Receptionist'])])
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     addAllergyRecord: a

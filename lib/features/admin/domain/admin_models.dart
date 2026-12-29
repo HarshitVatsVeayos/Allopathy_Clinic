@@ -1,5 +1,5 @@
 // File: lib/features/admin/domain/admin_models.dart
-// Purpose: Domain models for Clinic settings, Staff users, and AuditLog entries.
+// Purpose: Domain models for Clinic onboarding, Doctor/Staff directory, and AuditLog entries.
 
 /// Clinic configuration (consultation fee stored in integer paise).
 class ClinicSettingsModel {
@@ -8,8 +8,10 @@ class ClinicSettingsModel {
     required this.clinicId,
     required this.name,
     required this.defaultConsultFeePaise,
+    this.branchName,
     this.gstin,
     this.phone,
+    this.isActive = true,
   });
 
   /// Parses a JSON map returned by the server.
@@ -19,44 +21,54 @@ class ClinicSettingsModel {
         name: json['name'] as String? ?? 'VEAYOS Clinic',
         defaultConsultFeePaise:
             (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
+        branchName: json['branchName'] as String?,
         gstin: json['gstin'] as String?,
         phone: json['phone'] as String?,
+        isActive: json['isActive'] as bool? ?? true,
       );
 
   final String clinicId;
   final String name;
   final int defaultConsultFeePaise;
+  final String? branchName;
   final String? gstin;
   final String? phone;
+  final bool isActive;
 }
 
-/// Clinic staff member record.
+/// Clinic doctor or staff member record.
 class StaffModel {
   /// Creates a [StaffModel].
   const StaffModel({
     required this.id,
+    required this.clinicId,
     required this.name,
     required this.email,
     required this.role,
     required this.isActive,
+    this.phone,
     this.regNumber,
   });
 
   /// Parses a JSON map returned by the server.
   factory StaffModel.fromJson(Map<String, dynamic> json) => StaffModel(
     id: json['id'] as String? ?? '',
+    clinicId: json['clinicId'] as String? ?? '',
     name: json['name'] as String? ?? '',
     email: json['email'] as String? ?? '',
     role: json['role'] as String? ?? 'Receptionist',
     isActive: json['isActive'] as bool? ?? true,
+    phone: json['phone'] as String?,
     regNumber: json['regNumber'] as String?,
   );
 
   final String id;
+  final String clinicId;
   final String name;
   final String email;
   final String role;
   final bool isActive;
+  final String? phone;
   final String? regNumber;
 }
 
@@ -65,6 +77,7 @@ class AuditLogModel {
   /// Creates an [AuditLogModel].
   const AuditLogModel({
     required this.id,
+    required this.clinicId,
     required this.actorRole,
     required this.action,
     required this.resourceType,
@@ -76,6 +89,7 @@ class AuditLogModel {
   /// Parses a JSON map returned by the server.
   factory AuditLogModel.fromJson(Map<String, dynamic> json) => AuditLogModel(
     id: json['id'] as String? ?? '',
+    clinicId: json['clinicId'] as String? ?? '',
     actorRole: json['actorRole'] as String? ?? '',
     action: json['action'] as String? ?? '',
     resourceType: json['resourceType'] as String? ?? '',
@@ -85,6 +99,7 @@ class AuditLogModel {
   );
 
   final String id;
+  final String clinicId;
   final String actorRole;
   final String action;
   final String resourceType;

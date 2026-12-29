@@ -62,9 +62,13 @@ class AmplifyService {
 
     String role = 'Receptionist';
     if (session is CognitoAuthSession) {
-      final groups =
-          session.userPoolTokensResult.valueOrNull?.idToken.groups ?? [];
+      final idToken = session.userPoolTokensResult.valueOrNull?.idToken;
+      final groups = idToken?.groups ?? [];
       if (groups.isNotEmpty) role = groups.first;
+      if (clinicId.isEmpty) {
+        final claim = idToken?.claims.customClaims['custom:clinicId'];
+        if (claim is String && claim.isNotEmpty) clinicId = claim;
+      }
     }
 
     return (userId: user.userId, email: email, clinicId: clinicId, role: role);

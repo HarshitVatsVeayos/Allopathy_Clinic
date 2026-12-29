@@ -188,11 +188,13 @@ class AppShell extends ConsumerWidget {
         icon: Icons.format_list_numbered,
       ));
     }
-    items.add((
-      route: '/patients',
-      label: 'Patients',
-      icon: Icons.people_outline,
-    ));
+    if (role != ClinicRole.admin) {
+      items.add((
+        route: '/patients',
+        label: 'Patients',
+        icon: Icons.people_outline,
+      ));
+    }
     if (role == ClinicRole.doctor || role == ClinicRole.nurse) {
       items.add((
         route: '/vitals',

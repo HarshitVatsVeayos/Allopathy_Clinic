@@ -47,6 +47,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               session.role == ClinicRole.pharmacist)) {
         return _homeForRole(session.role);
       }
+      if (loc.startsWith('/patients') && session.role == ClinicRole.admin) {
+        return '/admin';
+      }
       return null;
     },
     routes: [

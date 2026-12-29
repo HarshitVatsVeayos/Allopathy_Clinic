@@ -12,6 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import { maskPatientForRole, requireRole, requireSameClinic } from './authz.ts';
+import { handleAdminOperation } from './dynamo_admin.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import {
   type CallerContext,
@@ -43,7 +44,7 @@ export async function handleRecordOperation(
 ): Promise<unknown> {
   switch (field) {
     case 'getPatientRecord': {
-      requireRole(caller, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
+      requireRole(caller, ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
       const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: String(args.patientId ?? '') } }));
       const patient = res.Item as PatientRecord | undefined;
       if (!patient) throw new ValidationError('Patient not found.');
@@ -51,7 +52,7 @@ export async function handleRecordOperation(
       return maskPatientForRole(patient, caller.role);
     }
     case 'createPatientRecord': {
-      requireRole(caller, ['Admin', 'Doctor', 'Receptionist'], 'create patient');
+      requireRole(caller, ['Doctor', 'Receptionist'], 'create patient');
       const payload = parseJson(args.payloadJson);
       const now = new Date().toISOString();
       const item = {
@@ -65,7 +66,7 @@ export async function handleRecordOperation(
       return item;
     }
     case 'updatePatientRecord': {
-      requireRole(caller, ['Admin', 'Doctor', 'Receptionist'], 'update patient');
+      requireRole(caller, ['Doctor', 'Receptionist'], 'update patient');
       const id = String(args.patientId ?? '');
       const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id } }));
       const existing = res.Item as PatientRecord | undefined;
@@ -191,17 +192,13 @@ export async function handleRecordOperation(
       await doc.send(new PutCommand({ TableName: tbl('TABLE_STOCK_BATCH'), Item: item }));
       return item;
     }
-    case 'listClinicAuditLogs': {
-      requireRole(caller, ['Admin'], 'read audit log');
-      const res = await doc.send(
-        new ScanCommand({
-          TableName: tbl('TABLE_AUDIT_LOG'),
-          FilterExpression: 'clinicId = :c',
-          ExpressionAttributeValues: { ':c': caller.clinicId },
-        }),
-      );
-      return res.Items ?? [];
-    }
+    case 'listAllClinics':
+    case 'createOrUpdateClinic':
+    case 'listClinicStaff':
+    case 'createClinicStaff':
+    case 'updateClinicStaff':
+    case 'listClinicAuditLogs':
+      return handleAdminOperation(caller, field, args);
     default:
       return handleA4Operation(caller, field, args);
   }

@@ -118,10 +118,12 @@
 - **Payment / Refund Fields:** Payment mode (`Cash`, `UPI`), Reference/UTR number (for UPI), Amount (paise), Refund amount (paise), Refund reason.
 - **Buttons:** `Create Bill`, `Add Custom Line Item`, `Record Payment`, `Issue Refund`, `Print Receipt / Invoice`, `Export Receipt PDF`, `Filter Pending Dues`.
 
-#### S11. Admin: Staff, Roles & Audit Log (`lib/features/admin/presentation/`)
-- **Tab 1 — Clinic & Staff Management:**
-  - **Fields:** Clinic name, Branch, Address, Phone, GSTIN, Default consultation fee (paise), Letterhead header/footer text; Staff Name, Email, Mobile, Role (`Admin`, `Doctor`, `Receptionist`, `Nurse`, `Pharmacist`), Medical Registration Number (for Doctors), Active status.
-  - **Buttons:** `Save Clinic Settings`, `Invite / Add Staff`, `Change Role`, `Deactivate Staff`.
+#### S11. Admin: VEAYOS Platform Onboarding, Doctors/Staff & Audit Log (`lib/features/admin/presentation/`)
+- **Role Scope:** `Admin` is a **VEAYOS employee** (not tied to a single clinic). Admin onboards clinics, registers Doctors and clinic Staff across clinics, edits their details, and views Audit Logs — **never clinical or patient data**.
+- **Tab 1 — Clinics & Doctor/Staff Management:**
+  - **Clinic Fields:** Clinic ID, Clinic name, Branch, Address, Phone, GSTIN, Default consultation fee (paise), Letterhead header/footer text, Active status.
+  - **Doctor / Staff Fields:** Target Clinic, Staff Name, Email, Mobile, Role (`Doctor`, `Receptionist`, `Nurse`, `Pharmacist`, `Admin`), Medical Registration Number (required for Doctors), Temporary Password, Active status.
+  - **Buttons:** `Save Clinic`, `Register Doctor / Staff`, `Update Doctor / Staff`, `Enable / Disable Staff`.
 - **Tab 2 — Audit Log Viewer:**
   - **Fields / Filters:** Date range, Actor (Staff), Role, Action (`CREATE`, `UPDATE`, `SIGN`, `VIEW`, `DISPENSE`, `REFUND`, `ACCESS_DENIED`), Resource type.
   - **Display:** Timestamp, Actor, Role, Action, Resource ID, Outcome (`Allowed` / `Denied`), Summary (no PII/PHI logged).
@@ -176,13 +178,14 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 ## 5. Permission Table (Server-Enforced)
 
 > **Why:** Every permission below MUST be enforced on the server (Amplify Gen 2 authorization / AppSync / Lambda) to comply with DPDP privacy rules and prevent unauthorized clinical, prescribing, dispensing, or financial actions. UI hiding alone is never sufficient.
-> **DPDP Identity Masking:** `Nurse` and `Pharmacist` see **full name, age, and UHID** (to avoid wrong-patient errors); **phone, address, and ABHA are masked**. `Admin` reads **no clinical data** (no allergies, conditions, vitals, visits, diagnoses, prescriptions, private notes, or lab results).
+> **VEAYOS Platform Admin vs Clinic Staff:** `Admin` is a **VEAYOS employee** (`custom:clinicId = VEAYOS`) who manages `Clinic`s, registers/edits `Doctor`s & `Staff` across clinics (including Cognito provisioning), and views `AuditLog`s — **with zero access to patient or clinical data**.
+> **DPDP Identity Masking:** `Nurse` and `Pharmacist` see **full name, age, and UHID** (to avoid wrong-patient errors); **phone, address, and ABHA are masked**.
 
-| Resource / Action | Admin | Doctor | Receptionist | Nurse | Pharmacist |
+| Resource / Action | Admin (VEAYOS) | Doctor | Receptionist | Nurse | Pharmacist |
 | --- | --- | --- | --- | --- | --- |
-| **Clinic & Staff Settings** (manage users/roles) | Full | Read own | Read clinic | Read clinic | Read clinic |
-| **Audit Log** (view) | Full | No | No | No | No |
-| **Patient** (demographics) | Read non-clinical ID | Read + Edit | Create + Edit | Read (name/age/UHID; phone/addr/ABHA masked) | Read (name/age/UHID; phone/addr/ABHA masked) |
+| **Clinic & Staff Management** (all clinics) | Full (across clinics) | Read own clinic | Read own clinic | Read own clinic | Read own clinic |
+| **Audit Log** (view) | Full (all clinics) | No | No | No | No |
+| **Patient** (demographics) | **No** | Read + Edit | Create + Edit | Read (name/age/UHID; phone/addr/ABHA masked) | Read (name/age/UHID; phone/addr/ABHA masked) |
 | **Allergy, ChronicCondition, FamilyHistory, CurrentMedicine** | **No** | Full | **No** | Create + Read | Read (Allergies only, for safety) |
 | **Appointment & QueueEntry** | Read counts/status | Read + Start/Complete | Full | Read + Check-in | No |
 | **Vitals** | **No** | Full | No | Create + Read | No |

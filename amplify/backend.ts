@@ -1,9 +1,10 @@
 // File: amplify/backend.ts
-// Purpose: Amplify Gen 2 backend entry point configuring encryption, PITR, self sign-up off, and IAM.
+// Purpose: Amplify Gen 2 backend configuring encryption, PITR, self sign-up off, Cognito, and least-privilege IAM.
 
 import { defineBackend } from '@aws-amplify/backend';
 import * as cdk from 'aws-cdk-lib';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 
 import { auth } from './auth/resource.js';
@@ -20,11 +21,27 @@ const backend = defineBackend({
   clinicalOpsHandler,
 });
 
-// Why: Self sign-up must be disabled so only clinic Admins can provision staff accounts.
-const { cfnUserPool } = backend.auth.resources.cfnResources;
+// Why: Self sign-up must be disabled so only VEAYOS Admins can provision staff accounts.
+const { cfnUserPool, cfnUserPoolClient } = backend.auth.resources.cfnResources;
 cfnUserPool.adminCreateUserConfig = {
   allowAdminCreateUserOnly: true,
 };
+
+// Why: Allow authenticated clients to read custom:clinicId and custom:staffId attributes,
+// and keep USER_PASSWORD_AUTH available alongside SRP for testing scripts.
+cfnUserPoolClient.readAttributes = [
+  'email',
+  'email_verified',
+  'custom:clinicId',
+  'custom:staffId',
+];
+cfnUserPoolClient.explicitAuthFlows = [
+  'ALLOW_CUSTOM_AUTH',
+  'ALLOW_USER_PASSWORD_AUTH',
+  'ALLOW_ADMIN_USER_PASSWORD_AUTH',
+  'ALLOW_USER_SRP_AUTH',
+  'ALLOW_REFRESH_TOKEN_AUTH',
+];
 
 // Why: Healthcare records require encryption at rest and point-in-time recovery (PITR).
 for (const table of Object.values(backend.data.resources.tables)) {
@@ -61,7 +78,6 @@ if (cfnBucket) {
   };
 }
 
-// Tag all resources for isolated testing environment tracking in ap-south-1.
 cdk.Tags.of(backend.stack).add('Project', 'VEAYOS-Allopathy-ClinicalOS');
 cdk.Tags.of(backend.stack).add('Environment', 'testing');
 
@@ -71,6 +87,26 @@ const lambda = backend.clinicalOpsHandler.resources.lambda;
 const fnResource = backend.clinicalOpsHandler as unknown as {
   addEnvironment: (key: string, value: string) => void;
 };
+
+fnResource.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
+
+// Least-privilege Cognito permissions scoped to this single UserPool so the server can
+// resolve clinicId for AccessTokens and VEAYOS Admin can provision Doctors/Staff.
+lambda.addToRolePolicy(
+  new iam.PolicyStatement({
+    actions: [
+      'cognito-idp:AdminGetUser',
+      'cognito-idp:AdminCreateUser',
+      'cognito-idp:AdminUpdateUserAttributes',
+      'cognito-idp:AdminAddUserToGroup',
+      'cognito-idp:AdminRemoveUserFromGroup',
+      'cognito-idp:AdminSetUserPassword',
+      'cognito-idp:AdminEnableUser',
+      'cognito-idp:AdminDisableUser',
+    ],
+    resources: [backend.auth.resources.userPool.userPoolArn],
+  }),
+);
 
 const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_CLINIC', 'Clinic', 'readwrite'],

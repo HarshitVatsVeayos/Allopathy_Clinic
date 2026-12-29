@@ -1,5 +1,5 @@
 // File: lib/features/admin/data/admin_repository.dart
-// Purpose: Admin repository for Clinic settings, Staff management, and AuditLog viewing.
+// Purpose: VEAYOS Employee Admin repository for Clinics, Doctors/Staff, and AuditLog viewing.
 
 import 'dart:convert';
 
@@ -9,31 +9,47 @@ import '../../../core/network/amplify_service.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/admin_models.dart';
 
-/// Contract for Admin clinic, staff, and audit operations.
+/// Contract for VEAYOS Employee Admin operations across clinics.
 abstract class AdminRepository {
-  /// Reads clinic settings for the signed-in user's clinic.
-  Future<ClinicSettingsModel> getClinicSettings();
+  /// Lists all onboarded clinics (VEAYOS Admin only).
+  Future<List<ClinicSettingsModel>> listAllClinics();
 
-  /// Updates clinic settings (Admin only).
-  Future<ClinicSettingsModel> updateClinicSettings({
+  /// Creates or updates a clinic (VEAYOS Admin only).
+  Future<ClinicSettingsModel> saveClinic({
+    required String clinicId,
     required String name,
     required int defaultConsultFeePaise,
+    String? branchName,
     String? gstin,
   });
 
-  /// Lists clinic staff (Admin only).
-  Future<List<StaffModel>> listStaff();
+  /// Lists clinic doctors and staff across clinics (or filtered by [clinicId]).
+  Future<List<StaffModel>> listStaff({String? clinicId});
 
-  /// Creates a staff record (Admin only).
+  /// Registers a new Doctor or Staff user and provisions their Cognito account.
   Future<StaffModel> createStaff({
+    required String clinicId,
     required String name,
     required String email,
     required String role,
+    String? phone,
     String? regNumber,
+    String? tempPassword,
   });
 
-  /// Lists server-written audit logs (Admin only).
-  Future<List<AuditLogModel>> listAuditLogs();
+  /// Updates an existing Doctor or Staff member's details.
+  Future<StaffModel> updateStaff({
+    required String staffId,
+    String? clinicId,
+    String? name,
+    String? phone,
+    String? role,
+    String? regNumber,
+    bool? isActive,
+  });
+
+  /// Lists server-written audit logs (VEAYOS Admin only).
+  Future<List<AuditLogModel>> listAuditLogs({String? clinicId});
 }
 
 /// Amplify AppSync implementation of [AdminRepository].
@@ -44,30 +60,38 @@ class AmplifyAdminRepository implements AdminRepository {
   final AmplifyService _amplify;
 
   @override
-  Future<ClinicSettingsModel> getClinicSettings() async {
+  Future<List<ClinicSettingsModel>> listAllClinics() async {
     final data = await _amplify.executeGraphQL(
-      document: 'query { getClinicSettings }',
-      fieldName: 'getClinicSettings',
+      document: 'query { listAllClinics }',
+      fieldName: 'listAllClinics',
     );
-    return ClinicSettingsModel.fromJson(
-      Map<String, dynamic>.from(data as Map? ?? {}),
-    );
+    return (data as List<dynamic>? ?? [])
+        .map(
+          (e) =>
+              ClinicSettingsModel.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
   }
 
   @override
-  Future<ClinicSettingsModel> updateClinicSettings({
+  Future<ClinicSettingsModel> saveClinic({
+    required String clinicId,
     required String name,
     required int defaultConsultFeePaise,
+    String? branchName,
     String? gstin,
   }) async {
     final data = await _amplify.executeGraphQL(
       document:
-          r'mutation($p: AWSJSON!) { updateClinicSettings(payloadJson: $p) }',
-      fieldName: 'updateClinicSettings',
+          r'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }',
+      fieldName: 'createOrUpdateClinic',
       variables: {
         'p': jsonEncode({
+          'clinicId': clinicId,
           'name': name,
           'defaultConsultFeePaise': defaultConsultFeePaise,
+          if (branchName != null && branchName.isNotEmpty)
+            'branchName': branchName,
           if (gstin != null && gstin.isNotEmpty) 'gstin': gstin,
         }),
       },
@@ -77,10 +101,11 @@ class AmplifyAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<List<StaffModel>> listStaff() async {
+  Future<List<StaffModel>> listStaff({String? clinicId}) async {
     final data = await _amplify.executeGraphQL(
-      document: 'query { listClinicStaff }',
+      document: r'query($c: String) { listClinicStaff(clinicId: $c) }',
       fieldName: 'listClinicStaff',
+      variables: {if (clinicId != null && clinicId.isNotEmpty) 'c': clinicId},
     );
     return (data as List<dynamic>? ?? [])
         .map((e) => StaffModel.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -89,10 +114,13 @@ class AmplifyAdminRepository implements AdminRepository {
 
   @override
   Future<StaffModel> createStaff({
+    required String clinicId,
     required String name,
     required String email,
     required String role,
+    String? phone,
     String? regNumber,
+    String? tempPassword,
   }) async {
     final data = await _amplify.executeGraphQL(
       document:
@@ -100,10 +128,14 @@ class AmplifyAdminRepository implements AdminRepository {
       fieldName: 'createClinicStaff',
       variables: {
         'p': jsonEncode({
+          'clinicId': clinicId,
           'name': name,
           'email': email,
           'role': role,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
           if (regNumber != null && regNumber.isNotEmpty) 'regNumber': regNumber,
+          if (tempPassword != null && tempPassword.isNotEmpty)
+            'tempPassword': tempPassword,
         }),
       },
       isMutation: true,
@@ -112,10 +144,41 @@ class AmplifyAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<List<AuditLogModel>> listAuditLogs() async {
+  Future<StaffModel> updateStaff({
+    required String staffId,
+    String? clinicId,
+    String? name,
+    String? phone,
+    String? role,
+    String? regNumber,
+    bool? isActive,
+  }) async {
     final data = await _amplify.executeGraphQL(
-      document: 'query { listClinicAuditLogs }',
+      document:
+          r'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }',
+      fieldName: 'updateClinicStaff',
+      variables: {
+        'id': staffId,
+        'p': jsonEncode({
+          if (clinicId != null && clinicId.isNotEmpty) 'clinicId': clinicId,
+          if (name != null && name.isNotEmpty) 'name': name,
+          if (phone != null) 'phone': phone,
+          if (role != null) 'role': role,
+          if (regNumber != null) 'regNumber': regNumber,
+          if (isActive != null) 'isActive': isActive,
+        }),
+      },
+      isMutation: true,
+    );
+    return StaffModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<List<AuditLogModel>> listAuditLogs({String? clinicId}) async {
+    final data = await _amplify.executeGraphQL(
+      document: r'query($c: String) { listClinicAuditLogs(clinicId: $c) }',
       fieldName: 'listClinicAuditLogs',
+      variables: {if (clinicId != null && clinicId.isNotEmpty) 'c': clinicId},
     );
     return (data as List<dynamic>? ?? [])
         .map((e) => AuditLogModel.fromJson(Map<String, dynamic>.from(e as Map)))

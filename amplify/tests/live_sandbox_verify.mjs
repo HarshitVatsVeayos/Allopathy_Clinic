@@ -37,7 +37,10 @@ async function signIn(email) {
   if (!res.ok || !data.AuthenticationResult?.IdToken) {
     throw new Error(`Cognito login failed for ${email}: ${JSON.stringify(data)}`);
   }
-  return data.AuthenticationResult.IdToken;
+  return {
+    idToken: data.AuthenticationResult.IdToken,
+    accessToken: data.AuthenticationResult.AccessToken,
+  };
 }
 
 async function gql(token, query, variables = {}) {
@@ -83,13 +86,22 @@ function expectAllowed(name, res) {
 
 async function main() {
   const tokens = {};
+  const accessTokens = {};
   for (const clinic of ['clinic-a', 'clinic-b']) {
     tokens[clinic] = {};
+    accessTokens[clinic] = {};
     for (const role of ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist']) {
-      tokens[clinic][role] = await signIn(`${role.toLowerCase()}@${clinic}.veayos.test`);
+      const auth = await signIn(`${role.toLowerCase()}@${clinic}.veayos.test`);
+      tokens[clinic][role] = auth.idToken;
+      accessTokens[clinic][role] = auth.accessToken;
     }
   }
-  console.log('Signed in all 10 Cognito test users.\n');
+  const veayosAdmin = (await signIn('admin@veayos.test')).accessToken;
+  console.log('Signed in all Cognito test users (IdToken + AccessToken).\n');
+
+  // 0. Verify AccessToken (used by amplify_flutter) resolves clinicId server-side
+  expectAllowed('AccessToken (Flutter default): Doctor A lists Clinic A queue', await gql(accessTokens['clinic-a'].Doctor, `query { listClinicQueueEntries }`));
+  expectAllowed('AccessToken (VEAYOS Admin): lists all Clinics', await gql(veayosAdmin, `query { listAllClinics }`));
 
   // 1. Signed-out reads nothing
   expectDenied('Signed-out: listPatients rejected', await gql(null, `query { listPatients { items { id } } }`));
@@ -225,15 +237,22 @@ async function main() {
   expectDenied('Cross-clinic Dispensing: Pharmacist B cannot dispensePrescription in Clinic A', await gql(tokens['clinic-b'].Pharmacist, `mutation($id: ID!, $items: AWSJSON!) { dispensePrescription(prescriptionId: $id, itemsJson: $items) }`, { id: rxId, items: JSON.stringify([{ medicineId: 'med-amox', stockBatchId: batchId, quantityDispensed: 1 }]) }));
   expectDenied('Cross-clinic Billing: Receptionist B cannot createOrPayBill for patA', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, items: [{ description: 'Consult', qty: 1, unitPricePaise: 50000, discountPaise: 0, gstPct: 0 }] }) }));
 
-  // 8. A4 Operations: Clinic, Staff, Patient List, History, Appointments, Queue Status, Vitals
+  // 8. A4 Operations: VEAYOS Admin (Clinics, Doctors/Staff across clinics), Patient List, History, Appointments, Queue Status, Vitals
   expectDenied('Signed-out: getClinicSettings rejected', await gql(null, `query { getClinicSettings }`));
   expectAllowed('Clinic Settings: Doctor reads own clinic', await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`));
-  expectDenied('Clinic Settings: Doctor cannot updateClinicSettings', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { updateClinicSettings(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Hack', defaultConsultFeePaise: 100 }) }));
-  expectAllowed('Clinic Settings: Admin updatesClinicSettings', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { updateClinicSettings(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Test Clinic A', defaultConsultFeePaise: 50000 }) }));
+  expectDenied('Clinic Settings: Doctor cannot createOrUpdateClinic', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Hack', defaultConsultFeePaise: 100 }) }));
+  expectAllowed('VEAYOS Admin: creates/updates Clinic A', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000 }) }));
+  expectAllowed('VEAYOS Admin: lists all Clinics', await gql(tokens['clinic-a'].Admin, `query { listAllClinics }`));
 
   expectDenied('Staff: Receptionist cannot listClinicStaff', await gql(tokens['clinic-a'].Receptionist, `query { listClinicStaff }`));
-  expectAllowed('Staff: Admin creates & lists Staff', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Test Nurse', email: 'nurse@clinic-a.veayos.test', role: 'Nurse' }) }));
-  expectAllowed('Staff: Admin lists Clinic A Staff', await gql(tokens['clinic-a'].Admin, `query { listClinicStaff }`));
+  expectDenied('Admin: cannot listClinicPatients (no patient/clinical data)', await gql(tokens['clinic-a'].Admin, `query { listClinicPatients }`));
+  const staffCreateRes = await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Nurse', email: `nurse-test-${Date.now()}@clinic-a.veayos.test`, role: 'Nurse', provisionCognito: false }) });
+  expectAllowed('VEAYOS Admin: registers Staff without clinical access', staffCreateRes);
+  const createdStaffId = parseField(staffCreateRes, 'createClinicStaff')?.id;
+  if (createdStaffId) {
+    expectAllowed('VEAYOS Admin: updates Doctor/Staff details', await gql(tokens['clinic-a'].Admin, `mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }`, { id: createdStaffId, p: JSON.stringify({ role: 'Doctor', regNumber: 'MP/2026/9999', syncCognito: false }) }));
+  }
+  expectAllowed('VEAYOS Admin: lists Staff across clinics', await gql(tokens['clinic-a'].Admin, `query { listClinicStaff }`));
 
   const patListA = await gql(tokens['clinic-a'].Nurse, `query { listClinicPatients }`);
   expectAllowed('Patients: Nurse lists Clinic A patients', patListA);

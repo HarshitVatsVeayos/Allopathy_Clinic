@@ -66,51 +66,8 @@ export async function handleA4Operation(
       );
       return (res.Items ?? [])[0] ?? { clinicId: caller.clinicId, name: 'VEAYOS Clinic', defaultConsultFeePaise: 50000, isActive: true };
     }
-    case 'updateClinicSettings': {
-      requireRole(caller, ['Admin'], 'update clinic settings');
-      const p = parseJson(args.payloadJson);
-      const fee = Number(p.defaultConsultFeePaise ?? 50000);
-      if (!Number.isInteger(fee) || fee < 0) throw new ValidationError('defaultConsultFeePaise must be a non-negative integer.');
-      const item = {
-        ...p,
-        id: caller.clinicId,
-        clinicId: caller.clinicId,
-        defaultConsultFeePaise: fee,
-        isActive: p.isActive ?? true,
-        updatedAt: now,
-        createdAt: p.createdAt ?? now,
-      };
-      await doc.send(new PutCommand({ TableName: tbl('TABLE_CLINIC'), Item: item }));
-      return item;
-    }
-    case 'listClinicStaff': {
-      requireRole(caller, ['Admin'], 'list staff');
-      const res = await doc.send(
-        new ScanCommand({
-          TableName: tbl('TABLE_STAFF'),
-          FilterExpression: 'clinicId = :c',
-          ExpressionAttributeValues: { ':c': caller.clinicId },
-        }),
-      );
-      return res.Items ?? [];
-    }
-    case 'createClinicStaff': {
-      requireRole(caller, ['Admin'], 'create staff');
-      const p = parseJson(args.payloadJson);
-      const item = {
-        ...p,
-        id: randomUUID(),
-        clinicId: caller.clinicId,
-        authUserId: String(p.authUserId ?? randomUUID()),
-        isActive: p.isActive ?? true,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: item }));
-      return item;
-    }
     case 'listClinicPatients': {
-      requireRole(caller, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'list patients');
+      requireRole(caller, ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'list patients');
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_PATIENT'),

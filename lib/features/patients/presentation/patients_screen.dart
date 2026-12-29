@@ -126,9 +126,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
-          if (role == ClinicRole.receptionist ||
-              role == ClinicRole.doctor ||
-              role == ClinicRole.admin) ...[
+          if (role == ClinicRole.receptionist || role == ClinicRole.doctor) ...[
             VeayosSectionCard(
               title: 'Register New Patient',
               child: Wrap(
