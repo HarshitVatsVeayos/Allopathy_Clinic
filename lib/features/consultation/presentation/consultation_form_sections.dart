@@ -94,6 +94,37 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
     };
   }
 
+  Widget _responsiveRow(
+    BuildContext context,
+    List<(int flex, Widget child)> cells,
+  ) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 560) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < cells.length; i++) ...[
+                cells[i].$2,
+                if (i < cells.length - 1)
+                  const SizedBox(height: VeayosSpace.s3),
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < cells.length; i++) ...[
+              Expanded(flex: cells[i].$1, child: cells[i].$2),
+              if (i < cells.length - 1) const SizedBox(width: VeayosSpace.s3),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildComplaints(ConsultationDraft d, bool isFree) {
     return VeayosSectionCard(
       title: 'Complaints',
@@ -104,72 +135,79 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
               onChanged: (v) =>
                   widget.onDraftChanged(d.copyWith(complaintsFreeText: v)),
             )
-          : Column(
-              children: [
-                Wrap(
-                  spacing: VeayosSpace.s3,
-                  runSpacing: VeayosSpace.s3,
-                  children: [
-                    SizedBox(
-                      width: 260,
-                      child: VeayosField(
+          : Builder(
+              builder: (context) => Column(
+                children: [
+                  _responsiveRow(context, [
+                    (
+                      3,
+                      VeayosField(
                         label: 'Chief complaint',
+                        hint: 'e.g. Fever with dry cough',
                         value: d.chiefComplaint,
                         onChanged: (v) => widget.onDraftChanged(
                           d.copyWith(chiefComplaint: v),
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: 140,
-                      child: VeayosField(
+                    (
+                      1,
+                      VeayosField(
                         label: 'Onset',
+                        hint: '3 days ago',
                         value: d.onset,
                         onChanged: (v) =>
                             widget.onDraftChanged(d.copyWith(onset: v)),
                       ),
                     ),
-                    SizedBox(
-                      width: 130,
-                      child: VeayosField(
-                        label: 'Duration',
-                        value: d.duration,
-                        onChanged: (v) =>
-                            widget.onDraftChanged(d.copyWith(duration: v)),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 130,
-                      child: VeayosField(
+                    (
+                      1,
+                      VeayosField(
                         label: 'Severity',
+                        hint: 'Moderate',
                         value: d.severity,
                         onChanged: (v) =>
                             widget.onDraftChanged(d.copyWith(severity: v)),
                       ),
                     ),
-                    SizedBox(
-                      width: 210,
-                      child: VeayosField(
+                  ]),
+                  const SizedBox(height: VeayosSpace.s3),
+                  _responsiveRow(context, [
+                    (
+                      1,
+                      VeayosField(
+                        label: 'Duration',
+                        hint: '3 days',
+                        value: d.duration,
+                        onChanged: (v) =>
+                            widget.onDraftChanged(d.copyWith(duration: v)),
+                      ),
+                    ),
+                    (
+                      2,
+                      VeayosField(
                         label: 'Aggravated by',
+                        hint: 'Cold air, night',
                         value: d.aggravatingFactors,
                         onChanged: (v) => widget.onDraftChanged(
                           d.copyWith(aggravatingFactors: v),
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: 210,
-                      child: VeayosField(
+                    (
+                      2,
+                      VeayosField(
                         label: 'Relieved by',
+                        hint: 'Warm fluids, rest',
                         value: d.relievingFactors,
                         onChanged: (v) => widget.onDraftChanged(
                           d.copyWith(relievingFactors: v),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
+                  ]),
+                ],
+              ),
             ),
     );
   }
@@ -239,73 +277,85 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
             const SizedBox(height: VeayosSpace.s3),
           ],
           if (!isFree) ...[
-            Wrap(
-              spacing: VeayosSpace.s2,
-              runSpacing: VeayosSpace.s2,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                SizedBox(
-                  width: 95,
-                  child: VeayosField(
-                    label: 'BP Sys',
-                    isNumeric: true,
-                    onChanged: (v) => _sys = v,
+            Builder(
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _responsiveRow(context, [
+                    (
+                      1,
+                      VeayosField(
+                        label: 'BP Sys',
+                        hint: '120',
+                        isNumeric: true,
+                        onChanged: (v) => _sys = v,
+                      ),
+                    ),
+                    (
+                      1,
+                      VeayosField(
+                        label: 'BP Dia',
+                        hint: '80',
+                        isNumeric: true,
+                        onChanged: (v) => _dia = v,
+                      ),
+                    ),
+                    (
+                      1,
+                      VeayosField(
+                        label: 'Pulse',
+                        hint: '78',
+                        isNumeric: true,
+                        onChanged: (v) => _pulse = v,
+                      ),
+                    ),
+                    (
+                      1,
+                      VeayosField(
+                        label: 'Temp °F',
+                        hint: '98.6',
+                        isNumeric: true,
+                        onChanged: (v) => _temp = v,
+                      ),
+                    ),
+                    (
+                      1,
+                      VeayosField(
+                        label: 'SpO2 %',
+                        hint: '98',
+                        isNumeric: true,
+                        onChanged: (v) => _spo2 = v,
+                      ),
+                    ),
+                    (
+                      1,
+                      VeayosField(
+                        label: 'Weight kg',
+                        hint: '65',
+                        isNumeric: true,
+                        onChanged: (v) => _weight = v,
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: VeayosSpace.s2),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: VeayosButton(
+                      label: 'Add Reading',
+                      size: VeayosButtonSize.sm,
+                      variant: VeayosButtonVariant.secondary,
+                      onPressed: () => widget.onAddVitals(
+                        bpSystolic: int.tryParse(_sys.trim()),
+                        bpDiastolic: int.tryParse(_dia.trim()),
+                        pulseBpm: int.tryParse(_pulse.trim()),
+                        tempF: double.tryParse(_temp.trim()),
+                        spo2Pct: int.tryParse(_spo2.trim()),
+                        weightKg: double.tryParse(_weight.trim()),
+                      ),
+                    ),
                   ),
-                ),
-                SizedBox(
-                  width: 95,
-                  child: VeayosField(
-                    label: 'BP Dia',
-                    isNumeric: true,
-                    onChanged: (v) => _dia = v,
-                  ),
-                ),
-                SizedBox(
-                  width: 90,
-                  child: VeayosField(
-                    label: 'Pulse',
-                    isNumeric: true,
-                    onChanged: (v) => _pulse = v,
-                  ),
-                ),
-                SizedBox(
-                  width: 90,
-                  child: VeayosField(
-                    label: 'Temp °F',
-                    isNumeric: true,
-                    onChanged: (v) => _temp = v,
-                  ),
-                ),
-                SizedBox(
-                  width: 85,
-                  child: VeayosField(
-                    label: 'SpO2 %',
-                    isNumeric: true,
-                    onChanged: (v) => _spo2 = v,
-                  ),
-                ),
-                SizedBox(
-                  width: 90,
-                  child: VeayosField(
-                    label: 'Weight kg',
-                    isNumeric: true,
-                    onChanged: (v) => _weight = v,
-                  ),
-                ),
-                VeayosButton(
-                  label: 'Add Reading',
-                  size: VeayosButtonSize.sm,
-                  variant: VeayosButtonVariant.secondary,
-                  onPressed: () => widget.onAddVitals(
-                    bpSystolic: int.tryParse(_sys.trim()),
-                    bpDiastolic: int.tryParse(_dia.trim()),
-                    pulseBpm: int.tryParse(_pulse.trim()),
-                    tempF: double.tryParse(_temp.trim()),
-                    spo2Pct: int.tryParse(_spo2.trim()),
-                    weightKg: double.tryParse(_weight.trim()),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
@@ -329,22 +379,21 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: VeayosSpace.s3,
-            runSpacing: VeayosSpace.s3,
-            children: [
-              SizedBox(
-                width: 260,
-                child: VeayosField(
+          Builder(
+            builder: (context) => _responsiveRow(context, [
+              (
+                2,
+                VeayosField(
                   label: 'Diagnosis',
+                  hint: 'Provisional diagnosis',
                   value: d.diagnosisText,
                   onChanged: (v) =>
                       widget.onDraftChanged(d.copyWith(diagnosisText: v)),
                 ),
               ),
-              SizedBox(
-                width: 220,
-                child: VeayosField(
+              (
+                2,
+                VeayosField(
                   label: 'ICD-10 Search (User list only)',
                   value: d.icd10Code,
                   hint: widget.icd10Catalog.entries.isEmpty
@@ -356,9 +405,9 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
                   },
                 ),
               ),
-              SizedBox(
-                width: 170,
-                child: VeayosField(
+              (
+                1,
+                VeayosField(
                   label: 'Follow-up date',
                   value: d.followUpDate,
                   hint: 'YYYY-MM-DD',
@@ -367,7 +416,7 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
                       widget.onDraftChanged(d.copyWith(followUpDate: v)),
                 ),
               ),
-            ],
+            ]),
           ),
           if (icdMatches.isNotEmpty) ...[
             const SizedBox(height: VeayosSpace.s2),

@@ -181,6 +181,8 @@ class ConsultationScreen extends ConsumerWidget {
       currentComplaint: state.draft.noteMode == ConsultationNoteMode.freeText
           ? state.draft.complaintsFreeText
           : state.draft.chiefComplaint,
+      onAddAllergy: (allergen, severity) =>
+          ctrl.addPatientAllergy(allergen: allergen, severity: severity),
     );
 
     final centre = Column(
@@ -367,36 +369,122 @@ class _TabAndModeBar extends StatelessWidget {
       children: [
         Wrap(
           spacing: VeayosSpace.s1,
+          runSpacing: VeayosSpace.s1,
           children: [
             for (var i = 0; i < _labels.length; i++)
-              ChoiceChip(
-                label: Text(_labels[i]),
+              _TabPill(
+                label: _labels[i],
                 selected: selectedTab == i,
-                onSelected: (_) => onSelectTab(i),
+                onTap: () => onSelectTab(i),
               ),
           ],
         ),
-        SegmentedButton<ConsultationNoteMode>(
-          segments: [
-            ButtonSegment(
-              value: ConsultationNoteMode.structured,
-              label: Text(
-                'Structured',
-                style: VeayosTypography.caption.copyWith(color: c.textPrimary),
-              ),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: c.surfaceSunken,
+            borderRadius: BorderRadius.circular(VeayosRadius.md),
+            border: Border.all(
+              color: c.borderDefault,
+              width: VeayosStroke.hairline,
             ),
-            ButtonSegment(
-              value: ConsultationNoteMode.freeText,
-              label: Text(
-                'Free text',
-                style: VeayosTypography.caption.copyWith(color: c.textPrimary),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _ModeToggleChip(
+                label: 'Structured',
+                selected: noteMode == ConsultationNoteMode.structured,
+                onTap: () => onChangeMode(ConsultationNoteMode.structured),
               ),
-            ),
-          ],
-          selected: {noteMode},
-          onSelectionChanged: (set) => onChangeMode(set.first),
+              _ModeToggleChip(
+                label: 'Free text',
+                selected: noteMode == ConsultationNoteMode.freeText,
+                onTap: () => onChangeMode(ConsultationNoteMode.freeText),
+              ),
+            ],
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _TabPill extends StatelessWidget {
+  const _TabPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.veayosColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(VeayosRadius.md),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: VeayosSpace.s3,
+          vertical: VeayosSpace.s2,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? c.surfaceDefault : Colors.transparent,
+          borderRadius: BorderRadius.circular(VeayosRadius.md),
+          border: selected
+              ? Border.all(color: c.borderDefault, width: VeayosStroke.hairline)
+              : null,
+        ),
+        child: Text(
+          label,
+          style: VeayosTypography.bodySmall.copyWith(
+            color: selected ? c.textPrimary : c.textTertiary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeToggleChip extends StatelessWidget {
+  const _ModeToggleChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.veayosColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(VeayosRadius.sm),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: VeayosSpace.s3,
+          vertical: 5,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? c.surfaceDefault : Colors.transparent,
+          borderRadius: BorderRadius.circular(VeayosRadius.sm),
+        ),
+        child: Text(
+          label,
+          style: VeayosTypography.caption.copyWith(
+            color: selected ? c.textPrimary : c.textTertiary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
     );
   }
 }

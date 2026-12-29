@@ -33,12 +33,31 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
   bool _historyLoading = false;
   String? _actionError;
 
-  String _newUhid = '';
-  String _newName = '';
-  String _newAge = '';
-  String _newPhone = '';
-  String _newAddress = '';
-  String _newAbha = '';
+  final _uhidCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  final _ageCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _abhaCtrl = TextEditingController();
+  final _allergyCtrl = TextEditingController();
+  String _newSex = 'Female';
+  String _allergySeverity = 'Severe';
+
+  @override
+  void dispose() {
+    for (final ctrl in [
+      _uhidCtrl,
+      _nameCtrl,
+      _ageCtrl,
+      _phoneCtrl,
+      _addressCtrl,
+      _abhaCtrl,
+      _allergyCtrl,
+    ]) {
+      ctrl.dispose();
+    }
+    super.dispose();
+  }
 
   Future<void> _selectPatient(PatientModel p, ClinicRole role) async {
     setState(() {
@@ -60,36 +79,55 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
     }
   }
 
-  Future<void> _createPatient() async {
-    final age = int.tryParse(_newAge.trim());
+  Future<void> _createPatient(bool canRecordAllergy) async {
+    final uhid = _uhidCtrl.text.trim();
+    final name = _nameCtrl.text.trim();
+    final age = int.tryParse(_ageCtrl.text.trim());
+    final phone = _phoneCtrl.text.trim();
+    final address = _addressCtrl.text.trim();
+    final abha = _abhaCtrl.text.trim();
+    final allergen = _allergyCtrl.text.trim();
+
     // Why: Validate required demographics before sending to AppSync.
-    if (_newUhid.trim().isEmpty ||
-        _newName.trim().isEmpty ||
-        age == null ||
-        _newPhone.trim().isEmpty) {
+    if (uhid.isEmpty || name.isEmpty || age == null || phone.isEmpty) {
       setState(() => _actionError = 'UHID, name, age, and phone are required.');
       return;
     }
     setState(() => _actionError = null);
     try {
-      await ref
-          .read(patientRepositoryProvider)
-          .createPatient(
-            uhid: _newUhid.trim(),
-            name: _newName.trim(),
-            ageYears: age,
-            sex: 'Female',
-            phone: _newPhone.trim(),
-            address: _newAddress.trim(),
-            abhaNumber: _newAbha.trim(),
-          );
-      _newUhid = '';
-      _newName = '';
-      _newAge = '';
-      _newPhone = '';
-      _newAddress = '';
-      _newAbha = '';
+      final repo = ref.read(patientRepositoryProvider);
+      final created = await repo.createPatient(
+        uhid: uhid,
+        name: name,
+        ageYears: age,
+        sex: _newSex,
+        phone: phone,
+        address: address,
+        abhaNumber: abha,
+      );
+      if (canRecordAllergy && allergen.isNotEmpty) {
+        await repo.addAllergy(
+          patientId: created.id,
+          allergen: allergen,
+          type: 'Drug',
+          severity: _allergySeverity,
+        );
+      }
+      _uhidCtrl.clear();
+      _nameCtrl.clear();
+      _ageCtrl.clear();
+      _phoneCtrl.clear();
+      _addressCtrl.clear();
+      _abhaCtrl.clear();
+      _allergyCtrl.clear();
       ref.invalidate(patientListProvider);
+      if (mounted) {
+        await _selectPatient(
+          created,
+          ref.read(authControllerProvider).valueOrNull?.role ??
+              ClinicRole.receptionist,
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
     }
@@ -130,70 +168,231 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
           if (role == ClinicRole.receptionist || role == ClinicRole.doctor) ...[
             VeayosSectionCard(
               title: 'Register New Patient',
-              child: Wrap(
-                spacing: VeayosSpace.s3,
-                runSpacing: VeayosSpace.s3,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  SizedBox(
-                    width: 130,
-                    child: VeayosField(
-                      label: 'UHID',
-                      hint: 'TEST-001',
-                      isNumeric: true,
-                      onChanged: (v) => _newUhid = v,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 200,
-                    child: VeayosField(
-                      label: 'Full Name',
-                      hint: 'Patient name',
-                      onChanged: (v) => _newName = v,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 90,
-                    child: VeayosField(
-                      label: 'Age',
-                      hint: '34',
-                      isNumeric: true,
-                      onChanged: (v) => _newAge = v,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 150,
-                    child: VeayosField(
-                      label: 'Phone',
-                      hint: '9000000001',
-                      isNumeric: true,
-                      onChanged: (v) => _newPhone = v,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 180,
-                    child: VeayosField(
-                      label: 'Address',
-                      hint: 'City / Locality',
-                      onChanged: (v) => _newAddress = v,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 170,
-                    child: VeayosField(
-                      label: 'ABHA (Optional)',
-                      hint: '99-0000-0000-0001',
-                      isNumeric: true,
-                      onChanged: (v) => _newAbha = v,
-                    ),
-                  ),
-                  VeayosButton(
-                    label: 'Save Patient',
-                    onPressed: conn == VeayosConnectionState.offline
-                        ? null
-                        : _createPatient,
-                  ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 680;
+                  Widget rowOrWrap(List<(int flex, Widget child)> cells) {
+                    if (!wide) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < cells.length; i++) ...[
+                            cells[i].$2,
+                            if (i < cells.length - 1)
+                              const SizedBox(height: VeayosSpace.s3),
+                          ],
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (var i = 0; i < cells.length; i++) ...[
+                          Expanded(flex: cells[i].$1, child: cells[i].$2),
+                          if (i < cells.length - 1)
+                            const SizedBox(width: VeayosSpace.s3),
+                        ],
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      rowOrWrap([
+                        (
+                          2,
+                          VeayosField(
+                            label: 'UHID',
+                            hint: 'TEST-001',
+                            isNumeric: true,
+                            controller: _uhidCtrl,
+                          ),
+                        ),
+                        (
+                          3,
+                          VeayosField(
+                            label: 'Full Name',
+                            hint: 'Patient name',
+                            controller: _nameCtrl,
+                          ),
+                        ),
+                        (
+                          1,
+                          VeayosField(
+                            label: 'Age',
+                            hint: '34',
+                            isNumeric: true,
+                            controller: _ageCtrl,
+                          ),
+                        ),
+                        (
+                          2,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Sex',
+                                style: VeayosTypography.label.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: VeayosSpace.s1),
+                              SizedBox(
+                                height: VeayosSize.controlMd,
+                                child: DropdownButtonFormField<String>(
+                                  value: _newSex,
+                                  isDense: true,
+                                  decoration: InputDecoration(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: VeayosSpace.s3,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        VeayosRadius.md,
+                                      ),
+                                    ),
+                                  ),
+                                  items: const ['Female', 'Male', 'Other']
+                                      .map(
+                                        (s) => DropdownMenuItem(
+                                          value: s,
+                                          child: Text(s),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (v) {
+                                    if (v != null) setState(() => _newSex = v);
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        (
+                          2,
+                          VeayosField(
+                            label: 'Phone',
+                            hint: '9000000001',
+                            isNumeric: true,
+                            controller: _phoneCtrl,
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: VeayosSpace.s3),
+                      rowOrWrap([
+                        (
+                          3,
+                          VeayosField(
+                            label: 'Address',
+                            hint: 'City / Locality',
+                            controller: _addressCtrl,
+                          ),
+                        ),
+                        (
+                          2,
+                          VeayosField(
+                            label: 'ABHA (Optional)',
+                            hint: '99-0000-0000-0001',
+                            isNumeric: true,
+                            controller: _abhaCtrl,
+                          ),
+                        ),
+                      ]),
+                      const SizedBox(height: VeayosSpace.s3),
+                      if (isClinical)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: VeayosField(
+                                label: 'Known Allergy (Leave blank if none)',
+                                hint: 'e.g. Penicillin, Sulfa',
+                                controller: _allergyCtrl,
+                              ),
+                            ),
+                            const SizedBox(width: VeayosSpace.s3),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Severity',
+                                    style: VeayosTypography.label.copyWith(
+                                      color: c.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: VeayosSpace.s1),
+                                  SizedBox(
+                                    height: VeayosSize.controlMd,
+                                    child: DropdownButtonFormField<String>(
+                                      value: _allergySeverity,
+                                      isDense: true,
+                                      decoration: InputDecoration(
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: VeayosSpace.s3,
+                                            ),
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            VeayosRadius.md,
+                                          ),
+                                        ),
+                                      ),
+                                      items:
+                                          const ['Mild', 'Moderate', 'Severe']
+                                              .map(
+                                                (s) => DropdownMenuItem(
+                                                  value: s,
+                                                  child: Text(s),
+                                                ),
+                                              )
+                                              .toList(),
+                                      onChanged: (v) {
+                                        if (v != null) {
+                                          setState(() => _allergySeverity = v);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: VeayosSpace.s3),
+                            VeayosButton(
+                              label: 'Save Patient',
+                              onPressed: conn == VeayosConnectionState.offline
+                                  ? null
+                                  : () => _createPatient(isClinical),
+                            ),
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Allergies & clinical conditions are recorded by Nurse or Doctor on the patient chart.',
+                                style: VeayosTypography.caption.copyWith(
+                                  color: c.textTertiary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: VeayosSpace.s3),
+                            VeayosButton(
+                              label: 'Save Patient',
+                              onPressed: conn == VeayosConnectionState.offline
+                                  ? null
+                                  : () => _createPatient(false),
+                            ),
+                          ],
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: VeayosSpace.s4),

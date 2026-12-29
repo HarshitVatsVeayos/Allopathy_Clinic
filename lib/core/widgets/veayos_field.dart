@@ -38,6 +38,8 @@ class VeayosField extends StatelessWidget {
     this.errorText,
     this.state = VeayosFieldState.normal,
     this.isNumeric = false,
+    this.obscureText = false,
+    this.suffix,
     this.controller,
     this.focusNode,
     this.onSubmitted,
@@ -51,6 +53,8 @@ class VeayosField extends StatelessWidget {
   final String? errorText;
   final VeayosFieldState state;
   final bool isNumeric;
+  final bool obscureText;
+  final Widget? suffix;
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final ValueChanged<String>? onSubmitted;
@@ -114,6 +118,7 @@ class VeayosField extends StatelessWidget {
                     ? TextFormField(
                         controller: controller,
                         focusNode: focusNode,
+                        obscureText: obscureText,
                         initialValue: controller == null ? value : null,
                         onChanged: onChanged,
                         onFieldSubmitted: onSubmitted,
@@ -138,6 +143,7 @@ class VeayosField extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
               ),
+              if (suffix != null) suffix!,
               if (unit != null) ...[
                 const SizedBox(width: VeayosSpace.s2),
                 Text(

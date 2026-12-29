@@ -25,6 +25,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String _password = '';
   String? _validationError;
 
+  bool _obscurePassword = true;
+
+  String _formatSignInError(Object? raw) {
+    if (raw == null) return '';
+    final text = raw.toString();
+    if (text.contains('Incorrect username or password') ||
+        text.contains('NotAuthorized')) {
+      return 'Incorrect email or password.';
+    }
+    if (text.contains('UserNotFound')) {
+      return 'No staff account found for this email.';
+    }
+    if (text.contains('Network') || text.contains('SocketException')) {
+      return 'Network unavailable. Check your internet connection and try again.';
+    }
+    final match = RegExp(r'"message":\s*"([^"]+)"').firstMatch(text);
+    return match?.group(1) ?? text;
+  }
+
   void _submit() {
     // Why: Prevent empty network calls and give clear inline feedback before Cognito sign-in.
     if (_email.trim().isEmpty || _password.isEmpty) {
@@ -43,14 +62,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final authState = ref.watch(authControllerProvider);
     final conn = ref.watch(connectivityProvider);
     final isLoading = authState.isLoading;
-    final serverError = authState.hasError ? authState.error.toString() : null;
+    final serverError = authState.hasError
+        ? _formatSignInError(authState.error)
+        : null;
 
     return Scaffold(
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(VeayosSpace.s6),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(VeayosSpace.s6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
             child: VeayosSectionCard(
               title: 'VEAYOS Allopathy ClinicalOS',
               child: Column(
@@ -87,16 +108,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ],
                   VeayosField(
                     label: 'Email',
-                    hint: 'doctor@clinic.in',
+                    hint: 'doctor@clinic-a.veayos.test',
                     value: _email,
                     onChanged: (v) => _email = v,
+                    onSubmitted: (_) => _submit(),
                   ),
                   const SizedBox(height: VeayosSpace.s3),
                   VeayosField(
                     label: 'Password',
                     hint: 'Enter password',
                     value: _password,
+                    obscureText: _obscurePassword,
+                    suffix: IconButton(
+                      tooltip: _obscurePassword
+                          ? 'Show password'
+                          : 'Hide password',
+                      iconSize: VeayosSize.iconSm,
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: c.textTertiary,
+                      ),
+                    ),
                     onChanged: (v) => _password = v,
+                    onSubmitted: (_) => _submit(),
                   ),
                   const SizedBox(height: VeayosSpace.s5),
                   VeayosButton(

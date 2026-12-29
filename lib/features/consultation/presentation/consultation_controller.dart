@@ -170,6 +170,29 @@ class ConsultationController extends StateNotifier<ConsultationState> {
   void toggleAiEnabled(bool enabled) =>
       state = state.copyWith(aiEnabled: enabled);
 
+  /// Records an allergy on the patient's chart directly from Consultation and refreshes history.
+  Future<void> addPatientAllergy({
+    required String allergen,
+    String type = 'Drug',
+    String severity = 'Severe',
+  }) async {
+    final trimmed = allergen.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      final repo = _ref.read(patientRepositoryProvider);
+      await repo.addAllergy(
+        patientId: patientId,
+        allergen: trimmed,
+        type: type,
+        severity: severity,
+      );
+      final refreshed = await repo.getClinicalHistory(patientId);
+      state = state.copyWith(history: refreshed, clearError: true);
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+    }
+  }
+
   /// Toggles a medicine as a doctor favourite and persists in encrypted local storage.
   Future<void> toggleFavouriteMedicine(String medicineId) async {
     final next = {...state.favouriteMedicineIds};

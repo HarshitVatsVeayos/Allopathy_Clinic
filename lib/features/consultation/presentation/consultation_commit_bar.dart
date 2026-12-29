@@ -57,6 +57,7 @@ class ConsultationCommitBar extends StatelessWidget {
     };
 
     return Container(
+      width: double.infinity,
       constraints: const BoxConstraints(minHeight: VeayosSize.topbar + 4),
       padding: const EdgeInsets.symmetric(
         horizontal: VeayosSpace.s5,
@@ -68,13 +69,9 @@ class ConsultationCommitBar extends StatelessWidget {
           top: BorderSide(color: c.borderDefault, width: VeayosStroke.hairline),
         ),
       ),
-      child: Wrap(
-        spacing: VeayosSpace.s3,
-        runSpacing: VeayosSpace.s2,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final statusWidget = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
@@ -86,13 +83,19 @@ class ConsultationCommitBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: VeayosSpace.s2),
-              Text(
-                statusText,
-                style: VeayosTypography.label.copyWith(color: c.textSecondary),
+              Flexible(
+                child: Text(
+                  statusText,
+                  style: VeayosTypography.label.copyWith(
+                    color: c.textSecondary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
-          ),
-          Wrap(
+          );
+
+          final actionsWidget = Wrap(
             spacing: VeayosSpace.s2,
             runSpacing: VeayosSpace.s2,
             children: [
@@ -113,8 +116,26 @@ class ConsultationCommitBar extends StatelessWidget {
                 onPressed: isSigned ? null : onSignAndPrint,
               ),
             ],
-          ),
-        ],
+          );
+
+          if (constraints.maxWidth < 640) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                statusWidget,
+                const SizedBox(height: VeayosSpace.s2),
+                Align(alignment: Alignment.centerRight, child: actionsWidget),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: statusWidget),
+              const SizedBox(width: VeayosSpace.s3),
+              actionsWidget,
+            ],
+          );
+        },
       ),
     );
   }
