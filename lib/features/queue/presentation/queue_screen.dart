@@ -1,11 +1,13 @@
 // File: lib/features/queue/presentation/queue_screen.dart
-// Purpose: S3 Reception, Appointments, and Live OPD Queue Board screen.
+// Purpose: S3 Reception: appointment booking, walk-ins, check-in, live queue, and follow-ups.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/connectivity_provider.dart';
+import '../../../core/theme/veayos_theme.dart';
 import '../../../core/theme/veayos_tokens.dart';
+import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
@@ -13,7 +15,7 @@ import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
 import '../data/queue_repository.dart';
 
-/// Live OPD queue and token booking screen (`S3`).
+/// Reception, appointment booking, check-in, live queue, and follow-ups screen (`S3`).
 class QueueScreen extends ConsumerStatefulWidget {
   /// Creates a [QueueScreen].
   const QueueScreen({super.key});
@@ -25,10 +27,14 @@ class QueueScreen extends ConsumerStatefulWidget {
 class _QueueScreenState extends ConsumerState<QueueScreen> {
   String _selectedPatientId = '';
   String _statusFilter = 'All';
+  String _apptDate = '2026-12-30T10:00:00Z';
+  String _apptReason = '';
+  bool _isFollowUp = false;
   String? _errorText;
 
-  Future<void> _issueToken() async {
-    if (_selectedPatientId.isEmpty) {
+  Future<void> _issueToken([String? patientIdOverride]) async {
+    final pid = patientIdOverride ?? _selectedPatientId;
+    if (pid.isEmpty) {
       setState(() => _errorText = 'Select a patient first.');
       return;
     }
@@ -36,11 +42,33 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     try {
       await ref
           .read(queueRepositoryProvider)
-          .createToken(
+          .createToken(patientId: pid, doctorId: 'clinic-doctor');
+      ref.invalidate(queueListProvider);
+    } catch (e) {
+      if (mounted) setState(() => _errorText = e.toString());
+    }
+  }
+
+  Future<void> _bookAppointment() async {
+    if (_selectedPatientId.isEmpty) {
+      setState(() => _errorText = 'Select a patient first.');
+      return;
+    }
+    setState(() => _errorText = null);
+    try {
+      final reason = _isFollowUp
+          ? 'Follow-up: ${_apptReason.trim()}'
+          : _apptReason.trim();
+      await ref
+          .read(queueRepositoryProvider)
+          .createAppointment(
             patientId: _selectedPatientId,
             doctorId: 'clinic-doctor',
+            scheduledAt: _apptDate.trim(),
+            reason: reason,
           );
-      ref.invalidate(queueListProvider);
+      _apptReason = '';
+      ref.invalidate(appointmentListProvider);
     } catch (e) {
       if (mounted) setState(() => _errorText = e.toString());
     }
@@ -60,12 +88,14 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.veayosColors;
     final conn = ref.watch(connectivityProvider);
     final role =
         ref.watch(authControllerProvider).valueOrNull?.role ??
         ClinicRole.receptionist;
     final patients = ref.watch(patientListProvider).valueOrNull ?? [];
     final queueAsync = ref.watch(queueListProvider);
+    final apptsAsync = ref.watch(appointmentListProvider);
 
     final patientMap = {for (final p in patients) p.id: p};
     final items = (queueAsync.valueOrNull ?? []).where((q) {
@@ -80,7 +110,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
           severity: VeayosAlertSeverity.info,
           title: 'Queue access restricted',
           message:
-              'Receptionist, Nurse, and Doctor roles manage the live OPD queue.',
+              'Receptionist, Nurse, and Doctor roles manage appointments and queue.',
         ),
       );
     }
@@ -100,11 +130,11 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
           ],
           if (role == ClinicRole.receptionist || role == ClinicRole.doctor) ...[
             VeayosSectionCard(
-              title: 'Issue Walk-in Token (IST Date)',
+              title: 'Walk-in Token & Appointment Booking (Resets 00:00 IST)',
               child: Wrap(
                 spacing: VeayosSpace.s3,
                 runSpacing: VeayosSpace.s3,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
                   DropdownButton<String>(
                     value: _selectedPatientId.isEmpty
@@ -122,10 +152,39 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                         setState(() => _selectedPatientId = v ?? ''),
                   ),
                   VeayosButton(
-                    label: 'Issue Token',
+                    label: 'Walk-in Token',
                     onPressed: conn == VeayosConnectionState.offline
                         ? null
-                        : _issueToken,
+                        : () => _issueToken(),
+                  ),
+                  SizedBox(
+                    width: 190,
+                    child: VeayosField(
+                      label: 'Slot (ISO)',
+                      value: _apptDate,
+                      isNumeric: true,
+                      onChanged: (v) => _apptDate = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 170,
+                    child: VeayosField(
+                      label: 'Reason',
+                      hint: 'Fever / Review',
+                      onChanged: (v) => _apptReason = v,
+                    ),
+                  ),
+                  FilterChip(
+                    label: const Text('Follow-up'),
+                    selected: _isFollowUp,
+                    onSelected: (v) => setState(() => _isFollowUp = v),
+                  ),
+                  VeayosButton(
+                    label: 'Book Appointment',
+                    variant: VeayosButtonVariant.secondary,
+                    onPressed: conn == VeayosConnectionState.offline
+                        ? null
+                        : _bookAppointment,
                   ),
                 ],
               ),
@@ -159,8 +218,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                   ? queueAsync.error.toString()
                   : null,
               emptyTitle: 'Queue is empty',
-              emptyMessage:
-                  'Issue a token to add a patient to today’s IST queue.',
+              emptyMessage: 'Issue a walk-in token or check in an appointment.',
               onRetry: () => ref.invalidate(queueListProvider),
               child: Column(
                 children: [
@@ -178,13 +236,21 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                           ),
                         ),
                         const SizedBox(width: VeayosSpace.s2),
-                        if (q.status == 'Waiting')
+                        if (q.status == 'Waiting') ...[
                           VeayosButton(
                             label: 'In Consult',
                             size: VeayosButtonSize.sm,
                             variant: VeayosButtonVariant.secondary,
                             onPressed: () => _updateStatus(q.id, 'InConsult'),
                           ),
+                          const SizedBox(width: VeayosSpace.s1),
+                          VeayosButton(
+                            label: 'No-Show',
+                            size: VeayosButtonSize.sm,
+                            variant: VeayosButtonVariant.ghost,
+                            onPressed: () => _updateStatus(q.id, 'NoShow'),
+                          ),
+                        ],
                         if (q.status == 'InConsult')
                           VeayosButton(
                             label: 'Done',
@@ -196,6 +262,47 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                     ),
                     const SizedBox(height: VeayosSpace.s2),
                   ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: VeayosSpace.s4),
+          VeayosSectionCard(
+            title: 'Scheduled Appointments & Follow-ups',
+            child: VeayosStateView(
+              isLoading: apptsAsync.isLoading,
+              isEmpty: (apptsAsync.valueOrNull ?? []).isEmpty,
+              connectionState: conn,
+              errorMessage: apptsAsync.hasError
+                  ? apptsAsync.error.toString()
+                  : null,
+              emptyTitle: 'No appointments',
+              emptyMessage: 'Booked appointments and follow-ups appear here.',
+              onRetry: () => ref.invalidate(appointmentListProvider),
+              child: Column(
+                children: [
+                  for (final a in apptsAsync.valueOrNull ?? [])
+                    ListTile(
+                      title: Text(
+                        patientMap[a.patientId]?.name ?? a.patientId,
+                        style: VeayosTypography.bodySmall.copyWith(
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${a.scheduledAt} · ${a.reason ?? 'Consultation'}',
+                        style: VeayosTypography.caption.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      trailing: VeayosButton(
+                        label: 'Check In',
+                        size: VeayosButtonSize.sm,
+                        onPressed: conn == VeayosConnectionState.offline
+                            ? null
+                            : () => _issueToken(a.patientId),
+                      ),
+                    ),
                 ],
               ),
             ),

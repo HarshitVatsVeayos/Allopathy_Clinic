@@ -134,3 +134,8 @@ final queueRepositoryProvider = Provider<QueueRepository>(
 final queueListProvider = FutureProvider<List<QueueEntryModel>>(
   (ref) => ref.watch(queueRepositoryProvider).listQueue(),
 );
+
+/// Reactive clinic appointments & follow-ups provider.
+final appointmentListProvider = FutureProvider<List<AppointmentModel>>(
+  (ref) => ref.watch(queueRepositoryProvider).listAppointments(),
+);

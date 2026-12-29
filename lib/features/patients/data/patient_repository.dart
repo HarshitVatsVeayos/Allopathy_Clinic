@@ -25,7 +25,7 @@ abstract class PatientRepository {
     String? abhaNumber,
   });
 
-  /// Loads clinical history (Nurse & Doctor only).
+  /// Loads clinical history & visit timeline (Nurse & Doctor only).
   Future<PatientClinicalHistory> getClinicalHistory(String patientId);
 
   /// Adds an allergy (Nurse & Doctor only).
@@ -41,6 +41,21 @@ abstract class PatientRepository {
     required String patientId,
     required String conditionName,
     required String status,
+  });
+
+  /// Adds a family history item (Nurse & Doctor only).
+  Future<void> addFamilyHistory({
+    required String patientId,
+    required String relation,
+    required String condition,
+  });
+
+  /// Adds a current medicine item (Nurse & Doctor only).
+  Future<void> addCurrentMedicine({
+    required String patientId,
+    required String medicineName,
+    required String dose,
+    required String frequency,
   });
 }
 
@@ -120,6 +135,12 @@ class AmplifyPatientRepository implements PatientRepository {
       currentMedicines: (map['currentMedicines'] as List<dynamic>? ?? [])
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList(),
+      visits: (map['visits'] as List<dynamic>? ?? [])
+          .map(
+            (e) =>
+                VisitTimelineItem.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
+          .toList(),
     );
   }
 
@@ -160,6 +181,51 @@ class AmplifyPatientRepository implements PatientRepository {
           'patientId': patientId,
           'conditionName': conditionName,
           'status': status,
+        }),
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<void> addFamilyHistory({
+    required String patientId,
+    required String relation,
+    required String condition,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { addFamilyHistoryRecord(payloadJson: $p) }',
+      fieldName: 'addFamilyHistoryRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'relation': relation,
+          'condition': condition,
+        }),
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<void> addCurrentMedicine({
+    required String patientId,
+    required String medicineName,
+    required String dose,
+    required String frequency,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { addCurrentMedicineRecord(payloadJson: $p) }',
+      fieldName: 'addCurrentMedicineRecord',
+      variables: {
+        'p': jsonEncode({
+          'patientId': patientId,
+          'medicineName': medicineName,
+          'dose': dose,
+          'frequency': frequency,
+          'isActive': true,
         }),
       },
       isMutation: true,

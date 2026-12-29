@@ -142,17 +142,19 @@ export async function handleA4Operation(
       await verifyPatientInClinic(caller, patientId);
       const filter = 'clinicId = :c AND patientId = :p';
       const vals = { ':c': caller.clinicId, ':p': patientId };
-      const [allergies, conditions, family, medicines] = await Promise.all([
+      const [allergies, conditions, family, medicines, visits] = await Promise.all([
         doc.send(new ScanCommand({ TableName: tbl('TABLE_ALLERGY'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_CHRONIC_CONDITION'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_FAMILY_HISTORY'), FilterExpression: filter, ExpressionAttributeValues: vals })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_CURRENT_MEDICINE'), FilterExpression: filter, ExpressionAttributeValues: vals })),
+        doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT'), FilterExpression: filter, ExpressionAttributeValues: vals })),
       ]);
       return {
         allergies: allergies.Items ?? [],
         chronicConditions: conditions.Items ?? [],
         familyHistory: family.Items ?? [],
         currentMedicines: medicines.Items ?? [],
+        visits: visits.Items ?? [],
       };
     }
     case 'createAppointmentRecord': {

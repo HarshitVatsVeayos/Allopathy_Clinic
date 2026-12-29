@@ -1,5 +1,5 @@
 // File: lib/features/patients/domain/patient_models.dart
-// Purpose: Domain models for Patient demographics and clinical history items.
+// Purpose: Domain models for Patient demographics, clinical history, and visit timeline.
 
 /// Patient demographic record (identity fields may be DPDP-masked by the server).
 class PatientModel {
@@ -86,6 +86,34 @@ class ChronicConditionModel {
   final String status;
 }
 
+/// Visit summary item in the patient longitudinal timeline.
+class VisitTimelineItem {
+  /// Creates a [VisitTimelineItem].
+  const VisitTimelineItem({
+    required this.id,
+    required this.version,
+    required this.status,
+    required this.chiefComplaint,
+    required this.createdAt,
+  });
+
+  /// Parses a JSON map returned by the server.
+  factory VisitTimelineItem.fromJson(Map<String, dynamic> json) =>
+      VisitTimelineItem(
+        id: json['id'] as String? ?? '',
+        version: (json['version'] as num?)?.toInt() ?? 1,
+        status: json['status'] as String? ?? 'Draft',
+        chiefComplaint: json['chiefComplaint'] as String? ?? 'Consultation',
+        createdAt: json['createdAt'] as String? ?? '',
+      );
+
+  final String id;
+  final int version;
+  final String status;
+  final String chiefComplaint;
+  final String createdAt;
+}
+
 /// Clinical history bundle for Nurse and Doctor roles.
 class PatientClinicalHistory {
   /// Creates a [PatientClinicalHistory].
@@ -94,10 +122,12 @@ class PatientClinicalHistory {
     this.chronicConditions = const [],
     this.familyHistory = const [],
     this.currentMedicines = const [],
+    this.visits = const [],
   });
 
   final List<AllergyModel> allergies;
   final List<ChronicConditionModel> chronicConditions;
   final List<Map<String, dynamic>> familyHistory;
   final List<Map<String, dynamic>> currentMedicines;
+  final List<VisitTimelineItem> visits;
 }

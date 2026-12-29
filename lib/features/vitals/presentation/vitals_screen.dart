@@ -1,5 +1,5 @@
 // File: lib/features/vitals/presentation/vitals_screen.dart
-// Purpose: S4 Vitals entry and historical trends screen for Nurse and Doctor roles.
+// Purpose: S4 Vitals entry (with blood sugar + fasting/random/PP) and trend charts.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
+import '../../../core/widgets/veayos_trend_chart.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
@@ -14,7 +15,7 @@ import '../../patients/data/patient_repository.dart';
 import '../data/vitals_repository.dart';
 import '../domain/vitals_models.dart';
 
-/// Vitals entry and trend history screen (`S4`, Nurse & Doctor only).
+/// Vitals entry and trend charts screen (`S4`, Nurse & Doctor only).
 class VitalsScreen extends ConsumerStatefulWidget {
   /// Creates a [VitalsScreen].
   const VitalsScreen({super.key});
@@ -32,6 +33,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
   String _spo2 = '';
   String _weight = '';
   String _height = '';
+  String _sugar = '';
+  String _sugarType = 'Random';
 
   bool _loading = false;
   String? _error;
@@ -73,6 +76,8 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
             spo2Pct: int.tryParse(_spo2.trim()),
             weightKg: double.tryParse(_weight.trim()),
             heightCm: double.tryParse(_height.trim()),
+            bloodSugarMgDl: double.tryParse(_sugar.trim()),
+            sugarType: _sugarType,
           );
       await _loadHistory(_patientId);
     } catch (e) {
@@ -135,7 +140,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 SizedBox(
-                  width: 120,
+                  width: 115,
                   child: VeayosField(
                     label: 'BP Systolic',
                     unit: 'mmHg',
@@ -144,7 +149,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 120,
+                  width: 115,
                   child: VeayosField(
                     label: 'BP Diastolic',
                     unit: 'mmHg',
@@ -153,7 +158,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 105,
                   child: VeayosField(
                     label: 'Pulse',
                     unit: 'bpm',
@@ -162,7 +167,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 105,
                   child: VeayosField(
                     label: 'Temp',
                     unit: '°F',
@@ -171,7 +176,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 105,
                   child: VeayosField(
                     label: 'SpO2',
                     unit: '%',
@@ -180,7 +185,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 105,
                   child: VeayosField(
                     label: 'Weight',
                     unit: 'kg',
@@ -189,13 +194,31 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                   ),
                 ),
                 SizedBox(
-                  width: 110,
+                  width: 105,
                   child: VeayosField(
                     label: 'Height',
                     unit: 'cm',
                     isNumeric: true,
                     onChanged: (v) => _height = v,
                   ),
+                ),
+                SizedBox(
+                  width: 120,
+                  child: VeayosField(
+                    label: 'Blood Sugar',
+                    unit: 'mg/dL',
+                    isNumeric: true,
+                    onChanged: (v) => _sugar = v,
+                  ),
+                ),
+                DropdownButton<String>(
+                  value: _sugarType,
+                  items: const [
+                    DropdownMenuItem(value: 'Random', child: Text('Random')),
+                    DropdownMenuItem(value: 'Fasting', child: Text('Fasting')),
+                    DropdownMenuItem(value: 'PP', child: Text('PP')),
+                  ],
+                  onChanged: (v) => setState(() => _sugarType = v ?? 'Random'),
                 ),
                 VeayosButton(
                   label: 'Save Vitals',
@@ -208,7 +231,7 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
           ),
           const SizedBox(height: VeayosSpace.s4),
           VeayosSectionCard(
-            title: 'Latest & Historical Vitals',
+            title: 'Latest Vitals & Trend Charts',
             child: VeayosStateView(
               isLoading: _loading,
               isEmpty: latest == null,
@@ -239,9 +262,40 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
                           flagText: 'Fever',
                         ),
                         VeayosVitalsRow(
+                          label: 'Blood Sugar ($_sugarType)',
+                          value: latest.bloodSugarMgDl?.toString(),
+                          unit: 'mg/dL',
+                        ),
+                        VeayosVitalsRow(
                           label: 'BMI (Server)',
                           value: latest.bmi?.toString(),
                           unit: 'kg/m²',
+                        ),
+                        const SizedBox(height: VeayosSpace.s4),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: VeayosTrendChart(
+                                title: 'Systolic BP Trend',
+                                unit: 'mmHg',
+                                values: _history
+                                    .where((v) => v.bpSystolic != null)
+                                    .map((v) => v.bpSystolic!.toDouble())
+                                    .toList(),
+                              ),
+                            ),
+                            const SizedBox(width: VeayosSpace.s3),
+                            Expanded(
+                              child: VeayosTrendChart(
+                                title: 'Blood Sugar Trend',
+                                unit: 'mg/dL',
+                                values: _history
+                                    .where((v) => v.bloodSugarMgDl != null)
+                                    .map((v) => v.bloodSugarMgDl!)
+                                    .toList(),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

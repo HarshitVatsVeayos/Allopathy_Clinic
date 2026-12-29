@@ -1,5 +1,5 @@
 // File: lib/core/router/app_shell.dart
-// Purpose: 76px left nav rail and 64px top bar shell matching consultation HTML & variables.css.
+// Purpose: Responsive clinical shell with 76px nav rail on wide screens and bottom bar/drawer on phones.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +16,7 @@ import '../widgets/veayos_widgets.dart';
 /// Holds dark-mode preference across the app shell.
 final isDarkModeProvider = StateProvider<bool>((ref) => false);
 
-/// Persistent clinical shell with 76px brand nav rail and 64px top bar.
+/// Responsive clinical shell: 76px left nav rail on wide screens, bottom bar + drawer on phones.
 class AppShell extends ConsumerWidget {
   /// Creates an [AppShell].
   const AppShell({super.key, required this.child});
@@ -31,107 +31,141 @@ class AppShell extends ConsumerWidget {
     final isDark = ref.watch(isDarkModeProvider);
     final conn = ref.watch(connectivityProvider);
     final location = GoRouterState.of(context).matchedLocation;
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
 
     final navItems = _navItemsForRole(role);
+    final activeIndex = navItems.indexWhere(
+      (i) => location.startsWith(i.route),
+    );
 
     return Scaffold(
-      body: Row(
-        children: [
-          Container(
-            width: VeayosSize.nav,
-            color: c.surfaceBrand,
-            padding: const EdgeInsets.symmetric(vertical: VeayosSpace.s4),
-            child: Column(
-              children: [
-                Container(
-                  width: VeayosSize.controlLg,
-                  height: VeayosSize.controlLg,
-                  decoration: BoxDecoration(
-                    color: c.actionPrimary,
-                    borderRadius: BorderRadius.circular(VeayosRadius.lg),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'V',
-                    style: VeayosTypography.headingH3.copyWith(
-                      color: c.textOnBrand,
+      drawer: isWide
+          ? null
+          : Drawer(
+              backgroundColor: c.surfaceBrand,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    ListTile(
+                      title: Text(
+                        'VEAYOS ClinicalOS',
+                        style: VeayosTypography.headingH4.copyWith(
+                          color: c.textOnBrand,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${session?.clinicId ?? ''} · ${role.label}',
+                        style: VeayosTypography.caption.copyWith(
+                          color: c.textOnBrand,
+                        ),
+                      ),
                     ),
-                  ),
+                    for (final item in navItems)
+                      ListTile(
+                        leading: Icon(item.icon, color: c.textOnBrand),
+                        title: Text(
+                          item.label,
+                          style: VeayosTypography.bodySmall.copyWith(
+                            color: c.textOnBrand,
+                          ),
+                        ),
+                        selected: location.startsWith(item.route),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          context.go(item.route);
+                        },
+                      ),
+                    const Spacer(),
+                    ListTile(
+                      leading: Icon(Icons.logout, color: c.textOnBrand),
+                      title: Text(
+                        'Sign out',
+                        style: VeayosTypography.bodySmall.copyWith(
+                          color: c.textOnBrand,
+                        ),
+                      ),
+                      onTap: () =>
+                          ref.read(authControllerProvider.notifier).signOut(),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: VeayosSpace.s5),
+              ),
+            ),
+      bottomNavigationBar: isWide
+          ? null
+          : NavigationBar(
+              backgroundColor: c.surfaceDefault,
+              selectedIndex: activeIndex < 0 ? 0 : activeIndex,
+              onDestinationSelected: (idx) => context.go(navItems[idx].route),
+              destinations: [
                 for (final item in navItems)
-                  _NavButton(
-                    icon: item.icon,
+                  NavigationDestination(
+                    icon: Icon(item.icon),
                     label: item.label,
-                    active: location.startsWith(item.route),
-                    onTap: () => context.go(item.route),
                   ),
-                const Spacer(),
-                _NavButton(
-                  icon: Icons.logout,
-                  label: 'Sign out',
-                  active: false,
-                  onTap: () =>
-                      ref.read(authControllerProvider.notifier).signOut(),
-                ),
               ],
             ),
-          ),
+      body: Row(
+        children: [
+          if (isWide)
+            Container(
+              width: VeayosSize.nav,
+              color: c.surfaceBrand,
+              padding: const EdgeInsets.symmetric(vertical: VeayosSpace.s4),
+              child: Column(
+                children: [
+                  Container(
+                    width: VeayosSize.controlLg,
+                    height: VeayosSize.controlLg,
+                    decoration: BoxDecoration(
+                      color: c.actionPrimary,
+                      borderRadius: BorderRadius.circular(VeayosRadius.lg),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'V',
+                      style: VeayosTypography.headingH3.copyWith(
+                        color: c.textOnBrand,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: VeayosSpace.s5),
+                  for (final item in navItems)
+                    _NavButton(
+                      icon: item.icon,
+                      label: item.label,
+                      active: location.startsWith(item.route),
+                      onTap: () => context.go(item.route),
+                    ),
+                  const Spacer(),
+                  _NavButton(
+                    icon: Icons.logout,
+                    label: 'Sign out',
+                    active: false,
+                    onTap: () =>
+                        ref.read(authControllerProvider.notifier).signOut(),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: Column(
               children: [
-                Container(
-                  height: VeayosSize.topbar,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VeayosSpace.s5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.surfaceDefault,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: c.borderDefault,
-                        width: VeayosStroke.hairline,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'VEAYOS Allopathy ClinicalOS · ${session?.clinicId ?? ''}',
-                          style: VeayosTypography.headingH4.copyWith(
-                            color: c.textPrimary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      VeayosChip(
-                        label: conn == VeayosConnectionState.offline
-                            ? 'Offline'
-                            : 'Synced',
-                        tone: conn == VeayosConnectionState.offline
-                            ? VeayosChipTone.warning
-                            : VeayosChipTone.success,
-                        showDot: true,
-                      ),
-                      const SizedBox(width: VeayosSpace.s2),
-                      VeayosChip(label: role.label, tone: VeayosChipTone.brand),
-                      const SizedBox(width: VeayosSpace.s2),
-                      Switch(
-                        value: isDark,
-                        onChanged: (v) =>
-                            ref.read(isDarkModeProvider.notifier).state = v,
-                      ),
-                    ],
-                  ),
+                _TopBar(
+                  isWide: isWide,
+                  clinicId: session?.clinicId ?? '',
+                  role: role,
+                  isDark: isDark,
+                  onToggleDark: (v) =>
+                      ref.read(isDarkModeProvider.notifier).state = v,
                 ),
-                if (conn == VeayosConnectionState.offline)
-                  const Padding(
-                    padding: EdgeInsets.all(VeayosSpace.s3),
-                    child: VeayosConnectionBar(
-                      state: VeayosConnectionState.offline,
-                    ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VeayosSpace.s4,
+                    vertical: VeayosSpace.s2,
                   ),
+                  child: VeayosConnectionBar(state: conn),
+                ),
                 Expanded(child: child),
               ],
             ),
@@ -179,6 +213,61 @@ class AppShell extends ConsumerWidget {
       icon: Icons.palette_outlined,
     ));
     return items;
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.isWide,
+    required this.clinicId,
+    required this.role,
+    required this.isDark,
+    required this.onToggleDark,
+  });
+
+  final bool isWide;
+  final String clinicId;
+  final ClinicRole role;
+  final bool isDark;
+  final ValueChanged<bool> onToggleDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.veayosColors;
+    return Container(
+      height: VeayosSize.topbar,
+      padding: const EdgeInsets.symmetric(horizontal: VeayosSpace.s4),
+      decoration: BoxDecoration(
+        color: c.surfaceDefault,
+        border: Border(
+          bottom: BorderSide(
+            color: c.borderDefault,
+            width: VeayosStroke.hairline,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          if (!isWide)
+            Builder(
+              builder: (ctx) => IconButton(
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(ctx).openDrawer(),
+              ),
+            ),
+          Expanded(
+            child: Text(
+              'VEAYOS ClinicalOS · $clinicId',
+              style: VeayosTypography.headingH4.copyWith(color: c.textPrimary),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          VeayosChip(label: role.label, tone: VeayosChipTone.brand),
+          const SizedBox(width: VeayosSpace.s2),
+          Switch(value: isDark, onChanged: onToggleDark),
+        ],
+      ),
+    );
   }
 }
 

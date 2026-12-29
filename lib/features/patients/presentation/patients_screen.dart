@@ -1,5 +1,5 @@
 // File: lib/features/patients/presentation/patients_screen.dart
-// Purpose: S2 Patient Registration, Search, and Nurse/Doctor-only Clinical History screen.
+// Purpose: S2 Patient Registration, Search, and Nurse/Doctor-only Clinical History & Timeline screen.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +14,7 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/patient_repository.dart';
 import '../domain/patient_models.dart';
+import 'patient_history_panel.dart';
 
 /// Patient registration, search, and clinical history screen (`S2`).
 class PatientsScreen extends ConsumerStatefulWidget {
@@ -35,8 +36,8 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
   String _newName = '';
   String _newAge = '';
   String _newPhone = '';
-  String _newAllergen = '';
-  String _newCondition = '';
+  String _newAddress = '';
+  String _newAbha = '';
 
   Future<void> _selectPatient(PatientModel p, ClinicRole role) async {
     setState(() {
@@ -60,7 +61,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
 
   Future<void> _createPatient() async {
     final age = int.tryParse(_newAge.trim());
-    // Why: Validate required patient demographics before sending to AppSync.
+    // Why: Validate required demographics before sending to AppSync.
     if (_newUhid.trim().isEmpty ||
         _newName.trim().isEmpty ||
         age == null ||
@@ -78,47 +79,16 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
             ageYears: age,
             sex: 'Female',
             phone: _newPhone.trim(),
+            address: _newAddress.trim(),
+            abhaNumber: _newAbha.trim(),
           );
       _newUhid = '';
       _newName = '';
       _newAge = '';
       _newPhone = '';
+      _newAddress = '';
+      _newAbha = '';
       ref.invalidate(patientListProvider);
-    } catch (e) {
-      if (mounted) setState(() => _actionError = e.toString());
-    }
-  }
-
-  Future<void> _addAllergy(ClinicRole role) async {
-    if (_selected == null || _newAllergen.trim().isEmpty) return;
-    try {
-      await ref
-          .read(patientRepositoryProvider)
-          .addAllergy(
-            patientId: _selected!.id,
-            allergen: _newAllergen.trim(),
-            type: 'Drug',
-            severity: 'Severe',
-          );
-      _newAllergen = '';
-      await _selectPatient(_selected!, role);
-    } catch (e) {
-      if (mounted) setState(() => _actionError = e.toString());
-    }
-  }
-
-  Future<void> _addCondition(ClinicRole role) async {
-    if (_selected == null || _newCondition.trim().isEmpty) return;
-    try {
-      await ref
-          .read(patientRepositoryProvider)
-          .addChronicCondition(
-            patientId: _selected!.id,
-            conditionName: _newCondition.trim(),
-            status: 'Active',
-          );
-      _newCondition = '';
-      await _selectPatient(_selected!, role);
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
     }
@@ -167,7 +137,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                 crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
                   SizedBox(
-                    width: 140,
+                    width: 130,
                     child: VeayosField(
                       label: 'UHID',
                       hint: 'TEST-001',
@@ -176,7 +146,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                     ),
                   ),
                   SizedBox(
-                    width: 220,
+                    width: 200,
                     child: VeayosField(
                       label: 'Full Name',
                       hint: 'Patient name',
@@ -184,7 +154,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                     ),
                   ),
                   SizedBox(
-                    width: 100,
+                    width: 90,
                     child: VeayosField(
                       label: 'Age',
                       hint: '34',
@@ -193,12 +163,29 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                     ),
                   ),
                   SizedBox(
-                    width: 160,
+                    width: 150,
                     child: VeayosField(
                       label: 'Phone',
                       hint: '9000000001',
                       isNumeric: true,
                       onChanged: (v) => _newPhone = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 180,
+                    child: VeayosField(
+                      label: 'Address',
+                      hint: 'City / Locality',
+                      onChanged: (v) => _newAddress = v,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 170,
+                    child: VeayosField(
+                      label: 'ABHA (Optional)',
+                      hint: '99-0000-0000-0001',
+                      isNumeric: true,
+                      onChanged: (v) => _newAbha = v,
                     ),
                   ),
                   VeayosButton(
@@ -215,7 +202,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
           VeayosSectionCard(
             title: 'Patients',
             trailing: SizedBox(
-              width: 260,
+              width: 240,
               child: VeayosField(
                 label: 'Search',
                 hint: 'Name, UHID, phone',
@@ -282,59 +269,51 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
             ),
             if (isClinical) ...[
               const SizedBox(height: VeayosSpace.s4),
-              VeayosSectionCard(
-                title: 'Allergies & Chronic Conditions (Nurse / Doctor only)',
-                child: _historyLoading
-                    ? const CircularProgressIndicator()
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: VeayosSpace.s3,
-                            runSpacing: VeayosSpace.s3,
-                            crossAxisAlignment: WrapCrossAlignment.end,
-                            children: [
-                              SizedBox(
-                                width: 220,
-                                child: VeayosField(
-                                  label: 'Add Allergy',
-                                  hint: 'Penicillin',
-                                  onChanged: (v) => _newAllergen = v,
-                                ),
-                              ),
-                              VeayosButton(
-                                label: 'Add Allergy',
-                                onPressed: () => _addAllergy(role),
-                              ),
-                              SizedBox(
-                                width: 220,
-                                child: VeayosField(
-                                  label: 'Add Chronic Condition',
-                                  hint: 'Diabetes',
-                                  onChanged: (v) => _newCondition = v,
-                                ),
-                              ),
-                              VeayosButton(
-                                label: 'Add Condition',
-                                variant: VeayosButtonVariant.secondary,
-                                onPressed: () => _addCondition(role),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: VeayosSpace.s3),
-                          for (final cItem in _history?.chronicConditions ?? [])
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: VeayosSpace.s1,
-                              ),
-                              child: VeayosChip(
-                                label:
-                                    '${cItem.conditionName} (${cItem.status})',
-                                tone: VeayosChipTone.brand,
-                              ),
-                            ),
-                        ],
-                      ),
+              PatientHistoryPanel(
+                history: _history,
+                isLoading: _historyLoading,
+                onAddAllergy: (allergen) async {
+                  await ref
+                      .read(patientRepositoryProvider)
+                      .addAllergy(
+                        patientId: _selected!.id,
+                        allergen: allergen,
+                        type: 'Drug',
+                        severity: 'Severe',
+                      );
+                  await _selectPatient(_selected!, role);
+                },
+                onAddCondition: (cond) async {
+                  await ref
+                      .read(patientRepositoryProvider)
+                      .addChronicCondition(
+                        patientId: _selected!.id,
+                        conditionName: cond,
+                        status: 'Active',
+                      );
+                  await _selectPatient(_selected!, role);
+                },
+                onAddFamilyHistory: (rel, cond) async {
+                  await ref
+                      .read(patientRepositoryProvider)
+                      .addFamilyHistory(
+                        patientId: _selected!.id,
+                        relation: rel,
+                        condition: cond,
+                      );
+                  await _selectPatient(_selected!, role);
+                },
+                onAddCurrentMedicine: (med, dose) async {
+                  await ref
+                      .read(patientRepositoryProvider)
+                      .addCurrentMedicine(
+                        patientId: _selected!.id,
+                        medicineName: med,
+                        dose: dose,
+                        frequency: '1-0-1',
+                      );
+                  await _selectPatient(_selected!, role);
+                },
               ),
             ],
           ],

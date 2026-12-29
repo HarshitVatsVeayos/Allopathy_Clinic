@@ -22,6 +22,7 @@ abstract class VitalsRepository {
     double? weightKg,
     double? heightCm,
     double? bloodSugarMgDl,
+    String? sugarType,
   });
 
   /// Lists historical vitals for a patient (Nurse or Doctor only).
@@ -46,6 +47,7 @@ class AmplifyVitalsRepository implements VitalsRepository {
     double? weightKg,
     double? heightCm,
     double? bloodSugarMgDl,
+    String? sugarType,
   }) async {
     final data = await _amplify.executeGraphQL(
       document:
@@ -62,6 +64,7 @@ class AmplifyVitalsRepository implements VitalsRepository {
           if (weightKg != null) 'weightKg': weightKg,
           if (heightCm != null) 'heightCm': heightCm,
           if (bloodSugarMgDl != null) 'bloodSugarMgDl': bloodSugarMgDl,
+          if (sugarType != null) 'sugarType': sugarType,
         }),
       },
       isMutation: true,

@@ -36,6 +36,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   String _staffName = '';
   String _staffEmail = '';
   String _staffRole = 'Nurse';
+  String _auditOutcomeFilter = 'All';
 
   @override
   void initState() {
@@ -229,10 +230,29 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             ),
             const SizedBox(height: VeayosSpace.s4),
             VeayosSectionCard(
-              title: 'Audit Log (${_audits.length} — No PII/PHI)',
+              title: 'Audit Log (${_audits.length} — Read-only, No PII/PHI)',
+              trailing: Wrap(
+                spacing: VeayosSpace.s2,
+                children: [
+                  for (final f in ['All', 'Allowed', 'Denied'])
+                    ChoiceChip(
+                      label: Text(f),
+                      selected: _auditOutcomeFilter == f,
+                      onSelected: (_) =>
+                          setState(() => _auditOutcomeFilter = f),
+                    ),
+                ],
+              ),
               child: Column(
                 children: [
-                  for (final a in _audits.take(25))
+                  for (final a
+                      in _audits
+                          .where(
+                            (e) =>
+                                _auditOutcomeFilter == 'All' ||
+                                e.outcome == _auditOutcomeFilter,
+                          )
+                          .take(25))
                     ListTile(
                       leading: VeayosChip(
                         label: a.outcome,
