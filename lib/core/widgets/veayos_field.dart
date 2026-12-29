@@ -1,0 +1,154 @@
+// File: lib/core/widgets/veayos_field.dart
+// Purpose: Design-system form Field supporting normal, focused, error, readonly, and disabled states.
+
+import 'package:flutter/material.dart';
+
+import '../theme/veayos_theme.dart';
+import '../theme/veayos_tokens.dart';
+import '../theme/veayos_typography.dart';
+
+/// Visual state for [VeayosField].
+enum VeayosFieldState {
+  /// Editable default field.
+  normal,
+
+  /// Highlighted keyboard-focused field.
+  focused,
+
+  /// Validation error state.
+  error,
+
+  /// Read-only synced or calculated field.
+  readonly,
+
+  /// Disabled field.
+  disabled,
+}
+
+/// Standardized input field using VEAYOS typography and border tokens.
+class VeayosField extends StatelessWidget {
+  /// Creates a [VeayosField].
+  /// Set [isNumeric] to true for vitals, doses, amounts, and tokens so digits align in columns.
+  const VeayosField({
+    super.key,
+    required this.label,
+    this.value = '',
+    this.hint,
+    this.unit,
+    this.errorText,
+    this.state = VeayosFieldState.normal,
+    this.isNumeric = false,
+    this.onChanged,
+  });
+
+  final String label;
+  final String value;
+  final String? hint;
+  final String? unit;
+  final String? errorText;
+  final VeayosFieldState state;
+  final bool isNumeric;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.veayosColors;
+    final isEditable =
+        state == VeayosFieldState.normal ||
+        state == VeayosFieldState.focused ||
+        state == VeayosFieldState.error;
+
+    final Color bg = switch (state) {
+      VeayosFieldState.disabled => c.surfaceDisabled,
+      VeayosFieldState.readonly => c.surfaceSunken,
+      _ => c.surfaceDefault,
+    };
+
+    final Color borderColor = switch (state) {
+      VeayosFieldState.focused => c.borderFocus,
+      VeayosFieldState.error => c.borderCritical,
+      _ => c.borderDefault,
+    };
+
+    final double borderWidth =
+        (state == VeayosFieldState.focused || state == VeayosFieldState.error)
+        ? VeayosStroke.focus
+        : VeayosStroke.hairline;
+
+    final TextStyle valueStyle =
+        (isNumeric ? VeayosTypography.dataDefault : VeayosTypography.bodySmall)
+            .copyWith(
+              color: state == VeayosFieldState.disabled
+                  ? c.textDisabled
+                  : c.textPrimary,
+            );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: VeayosTypography.label.copyWith(color: c.textSecondary),
+        ),
+        const SizedBox(height: VeayosSpace.s1),
+        Container(
+          height: VeayosSize.controlMd,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(VeayosRadius.md),
+            border: Border.all(color: borderColor, width: borderWidth),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: VeayosSpace.s3),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            children: [
+              Expanded(
+                child: isEditable && onChanged != null
+                    ? TextFormField(
+                        initialValue: value,
+                        onChanged: onChanged,
+                        style: valueStyle,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          border: InputBorder.none,
+                          hintText: hint,
+                          hintStyle: VeayosTypography.bodySmall.copyWith(
+                            color: c.textTertiary,
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      )
+                    : Text(
+                        value.isEmpty ? (hint ?? '') : value,
+                        style: value.isEmpty
+                            ? VeayosTypography.bodySmall.copyWith(
+                                color: c.textTertiary,
+                              )
+                            : valueStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
+              if (unit != null) ...[
+                const SizedBox(width: VeayosSpace.s2),
+                Text(
+                  unit!,
+                  style: VeayosTypography.caption.copyWith(
+                    color: c.textTertiary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (state == VeayosFieldState.error && errorText != null) ...[
+          const SizedBox(height: VeayosSpace.s1),
+          Text(
+            errorText!,
+            style: VeayosTypography.caption.copyWith(color: c.textCritical),
+          ),
+        ],
+      ],
+    );
+  }
+}
