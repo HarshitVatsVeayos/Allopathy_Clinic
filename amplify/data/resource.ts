@@ -446,6 +446,55 @@ const schema = a
       .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
+    // Lab partner imports use shared ClinicalOpsLambdaDs JS resolver to stay under AppSync stack limits.
+    importLabPartnerResults: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
+
+    listClinicLabImports: a
+      .query()
+      .arguments({ matchStatus: a.string(), branchId: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
+
+    resolveLabPartnerImport: a
+      .mutation()
+      .arguments({ importId: a.id().required(), labOrderId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
+
+    rejectLabPartnerImport: a
+      .mutation()
+      .arguments({ importId: a.id().required(), reason: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
+
     listClinicStockBatches: a
       .query()
       .arguments({ medicineId: a.id(), branchId: a.string() })

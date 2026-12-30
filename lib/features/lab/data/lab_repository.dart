@@ -12,6 +12,7 @@ import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/lab_models.dart';
+import '../domain/lab_partner_models.dart';
 
 /// Contract for Lab orders, private PDF/JPEG/PNG report uploads, and clinical results.
 abstract class LabRepository {
@@ -71,6 +72,28 @@ abstract class LabRepository {
 
   /// Downloads private report bytes from a pre-signed `GET` URL.
   Future<Uint8List> downloadReportBytes(String viewUrl);
+
+  /// Imports TEST CSV or JSON partner lab results, matching open orders or holding unmatched rows.
+  Future<LabImportBatchSummary> importPartnerResults({
+    required LabPartnerImportFormat format,
+    required String rawPayload,
+    String? partnerCode,
+  });
+
+  /// Lists clinic/branch partner import rows (optionally filtered by [matchStatus]).
+  Future<List<LabImportRowModel>> listLabImports({String? matchStatus});
+
+  /// Manually matches a held partner result to an open same-branch [LabOrderModel].
+  Future<LabImportRowModel> resolveLabImport({
+    required String importId,
+    required String labOrderId,
+  });
+
+  /// Rejects a held partner import row without recording a clinical result.
+  Future<LabImportRowModel> rejectLabImport({
+    required String importId,
+    String? reason,
+  });
 }
 
 /// Amplify AppSync + pre-signed S3 implementation of [LabRepository].
@@ -273,6 +296,86 @@ class AmplifyLabRepository implements LabRepository {
     }
     return resp.bodyBytes;
   }
+
+  @override
+  Future<LabImportBatchSummary> importPartnerResults({
+    required LabPartnerImportFormat format,
+    required String rawPayload,
+    String? partnerCode,
+  }) async {
+    final branchId = _readBranchId?.call();
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }',
+      fieldName: 'importLabPartnerResults',
+      variables: {
+        'p': jsonEncode({
+          'format': format.apiValue,
+          'rawPayload': rawPayload,
+          if (partnerCode != null && partnerCode.trim().isNotEmpty)
+            'partnerCode': partnerCode.trim(),
+          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+        }),
+      },
+      isMutation: true,
+    );
+    return LabImportBatchSummary.fromJson(
+      Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  @override
+  Future<List<LabImportRowModel>> listLabImports({String? matchStatus}) async {
+    final branchId = _readBranchId?.call();
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'query($s: String, $b: String) { listClinicLabImports(matchStatus: $s, branchId: $b) }',
+      fieldName: 'listClinicLabImports',
+      variables: {
+        if (matchStatus != null && matchStatus.isNotEmpty) 's': matchStatus,
+        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
+      },
+    );
+    return (data as List<dynamic>? ?? [])
+        .map(
+          (e) =>
+              LabImportRowModel.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
+  }
+
+  @override
+  Future<LabImportRowModel> resolveLabImport({
+    required String importId,
+    required String labOrderId,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($i: ID!, $o: ID!) { resolveLabPartnerImport(importId: $i, labOrderId: $o) }',
+      fieldName: 'resolveLabPartnerImport',
+      variables: {'i': importId, 'o': labOrderId},
+      isMutation: true,
+    );
+    return LabImportRowModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<LabImportRowModel> rejectLabImport({
+    required String importId,
+    String? reason,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($i: ID!, $r: String) { rejectLabPartnerImport(importId: $i, reason: $r) }',
+      fieldName: 'rejectLabPartnerImport',
+      variables: {
+        'i': importId,
+        if (reason != null && reason.trim().isNotEmpty) 'r': reason.trim(),
+      },
+      isMutation: true,
+    );
+    return LabImportRowModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
 }
 
 /// Repository provider for lab orders and clinical results.
@@ -310,3 +413,16 @@ final labResultsProvider = FutureProvider.autoDispose
       }
       return ref.watch(labRepositoryProvider).listResults(patientId: patientId);
     });
+
+/// Partner lab import records and unmatched hold queue scoped to signed-in Doctor/Nurse and branch.
+final labImportsProvider = FutureProvider.autoDispose<List<LabImportRowModel>>((
+  ref,
+) async {
+  final session = ref.watch(authControllerProvider).valueOrNull;
+  ref.watch(activeBranchIdProvider);
+  if (session == null) return const [];
+  if (session.role != ClinicRole.doctor && session.role != ClinicRole.nurse) {
+    return const [];
+  }
+  return ref.watch(labRepositoryProvider).listLabImports();
+});

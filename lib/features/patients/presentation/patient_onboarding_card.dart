@@ -213,10 +213,10 @@ class _PatientOnboardingCardState extends State<PatientOnboardingCard> {
                 ),
               ),
               SizedBox(
-                width: 170,
+                width: 195,
                 child: VeayosField(
-                  label: 'ABHA (Optional)',
-                  hint: '99-0000-0000-0001',
+                  label: 'ABHA ID (Local text only)',
+                  hint: 'Not verified with ABDM',
                   isNumeric: true,
                   controller: _abhaCtrl,
                 ),
@@ -385,7 +385,8 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
               VeayosField(label: 'Address', controller: _addressCtrl),
               const SizedBox(height: VeayosSpace.s2),
               VeayosField(
-                label: 'ABHA Number',
+                label: 'ABHA ID (Local text, unverified)',
+                hint: 'Not verified with ABDM',
                 isNumeric: true,
                 controller: _abhaCtrl,
               ),

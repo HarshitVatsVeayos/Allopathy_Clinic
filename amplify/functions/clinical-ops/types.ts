@@ -247,6 +247,44 @@ export interface LabResultRecord {
   updatedAt?: string;
 }
 
+export type LabImportMatchStatus =
+  | 'Matched'
+  | 'Unmatched'
+  | 'Ambiguous'
+  | 'Resolved'
+  | 'Rejected';
+
+export interface LabImportRowRecord {
+  id: string;
+  clinicId: string;
+  branchId: string;
+  partnerCode: string;
+  importFormat: string;
+  externalResultId: string;
+  patientUhidHint?: string;
+  patientNameHint?: string;
+  requestedOrderId?: string;
+  testName: string;
+  valueText: string;
+  valueNumeric?: number;
+  unit?: string;
+  referenceRange?: string;
+  referenceLow?: number;
+  referenceHigh?: number;
+  abnormalFlag: LabAbnormalFlag;
+  resultDate: string;
+  matchStatus: LabImportMatchStatus;
+  matchReason?: string;
+  matchedOrderId?: string;
+  matchedPatientId?: string;
+  labResultId?: string;
+  importedById: string;
+  reviewedById?: string;
+  reviewedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface StockBatchRecord {
   id: string;
   clinicId: string;

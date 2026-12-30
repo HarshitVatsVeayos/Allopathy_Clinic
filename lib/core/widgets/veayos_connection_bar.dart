@@ -26,7 +26,11 @@ class VeayosConnectionBar extends StatelessWidget {
     super.key,
     required this.state,
     this.queuedCount = 0,
-    this.pausedCapabilities = const ['Cloud AI', 'WhatsApp & SMS', 'ABHA sync'],
+    this.pausedCapabilities = const [
+      'Cloud AI',
+      'WhatsApp & SMS',
+      'Partner sync',
+    ],
   });
 
   final VeayosConnectionState state;

@@ -25,6 +25,7 @@ import { handleBranchOperation } from './dynamo_branches.ts';
 import { handleChronicOperation } from './dynamo_chronic.ts';
 import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
+import { handleLabImportOperation } from './dynamo_lab_import.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
@@ -106,7 +107,10 @@ export async function handleDynamoMutation(
     if (
       field !== 'recordPurchaseEntry' &&
       field !== 'recordPurchaseReturn' &&
-      field !== 'createClinicalDocumentCorrection'
+      field !== 'createClinicalDocumentCorrection' &&
+      field !== 'importLabPartnerResults' &&
+      field !== 'resolveLabPartnerImport' &&
+      field !== 'rejectLabPartnerImport'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -206,6 +210,11 @@ async function executeField(
     case 'listPatientLabResults':
     case 'getLabReportViewUrl':
       return handleLabOperation(caller, field, args);
+    case 'importLabPartnerResults':
+    case 'listClinicLabImports':
+    case 'resolveLabPartnerImport':
+    case 'rejectLabPartnerImport':
+      return handleLabImportOperation(caller, field, args);
     case 'getClinicReports':
     case 'getBackupStatus':
       return handleReportsOperation(caller, field, args);

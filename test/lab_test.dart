@@ -11,6 +11,7 @@ import 'package:allopathy_veayos/features/auth/data/auth_repository.dart';
 import 'package:allopathy_veayos/features/auth/domain/auth_models.dart';
 import 'package:allopathy_veayos/features/lab/data/lab_repository.dart';
 import 'package:allopathy_veayos/features/lab/domain/lab_models.dart';
+import 'package:allopathy_veayos/features/lab/domain/lab_partner_models.dart';
 import 'package:allopathy_veayos/features/lab/presentation/consultation_lab_panel.dart';
 import 'package:allopathy_veayos/features/lab/presentation/lab_order_and_upload_panel.dart';
 import 'package:allopathy_veayos/features/lab/presentation/lab_result_entry_card.dart';
@@ -375,6 +376,37 @@ class _FakeLabRepo implements LabRepository {
   @override
   Future<Uint8List> downloadReportBytes(String viewUrl) async =>
       _kSamplePngBytes;
+
+  @override
+  Future<LabImportBatchSummary> importPartnerResults({
+    required LabPartnerImportFormat format,
+    required String rawPayload,
+    String? partnerCode,
+  }) async => const LabImportBatchSummary(
+    batchId: 'fake-batch',
+    partnerCode: 'TEST_PARTNER',
+    importFormat: 'TEST_CSV_V1',
+    totalRows: 0,
+    matchedCount: 0,
+    heldCount: 0,
+    imports: [],
+  );
+
+  @override
+  Future<List<LabImportRowModel>> listLabImports({String? matchStatus}) async =>
+      const [];
+
+  @override
+  Future<LabImportRowModel> resolveLabImport({
+    required String importId,
+    required String labOrderId,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<LabImportRowModel> rejectLabImport({
+    required String importId,
+    String? reason,
+  }) => throw UnimplementedError();
 }
 
 Widget _wrapScreen({

@@ -14,7 +14,9 @@ import '../../patients/data/patient_repository.dart';
 import '../../patients/domain/patient_models.dart';
 import '../data/lab_repository.dart';
 import '../domain/lab_models.dart';
+import '../domain/lab_partner_models.dart';
 import 'lab_order_and_upload_panel.dart';
+import 'lab_partner_import_panel.dart';
 import 'lab_result_entry_card.dart';
 import 'lab_results_and_trends_panel.dart';
 
@@ -31,6 +33,7 @@ class LabScreen extends ConsumerStatefulWidget {
 
 class _LabScreenState extends ConsumerState<LabScreen> {
   String _selectedPatientId = '';
+  int _activeTabIndex = 0;
   LabOrderModel? _activeResultOrder;
   bool _submitting = false;
   String? _actionError;
@@ -60,6 +63,7 @@ class _LabScreenState extends ConsumerState<LabScreen> {
   void _refreshAll() {
     ref.invalidate(labOrdersProvider(_patientFilter));
     ref.invalidate(labResultsProvider(_patientFilter));
+    ref.invalidate(labImportsProvider);
   }
 
   Future<void> _handleCreateOrder({
@@ -206,6 +210,88 @@ class _LabScreenState extends ConsumerState<LabScreen> {
     }
   }
 
+  Future<void> _handlePartnerImport({
+    required LabPartnerImportFormat format,
+    required String rawPayload,
+    required String partnerCode,
+  }) async {
+    setState(() {
+      _submitting = true;
+      _actionError = null;
+      _statusNotice = null;
+    });
+    try {
+      final summary = await ref
+          .read(labRepositoryProvider)
+          .importPartnerResults(
+            format: format,
+            rawPayload: rawPayload,
+            partnerCode: partnerCode,
+          );
+      _refreshAll();
+      if (mounted) {
+        setState(
+          () => _statusNotice =
+              'Imported ${summary.totalRows} row(s): ${summary.matchedCount} matched to orders, ${summary.heldCount} held for review.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _actionError = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _handleResolveHeldImport(
+    String importId,
+    String labOrderId,
+  ) async {
+    setState(() {
+      _submitting = true;
+      _actionError = null;
+      _statusNotice = null;
+    });
+    try {
+      await ref
+          .read(labRepositoryProvider)
+          .resolveLabImport(importId: importId, labOrderId: labOrderId);
+      _refreshAll();
+      if (mounted) {
+        setState(
+          () => _statusNotice =
+              'Held partner result matched to order and recorded.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _actionError = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _handleRejectHeldImport(String importId, String reason) async {
+    setState(() {
+      _submitting = true;
+      _actionError = null;
+      _statusNotice = null;
+    });
+    try {
+      await ref
+          .read(labRepositoryProvider)
+          .rejectLabImport(importId: importId, reason: reason);
+      _refreshAll();
+      if (mounted) {
+        setState(
+          () => _statusNotice = 'Rejected held partner result without saving.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _actionError = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = ref.watch(authControllerProvider).valueOrNull?.role;
@@ -240,9 +326,16 @@ class _LabScreenState extends ConsumerState<LabScreen> {
     final resultsAsync = canViewClinical
         ? ref.watch(labResultsProvider(_patientFilter))
         : const AsyncValue<List<LabResultModel>>.data([]);
+    final importsAsync = canViewClinical
+        ? ref.watch(labImportsProvider)
+        : const AsyncValue<List<LabImportRowModel>>.data([]);
 
     final orders = ordersAsync.valueOrNull ?? const <LabOrderModel>[];
     final results = resultsAsync.valueOrNull ?? const <LabResultModel>[];
+    final imports = importsAsync.valueOrNull ?? const <LabImportRowModel>[];
+    final heldCount = imports.where((r) => r.matchStatus.isHeld).length;
+    final openClinicOrders =
+        ref.watch(labOrdersProvider(null)).valueOrNull ?? orders;
     final isLoading =
         (ordersAsync.isLoading && !ordersAsync.hasValue) ||
         (canViewClinical && resultsAsync.isLoading && !resultsAsync.hasValue);
@@ -322,71 +415,116 @@ class _LabScreenState extends ConsumerState<LabScreen> {
             message: _actionError!,
           ),
         ],
-        if (role == ClinicRole.doctor) ...[
+        if (canViewClinical) ...[
           const SizedBox(height: VeayosSpace.s4),
-          LabOrderFormSection(
-            isOffline: isOffline,
-            isSubmitting: _submitting,
-            onCreateOrder: _handleCreateOrder,
-          ),
-        ],
-        if (role == ClinicRole.receptionist) ...[
-          const SizedBox(height: VeayosSpace.s4),
-          const VeayosAlertBanner(
-            severity: VeayosAlertSeverity.info,
-            title: 'Order status only',
-            message:
-                'Receptionists see lab test status only. Clinical result values and report files are restricted to Doctors and Nurses.',
-          ),
-        ],
-        const SizedBox(height: VeayosSpace.s4),
-        VeayosStateView(
-          isLoading: isLoading,
-          isEmpty: orders.isEmpty && results.isEmpty,
-          connectionState: conn,
-          errorMessage: asyncErr,
-          emptyTitle: 'No lab orders or results yet',
-          emptyMessage: role == ClinicRole.doctor
-              ? 'Select a patient above and order a test, or order directly from a consultation.'
-              : 'Lab orders created by the clinic Doctor will appear here.',
-          onRetry: _refreshAll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          Wrap(
+            spacing: VeayosSpace.s2,
+            runSpacing: VeayosSpace.s2,
             children: [
-              LabOrdersQueueSection(
-                orders: orders,
-                role: activeRole,
-                selectedOrderId: _activeResultOrder?.id,
-                isOffline: isOffline,
-                onMarkSampleCollected: _handleMarkCollected,
-                onSelectForResult: (order) => setState(() {
-                  _activeResultOrder = order;
-                  _actionError = null;
-                }),
+              VeayosButton(
+                label: 'Orders & Results (${orders.length})',
+                size: VeayosButtonSize.sm,
+                variant: _activeTabIndex == 0
+                    ? VeayosButtonVariant.primary
+                    : VeayosButtonVariant.secondary,
+                onPressed: () => setState(() => _activeTabIndex = 0),
               ),
-              if (canViewClinical && _activeResultOrder != null) ...[
-                const SizedBox(height: VeayosSpace.s4),
-                LabResultEntryCard(
-                  order: _activeResultOrder!,
-                  isOffline: isOffline,
-                  isSubmitting: _submitting,
-                  onCancel: () => setState(() => _activeResultOrder = null),
-                  onSubmit: _handleSaveResult,
-                ),
-              ],
-              if (canViewClinical) ...[
-                const SizedBox(height: VeayosSpace.s4),
-                LabResultsListSection(
-                  results: results,
-                  isOffline: isOffline,
-                  onViewReport: _handleViewReport,
-                ),
-                const SizedBox(height: VeayosSpace.s4),
-                LabTrendsSection(results: results),
-              ],
+              VeayosButton(
+                label: 'Partner Import ($heldCount held)',
+                size: VeayosButtonSize.sm,
+                variant: _activeTabIndex == 1
+                    ? VeayosButtonVariant.primary
+                    : VeayosButtonVariant.secondary,
+                onPressed: () => setState(() => _activeTabIndex = 1),
+              ),
             ],
           ),
-        ),
+        ],
+        if (_activeTabIndex == 1 && canViewClinical) ...[
+          const SizedBox(height: VeayosSpace.s4),
+          LabPartnerImportPanel(
+            imports: imports,
+            openOrders: openClinicOrders
+                .where(
+                  (o) =>
+                      o.status == LabOrderStatus.ordered ||
+                      o.status == LabOrderStatus.sampleCollected,
+                )
+                .toList(),
+            sampleUhid: selectedPatient?.uhid,
+            isOffline: isOffline,
+            isSubmitting: _submitting,
+            onImport: _handlePartnerImport,
+            onResolveHeld: _handleResolveHeldImport,
+            onRejectHeld: _handleRejectHeldImport,
+          ),
+        ] else ...[
+          if (role == ClinicRole.doctor) ...[
+            const SizedBox(height: VeayosSpace.s4),
+            LabOrderFormSection(
+              isOffline: isOffline,
+              isSubmitting: _submitting,
+              onCreateOrder: _handleCreateOrder,
+            ),
+          ],
+          if (role == ClinicRole.receptionist) ...[
+            const SizedBox(height: VeayosSpace.s4),
+            const VeayosAlertBanner(
+              severity: VeayosAlertSeverity.info,
+              title: 'Order status only',
+              message:
+                  'Receptionists see lab test status only. Clinical result values and report files are restricted to Doctors and Nurses.',
+            ),
+          ],
+          const SizedBox(height: VeayosSpace.s4),
+          VeayosStateView(
+            isLoading: isLoading,
+            isEmpty: orders.isEmpty && results.isEmpty,
+            connectionState: conn,
+            errorMessage: asyncErr,
+            emptyTitle: 'No lab orders or results yet',
+            emptyMessage: role == ClinicRole.doctor
+                ? 'Select a patient above and order a test, or order directly from a consultation.'
+                : 'Lab orders created by the clinic Doctor will appear here.',
+            onRetry: _refreshAll,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LabOrdersQueueSection(
+                  orders: orders,
+                  role: activeRole,
+                  selectedOrderId: _activeResultOrder?.id,
+                  isOffline: isOffline,
+                  onMarkSampleCollected: _handleMarkCollected,
+                  onSelectForResult: (order) => setState(() {
+                    _activeResultOrder = order;
+                    _actionError = null;
+                  }),
+                ),
+                if (canViewClinical && _activeResultOrder != null) ...[
+                  const SizedBox(height: VeayosSpace.s4),
+                  LabResultEntryCard(
+                    order: _activeResultOrder!,
+                    isOffline: isOffline,
+                    isSubmitting: _submitting,
+                    onCancel: () => setState(() => _activeResultOrder = null),
+                    onSubmit: _handleSaveResult,
+                  ),
+                ],
+                if (canViewClinical) ...[
+                  const SizedBox(height: VeayosSpace.s4),
+                  LabResultsListSection(
+                    results: results,
+                    isOffline: isOffline,
+                    onViewReport: _handleViewReport,
+                  ),
+                  const SizedBox(height: VeayosSpace.s4),
+                  LabTrendsSection(results: results),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
