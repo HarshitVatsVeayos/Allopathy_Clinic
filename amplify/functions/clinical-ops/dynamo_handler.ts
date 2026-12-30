@@ -17,6 +17,7 @@ import { requireRole, requireSameClinic } from './authz.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleChronicOperation } from './dynamo_chronic.ts';
+import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
@@ -78,12 +79,25 @@ export async function handleDynamoMutation(
 ): Promise<unknown> {
   try {
     const res = await executeField(caller, field, args);
-    // Why: Purchase entry & return write AuditLog inside their DynamoDB transaction to prevent partial logs.
-    if (field !== 'recordPurchaseEntry' && field !== 'recordPurchaseReturn') {
+    // Why: Transactional ops write AuditLog inside their DynamoDB transaction to prevent partial logs.
+    if (
+      field !== 'recordPurchaseEntry' &&
+      field !== 'recordPurchaseReturn' &&
+      field !== 'createClinicalDocumentCorrection'
+    ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
           ? String((res as Record<string, unknown>).id)
-          : String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? args.supplierId ?? args.scheduleId ?? 'none');
+          : String(
+              args.patientId ??
+                args.prescriptionId ??
+                args.visitId ??
+                args.appointmentId ??
+                args.supplierId ??
+                args.scheduleId ??
+                args.documentId ??
+                'none',
+            );
       await writeAudit(caller, String(field), 'Mutation', resId, 'Allowed', `Executed ${String(field)}`);
     }
     return res;
@@ -148,6 +162,15 @@ async function executeField(
     case 'recordPatientVaccination':
     case 'listClinicPatientVaccinations':
       return handleVaccineOperation(caller, field, args);
+    case 'listClinicDocumentTemplates':
+    case 'saveClinicDocumentTemplate':
+    case 'prepareDocumentFromVisit':
+    case 'listPatientClinicalDocuments':
+    case 'saveClinicalDocumentDraft':
+    case 'signClinicalDocument':
+    case 'createClinicalDocumentCorrection':
+    case 'getClinicalDocumentPrintBundle':
+      return handleDocumentOperation(caller, field, args);
     case 'addPastHistoryRecord':
     case 'rescheduleAppointment':
     case 'cancelAppointment':

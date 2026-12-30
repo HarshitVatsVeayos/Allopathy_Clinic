@@ -331,3 +331,51 @@ export interface PatientVaccinationRecord {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type ClinicalDocType =
+  | 'MedicalCertificate'
+  | 'FitnessCertificate'
+  | 'ReferralLetter';
+
+export interface DocumentTemplateRecord {
+  id: string;
+  clinicId: string;
+  docType: ClinicalDocType;
+  name: string;
+  titleText: string;
+  bodyTemplate: string;
+  isActive: boolean;
+  editedById: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ClinicalDocumentRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  visitId: string;
+  templateId?: string | null;
+  docType: ClinicalDocType;
+  version: number;
+  parentDocumentId?: string | null;
+  status: 'Draft' | 'Signed' | 'Superseded';
+  title: string;
+  bodyText: string;
+  diagnosisSummary?: string | null;
+  restDays?: number | null;
+  unfitFrom?: string | null;
+  unfitTo?: string | null;
+  fitFrom?: string | null;
+  referredTo?: string | null;
+  referralReason?: string | null;
+  doctorId: string;
+  doctorName?: string | null;
+  doctorRegNumber?: string | null;
+  signatureLabel?: string | null;
+  signedAt?: string | null;
+  signedById?: string | null;
+  correctionReason?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}

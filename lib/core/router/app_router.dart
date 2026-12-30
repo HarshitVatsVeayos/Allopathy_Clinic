@@ -11,6 +11,7 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/billing/presentation/billing_screen.dart';
 import '../../features/consultation/presentation/consultation_review_screen.dart';
 import '../../features/consultation/presentation/consultation_screen.dart';
+import '../../features/documents/presentation/documents_screen.dart';
 import '../../features/lab/presentation/lab_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
 import '../../features/pharmacy/presentation/pharmacy_screen.dart';
@@ -80,6 +81,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           session.role != ClinicRole.nurse) {
         return _homeForRole(session.role);
       }
+      if (loc.startsWith('/documents') && session.role != ClinicRole.doctor) {
+        return _homeForRole(session.role);
+      }
       return null;
     },
     routes: [
@@ -120,6 +124,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/care',
             builder: (context, state) => PreventiveScreen(
               initialPatientId: state.uri.queryParameters['patientId'],
+            ),
+          ),
+          GoRoute(
+            path: '/documents',
+            builder: (context, state) => DocumentsScreen(
+              initialPatientId: state.uri.queryParameters['patientId'],
+              initialVisitId: state.uri.queryParameters['visitId'],
             ),
           ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),

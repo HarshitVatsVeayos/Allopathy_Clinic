@@ -578,6 +578,72 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicDocumentTemplates: a
+      .query()
+      .arguments({ docType: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    saveClinicDocumentTemplate: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    prepareDocumentFromVisit: a
+      .query()
+      .arguments({
+        visitId: a.id().required(),
+        docType: a.string().required(),
+        templateId: a.id(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listPatientClinicalDocuments: a
+      .query()
+      .arguments({ patientId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    saveClinicalDocumentDraft: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    signClinicalDocument: a
+      .mutation()
+      .arguments({
+        documentId: a.id().required(),
+        signatureText: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createClinicalDocumentCorrection: a
+      .mutation()
+      .arguments({
+        documentId: a.id().required(),
+        reason: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getClinicalDocumentPrintBundle: a
+      .query()
+      .arguments({ documentId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

@@ -233,6 +233,13 @@ class AppShell extends ConsumerWidget {
         icon: Icons.receipt_long_outlined,
       ));
     }
+    if (role == ClinicRole.doctor) {
+      items.add((
+        route: '/documents',
+        label: 'Docs',
+        icon: Icons.description_outlined,
+      ));
+    }
     if (role == ClinicRole.admin) {
       items.add((
         route: '/admin',

@@ -222,4 +222,43 @@ export const clinicalModels = {
     recordedById: a.string().required(),
     administeredById: a.string(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  // Doctor-editable templates for Medical Certificates, Fitness Certificates, and Referral Letters.
+  DocumentTemplate: a.model({
+    clinicId: a.string().required(),
+    docType: a.enum(['MedicalCertificate', 'FitnessCertificate', 'ReferralLetter']),
+    name: a.string().required(),
+    titleText: a.string().required(),
+    bodyTemplate: a.string().required(),
+    isActive: a.boolean().required(),
+    editedById: a.string().required(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  // Signed clinical certificates/referrals are immutable; corrections create a new version via TransactWrite.
+  ClinicalDocument: a.model({
+    clinicId: a.string().required(),
+    patientId: a.id().required(),
+    visitId: a.id().required(),
+    templateId: a.id(),
+    docType: a.enum(['MedicalCertificate', 'FitnessCertificate', 'ReferralLetter']),
+    version: a.integer().required(),
+    parentDocumentId: a.id(),
+    status: a.enum(['Draft', 'Signed', 'Superseded']),
+    title: a.string().required(),
+    bodyText: a.string().required(),
+    diagnosisSummary: a.string(),
+    restDays: a.integer(),
+    unfitFrom: a.string(),
+    unfitTo: a.string(),
+    fitFrom: a.string(),
+    referredTo: a.string(),
+    referralReason: a.string(),
+    doctorId: a.string().required(),
+    doctorName: a.string(),
+    doctorRegNumber: a.string(),
+    signatureLabel: a.string(),
+    signedAt: a.datetime(),
+    signedById: a.string(),
+    correctionReason: a.string(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
 };

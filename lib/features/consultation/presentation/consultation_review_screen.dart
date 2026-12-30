@@ -325,8 +325,10 @@ class _ConsultationReviewScreenState
                     ),
                   ),
                   const SizedBox(height: VeayosSpace.s4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: VeayosSpace.s3,
+                    runSpacing: VeayosSpace.s2,
                     children: [
                       VeayosButton(
                         label: 'Back to Edit',
@@ -334,8 +336,18 @@ class _ConsultationReviewScreenState
                         onPressed: () =>
                             context.go('/consult/${widget.patientId}'),
                       ),
-                      const SizedBox(width: VeayosSpace.s3),
-                      if (role == ClinicRole.doctor)
+                      if (role == ClinicRole.doctor) ...[
+                        VeayosButton(
+                          label: 'Certificates / Referral',
+                          variant: VeayosButtonVariant.secondary,
+                          onPressed: () {
+                            final vid = state.draft.visitId ?? '';
+                            final qp = vid.isNotEmpty
+                                ? 'patientId=${widget.patientId}&visitId=$vid'
+                                : 'patientId=${widget.patientId}';
+                            context.go('/documents?$qp');
+                          },
+                        ),
                         VeayosButton(
                           label: _printing
                               ? 'Generating PDF...'
@@ -352,6 +364,7 @@ class _ConsultationReviewScreenState
                                   doctorName,
                                 ),
                         ),
+                      ],
                     ],
                   ),
                 ],
