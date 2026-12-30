@@ -16,11 +16,13 @@ import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
+import { handleChronicOperation } from './dynamo_chronic.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import { handleReportsOperation } from './dynamo_reports.ts';
+import { handleVaccineOperation } from './dynamo_vaccines.ts';
 import {
   type AllergyRecord,
   type CallerContext,
@@ -81,7 +83,7 @@ export async function handleDynamoMutation(
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
           ? String((res as Record<string, unknown>).id)
-          : String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? args.supplierId ?? 'none');
+          : String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? args.supplierId ?? args.scheduleId ?? 'none');
       await writeAudit(caller, String(field), 'Mutation', resId, 'Allowed', `Executed ${String(field)}`);
     }
     return res;
@@ -136,6 +138,16 @@ async function executeField(
     case 'getClinicReports':
     case 'getBackupStatus':
       return handleReportsOperation(caller, field, args);
+    case 'saveChronicFollowUpPlan':
+    case 'getChronicCarePatientSummary':
+    case 'listChronicOverdueFollowUps':
+      return handleChronicOperation(caller, field, args);
+    case 'listClinicVaccineSchedule':
+    case 'saveClinicVaccineScheduleItem':
+    case 'approveClinicVaccineScheduleItem':
+    case 'recordPatientVaccination':
+    case 'listClinicPatientVaccinations':
+      return handleVaccineOperation(caller, field, args);
     case 'addPastHistoryRecord':
     case 'rescheduleAppointment':
     case 'cancelAppointment':

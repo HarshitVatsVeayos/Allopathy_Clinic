@@ -517,6 +517,67 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.group('Admin')])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    saveChronicFollowUpPlan: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    getChronicCarePatientSummary: a
+      .query()
+      .arguments({ patientId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listChronicOverdueFollowUps: a
+      .query()
+      .arguments({
+        program: a.string(),
+        filter: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicVaccineSchedule: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    saveClinicVaccineScheduleItem: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    approveClinicVaccineScheduleItem: a
+      .mutation()
+      .arguments({
+        scheduleId: a.id().required(),
+        decision: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordPatientVaccination: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicPatientVaccinations: a
+      .query()
+      .arguments({ patientId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Nurse'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

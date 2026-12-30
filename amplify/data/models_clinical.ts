@@ -179,4 +179,47 @@ export const clinicalModels = {
     resultDate: a.datetime().required(),
     uploadedById: a.string().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  ChronicFollowUpPlan: a.model({
+    clinicId: a.string().required(),
+    patientId: a.id().required(),
+    program: a.enum(['Diabetes', 'BP', 'Both']),
+    nextReviewDate: a.string().required(),
+    lastReviewedAt: a.string(),
+    targetNote: a.string(),
+    notes: a.string(),
+    status: a.enum(['Active', 'Paused', 'Completed']),
+    recordedById: a.string().required(),
+    updatedById: a.string().required(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  // Editable clinic vaccination schedule rows that require Doctor approval before patient assignment.
+  ClinicVaccineSchedule: a.model({
+    clinicId: a.string().required(),
+    vaccineName: a.string().required(),
+    doseLabel: a.string().required(),
+    scheduleNote: a.string(),
+    sortOrder: a.integer(),
+    status: a.enum(['Draft', 'Approved', 'Archived']),
+    version: a.integer().required(),
+    editedById: a.string().required(),
+    editedAt: a.datetime().required(),
+    approvedById: a.string(),
+    approvedByName: a.string(),
+    approvedAt: a.datetime(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  PatientVaccination: a.model({
+    clinicId: a.string().required(),
+    patientId: a.id().required(),
+    scheduleItemId: a.id().required(),
+    vaccineName: a.string().required(),
+    doseLabel: a.string().required(),
+    dueDate: a.string().required(),
+    givenDate: a.string(),
+    lotOrBatch: a.string(),
+    notes: a.string(),
+    recordedById: a.string().required(),
+    administeredById: a.string(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
 };

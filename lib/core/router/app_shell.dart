@@ -130,14 +130,21 @@ class AppShell extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: VeayosSpace.s5),
-                  for (final item in navItems)
-                    _NavButton(
-                      icon: item.icon,
-                      label: item.label,
-                      active: location.startsWith(item.route),
-                      onTap: () => context.go(item.route),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (final item in navItems)
+                            _NavButton(
+                              icon: item.icon,
+                              label: item.label,
+                              active: location.startsWith(item.route),
+                              onTap: () => context.go(item.route),
+                            ),
+                        ],
+                      ),
                     ),
-                  const Spacer(),
+                  ),
                   _NavButton(
                     icon: Icons.logout,
                     label: 'Sign out',
@@ -200,6 +207,11 @@ class AppShell extends ConsumerWidget {
         route: '/vitals',
         label: 'Vitals',
         icon: Icons.monitor_heart_outlined,
+      ));
+      items.add((
+        route: '/care',
+        label: 'Care',
+        icon: Icons.event_repeat_outlined,
       ));
     }
     if (role == ClinicRole.doctor ||

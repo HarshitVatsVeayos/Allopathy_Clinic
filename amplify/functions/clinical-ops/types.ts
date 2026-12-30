@@ -280,3 +280,54 @@ export interface AuditLogRecord {
   summary: string;
   timestamp: string;
 }
+
+export interface ChronicFollowUpPlanRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  program: 'Diabetes' | 'BP' | 'Both';
+  nextReviewDate: string;
+  lastReviewedAt?: string;
+  targetNote?: string;
+  notes?: string;
+  status: 'Active' | 'Paused' | 'Completed';
+  recordedById: string;
+  updatedById: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ClinicVaccineScheduleRecord {
+  id: string;
+  clinicId: string;
+  vaccineName: string;
+  doseLabel: string;
+  scheduleNote?: string;
+  sortOrder?: number;
+  status: 'Draft' | 'Approved' | 'Archived';
+  version: number;
+  editedById: string;
+  editedAt: string;
+  approvedById?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PatientVaccinationRecord {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  scheduleItemId: string;
+  vaccineName: string;
+  doseLabel: string;
+  dueDate: string;
+  givenDate?: string;
+  lotOrBatch?: string;
+  notes?: string;
+  recordedById: string;
+  administeredById?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}

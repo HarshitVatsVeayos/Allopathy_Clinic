@@ -41,18 +41,24 @@ class VeayosTrendChart extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                title,
-                style: VeayosTypography.label.copyWith(color: c.textSecondary),
+              Expanded(
+                child: Text(
+                  title,
+                  style: VeayosTypography.label.copyWith(
+                    color: c.textSecondary,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const Spacer(),
-              if (values.isNotEmpty)
+              if (values.isNotEmpty) ...[
+                const SizedBox(width: VeayosSpace.s2),
                 Text(
                   '${values.last.toStringAsFixed(1)} $unit',
                   style: VeayosTypography.dataSmall.copyWith(
                     color: c.textPrimary,
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: VeayosSpace.s2),
