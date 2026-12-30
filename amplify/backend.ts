@@ -174,3 +174,18 @@ if (allTableArns.length > 0) {
     }),
   );
 }
+
+// Why: Share one AppSync Lambda data source for JS custom resolvers outside FunctionDirectiveStack.
+const clinicalDs = backend.data.addLambdaDataSource(
+  'ClinicalOpsLambdaDs',
+  backend.clinicalOpsHandler.resources.lambda,
+);
+for (const child of backend.data.node.findAll()) {
+  if (
+    child instanceof cdk.CfnResource &&
+    child.cfnResourceType === 'AWS::AppSync::FunctionConfiguration' &&
+    String(child.node.id).startsWith('Fn_')
+  ) {
+    child.node.addDependency(clinicalDs);
+  }
+}

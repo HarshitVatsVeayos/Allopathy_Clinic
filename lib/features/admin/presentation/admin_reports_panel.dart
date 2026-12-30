@@ -259,7 +259,7 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                               ),
                               VeayosChip(
                                 label:
-                                    'Collected: ${formatPaise(r.collectedPaise)}',
+                                    'Collected: ${formatPaise(r.collectedPaise)} · Net: ${formatPaise(r.netCollectedPaise)}',
                                 tone: VeayosChipTone.success,
                               ),
                               VeayosChip(

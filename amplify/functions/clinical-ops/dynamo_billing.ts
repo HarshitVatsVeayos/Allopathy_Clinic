@@ -333,9 +333,15 @@ async function recordBillRefund(
             TableName: tbl('TABLE_BILL'),
             Key: { id: billId },
             UpdateExpression: 'SET refundedPaise = :ref, #s = :st, updatedAt = :now',
-            ConditionExpression: 'paidPaise >= :ref',
+            ConditionExpression:
+              'paidPaise >= :ref AND (attribute_not_exists(refundedPaise) OR refundedPaise = :curRef)',
             ExpressionAttributeNames: { '#s': 'status' },
-            ExpressionAttributeValues: { ':ref': nextRefunded, ':st': nextStatus, ':now': now },
+            ExpressionAttributeValues: {
+              ':ref': nextRefunded,
+              ':curRef': currentRefunded,
+              ':st': nextStatus,
+              ':now': now,
+            },
           },
         },
         { Put: { TableName: tbl('TABLE_PAYMENT'), Item: refund } },

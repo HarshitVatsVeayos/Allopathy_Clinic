@@ -89,21 +89,36 @@ const schema = a
       .arguments({ clinicId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(allRoles)])
-      .handler(a.handler.function(clinicalOpsHandler)),
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
 
     listClinicBranches: a
       .query()
       .arguments({ clinicId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(adminRoles)])
-      .handler(a.handler.function(clinicalOpsHandler)),
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
 
     createOrUpdateBranch: a
       .mutation()
       .arguments({ payloadJson: a.json().required() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(adminRoles)])
-      .handler(a.handler.function(clinicalOpsHandler)),
+      .handler(
+        a.handler.custom({
+          dataSource: 'ClinicalOpsLambdaDs',
+          entry: './clinicalOpsResolver.js',
+        }),
+      ),
 
     // A4 queries & mutations (Clinic, Staff, Patient list, Clinical History, Queue, Appointments, Vitals).
     getClinicSettings: a

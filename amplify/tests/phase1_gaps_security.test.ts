@@ -105,10 +105,40 @@ test('Clinic reports aggregate integer paise totals with IST date filter and zer
   assert.equal(report.gstPaise, 2500);
   assert.equal(report.collectedPaise, 50000);
   assert.equal(report.refundedPaise, 5000);
+  assert.equal(report.netCollectedPaise, 45000);
   assert.equal(report.duePaise, 7500);
   assert.equal(report.upiCollectedPaise, 30000);
   assert.equal(report.cashCollectedPaise, 20000);
   const serialized = JSON.stringify(report);
   assert.equal(serialized.includes('phone'), false);
   assert.equal(serialized.includes('patient'), false);
+
+  // Settled ₹525 bill with ₹50 adjustment refund: gross collectedPaise is before refunds, netCollectedPaise is after refunds, due stays 0.
+  const settledRefundReport = aggregateClinicReports({
+    clinics: [{ clinicId: 'clinic-a', name: 'Test Clinic A' }],
+    visits: [],
+    queueEntries: [],
+    bills: [
+      {
+        clinicId: 'clinic-a',
+        totalPaise: 52500,
+        gstPaise: 2500,
+        paidPaise: 52500,
+        refundedPaise: 5000,
+        duePaise: 0,
+        createdAt: '2026-12-30T04:30:00Z',
+      },
+    ],
+    payments: [
+      { clinicId: 'clinic-a', mode: 'UPI', amountPaise: 20000, type: 'Payment', paidAt: '2026-12-30T04:31:00Z' },
+      { clinicId: 'clinic-a', mode: 'Cash', amountPaise: 32500, type: 'Payment', paidAt: '2026-12-30T04:32:00Z' },
+      { clinicId: 'clinic-a', mode: 'Cash', amountPaise: 5000, type: 'Refund', paidAt: '2026-12-30T04:35:00Z' },
+    ],
+    filterClinicId: 'clinic-a',
+  });
+  assert.equal(settledRefundReport.billedPaise, 52500);
+  assert.equal(settledRefundReport.collectedPaise, 52500);
+  assert.equal(settledRefundReport.refundedPaise, 5000);
+  assert.equal(settledRefundReport.netCollectedPaise, 47500);
+  assert.equal(settledRefundReport.duePaise, 0);
 });

@@ -278,6 +278,9 @@ class ClinicReportModel {
   final List<AnalyticsBranchBucketModel> byBranch;
   final List<AnalyticsDateBucketModel> byDate;
   final List<CommonDiagnosisStatModel> commonDiagnoses;
+
+  /// Net collected paise after deducting refunds (`collectedPaise - refundedPaise`).
+  int get netCollectedPaise => collectedPaise - refundedPaise;
 }
 
 /// Live DynamoDB continuous backup (PITR) check per table.

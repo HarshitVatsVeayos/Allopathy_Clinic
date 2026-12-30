@@ -370,8 +370,10 @@ export function aggregateClinicReports(params: {
     billsCount,
     billedPaise,
     gstPaise,
+    // Why: collectedPaise is gross receipts before refunds; netCollectedPaise is collectedPaise - refundedPaise.
     collectedPaise,
     refundedPaise,
+    netCollectedPaise: collectedPaise - refundedPaise,
     duePaise,
     cashCollectedPaise,
     upiCollectedPaise,
