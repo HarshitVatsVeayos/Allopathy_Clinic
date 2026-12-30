@@ -9,6 +9,7 @@ import 'package:allopathy_veayos/core/theme/veayos_theme.dart';
 import 'package:allopathy_veayos/core/widgets/veayos_widgets.dart';
 import 'package:allopathy_veayos/features/admin/data/admin_repository.dart';
 import 'package:allopathy_veayos/features/admin/domain/admin_models.dart';
+import 'package:allopathy_veayos/features/admin/domain/branch_models.dart';
 import 'package:allopathy_veayos/features/auth/data/auth_repository.dart';
 import 'package:allopathy_veayos/features/auth/domain/auth_models.dart';
 import 'package:allopathy_veayos/features/billing/data/billing_repository.dart';
@@ -172,7 +173,7 @@ class _FakeAuthRepo implements AuthRepository {
 
 class _FakeAdminRepo implements AdminRepository {
   @override
-  Future<ClinicSettingsModel> getClinicSettings() async =>
+  Future<ClinicSettingsModel> getClinicSettings({String? branchId}) async =>
       const ClinicSettingsModel(
         clinicId: 'clinic-a',
         name: 'Shreeji Clinic TEST',
@@ -184,6 +185,24 @@ class _FakeAdminRepo implements AdminRepository {
         doctorName: 'Dr Test Mehta',
         doctorRegNumber: 'MP/2026/TEST1',
       );
+  @override
+  Future<List<BranchModel>> listMyBranches({String? clinicId}) async =>
+      const [];
+  @override
+  Future<List<BranchModel>> listClinicBranches({String? clinicId}) async =>
+      const [];
+  @override
+  Future<BranchModel> saveBranch({
+    String? id,
+    required String clinicId,
+    required String name,
+    required String code,
+    String? address,
+    String? phone,
+    String? opdTimings,
+    bool isDefault = false,
+    bool isActive = true,
+  }) => throw UnimplementedError();
   @override
   Future<List<ClinicSettingsModel>> listAllClinics() async => const [];
   @override
@@ -210,6 +229,8 @@ class _FakeAdminRepo implements AdminRepository {
     String? phone,
     String? regNumber,
     String? tempPassword,
+    List<String> assignedBranchIds = const [],
+    String? defaultBranchId,
   }) => throw UnimplementedError();
   @override
   Future<StaffModel> updateStaff({
@@ -220,13 +241,18 @@ class _FakeAdminRepo implements AdminRepository {
     String? role,
     String? regNumber,
     bool? isActive,
+    List<String>? assignedBranchIds,
+    String? defaultBranchId,
   }) => throw UnimplementedError();
   @override
-  Future<List<AuditLogModel>> listAuditLogs({String? clinicId}) async =>
-      const [];
+  Future<List<AuditLogModel>> listAuditLogs({
+    String? clinicId,
+    String? branchId,
+  }) async => const [];
   @override
   Future<ClinicReportModel> getClinicReports({
     String? clinicId,
+    String? branchId,
     String? fromDate,
     String? toDate,
   }) async => const ClinicReportModel();

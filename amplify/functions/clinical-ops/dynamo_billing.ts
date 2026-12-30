@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_billing.ts
-// Purpose: Server-enforced Billing, GST calculation, part payments (Cash/UPI), receipts, and refunds.
+// Purpose: Branch-scoped Billing, clinic GST calculation, part payments (Cash/UPI), receipts, and refunds.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -11,7 +11,14 @@ import {
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { requireRole, requireSameClinic } from './authz.ts';
+import {
+  effectiveBranchId,
+  requireAllowedBranch,
+  requireRole,
+  requireSameClinic,
+  resolveReadBranchIds,
+  resolveWriteBranchId,
+} from './authz.ts';
 import {
   type BillLineItem,
   type CallerContext,
@@ -35,7 +42,7 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-/** Handles Billing, Payment, Receipt, and Refund operations with server-calculated integer paise. */
+/** Handles branch-scoped Billing, Payment, Receipt, and Refund operations (PlatformAdmin blocked). */
 export async function handleBillingOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -45,7 +52,7 @@ export async function handleBillingOperation(
     case 'createOrPayBill':
       return createBill(caller, parseJson(args.payloadJson));
     case 'listClinicBills':
-      return listClinicBills(caller);
+      return listClinicBills(caller, args.branchId);
     case 'recordBillPayment':
       return recordBillPayment(caller, parseJson(args.payloadJson));
     case 'recordBillRefund':
@@ -59,7 +66,9 @@ async function createBill(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
+  // Why: Only clinic Admin, Receptionist, or Pharmacist can create bills; PlatformAdmin blocked.
   requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist'], 'create bill');
+  let branchId = resolveWriteBranchId(caller, payload.branchId);
   const patientId = String(payload.patientId ?? '');
   const patRes = await doc.send(
     new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: patientId } }),
@@ -68,12 +77,27 @@ async function createBill(
   if (!patient) throw new ValidationError('Patient not found.');
   requireSameClinic(caller, patient.clinicId);
 
-  const rawItems = Array.isArray(payload.items) ? (payload.items as BillLineItem[]) : [];
-  if (rawItems.length === 0) {
-    throw new ValidationError('At least one bill line item is required.');
+  if (typeof payload.visitId === 'string' && payload.visitId) {
+    const vRes = await doc.send(
+      new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: payload.visitId } }),
+    );
+    if (!vRes.Item) throw new ValidationError('Visit not found.');
+    requireSameClinic(caller, String(vRes.Item.clinicId));
+    branchId = requireAllowedBranch(caller, vRes.Item.branchId);
+  }
+  if (typeof payload.dispenseId === 'string' && payload.dispenseId) {
+    const dRes = await doc.send(
+      new GetCommand({ TableName: tbl('TABLE_DISPENSE'), Key: { id: payload.dispenseId } }),
+    );
+    if (!dRes.Item) throw new ValidationError('Dispense record not found.');
+    requireSameClinic(caller, String(dRes.Item.clinicId));
+    branchId = requireAllowedBranch(caller, dRes.Item.branchId);
   }
 
-  // Why: Read GSTIN and GST rate strictly from server-side Clinic settings so client cannot alter tax rates.
+  const rawItems = Array.isArray(payload.items) ? (payload.items as BillLineItem[]) : [];
+  if (rawItems.length === 0) throw new ValidationError('At least one bill line item is required.');
+
+  // Why: Read GSTIN and GST rate from server-side Clinic settings so client cannot alter tax rates.
   const clinicRes = await doc.send(
     new ScanCommand({
       TableName: tbl('TABLE_CLINIC'),
@@ -81,21 +105,17 @@ async function createBill(
       ExpressionAttributeValues: { ':c': caller.clinicId },
     }),
   );
-  const clinic = (clinicRes.Items ?? [])[0] as
-    | { gstin?: string; gstRatePct?: number }
-    | undefined;
+  const clinic = (clinicRes.Items ?? [])[0] as { gstin?: string; gstRatePct?: number } | undefined;
   const gstRatePct = Number(clinic?.gstRatePct ?? 0);
   const clinicGstin = clinic?.gstin ? String(clinic.gstin) : null;
 
-  const { subtotalPaise, gstPaise, totalPaise } = calculateBillBreakdownPaise(
-    rawItems,
-    gstRatePct,
-  );
+  const { subtotalPaise, gstPaise, totalPaise } = calculateBillBreakdownPaise(rawItems, gstRatePct);
   const stampedItems = rawItems.map((item) => ({ ...item, gstPct: gstRatePct }));
   const now = new Date().toISOString();
   const bill = {
     id: randomUUID(),
     clinicId: caller.clinicId,
+    branchId,
     patientId,
     visitId: typeof payload.visitId === 'string' ? payload.visitId : null,
     dispenseId: typeof payload.dispenseId === 'string' ? payload.dispenseId : null,
@@ -117,8 +137,12 @@ async function createBill(
   return { ...bill, payments: [] };
 }
 
-async function listClinicBills(caller: CallerContext): Promise<unknown[]> {
+async function listClinicBills(
+  caller: CallerContext,
+  rawBranchId: unknown,
+): Promise<unknown[]> {
   requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist', 'Doctor'], 'list bills');
+  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const [billsRes, paymentsRes] = await Promise.all([
     doc.send(
       new ScanCommand({
@@ -138,6 +162,7 @@ async function listClinicBills(caller: CallerContext): Promise<unknown[]> {
 
   const byBill = new Map<string, Array<Record<string, unknown>>>();
   for (const p of paymentsRes.Items ?? []) {
+    if (!branchIds.has(effectiveBranchId(p.branchId, caller.clinicId))) continue;
     const bId = String(p.billId ?? '');
     const list = byBill.get(bId) ?? [];
     list.push(p);
@@ -145,6 +170,7 @@ async function listClinicBills(caller: CallerContext): Promise<unknown[]> {
   }
 
   return (billsRes.Items ?? [])
+    .filter((b) => branchIds.has(effectiveBranchId(b.branchId, caller.clinicId)))
     .map((b) => ({
       ...b,
       payments: (byBill.get(String(b.id)) ?? []).sort((x, y) =>
@@ -167,13 +193,9 @@ async function recordBillPayment(
   const mode = String(payload.mode ?? 'Cash');
   const amountPaise = Number(payload.amountPaise ?? 0);
   const referenceNumber =
-    typeof payload.referenceNumber === 'string'
-      ? payload.referenceNumber.trim()
-      : '';
+    typeof payload.referenceNumber === 'string' ? payload.referenceNumber.trim() : '';
 
-  if (mode !== 'Cash' && mode !== 'UPI') {
-    throw new ValidationError('Payment mode must be Cash or UPI.');
-  }
+  if (mode !== 'Cash' && mode !== 'UPI') throw new ValidationError('Payment mode must be Cash or UPI.');
   if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
     throw new ValidationError('Payment amountPaise must be a positive integer.');
   }
@@ -181,12 +203,11 @@ async function recordBillPayment(
     throw new ValidationError('UPI reference / UTR number is required for manual UPI payments.');
   }
 
-  const bRes = await doc.send(
-    new GetCommand({ TableName: tbl('TABLE_BILL'), Key: { id: billId } }),
-  );
+  const bRes = await doc.send(new GetCommand({ TableName: tbl('TABLE_BILL'), Key: { id: billId } }));
   const bill = bRes.Item as Record<string, unknown> | undefined;
   if (!bill) throw new ValidationError('Bill not found.');
   requireSameClinic(caller, String(bill.clinicId));
+  const branchId = requireAllowedBranch(caller, bill.branchId);
 
   const currentDue = Number(bill.duePaise ?? 0);
   const currentPaid = Number(bill.paidPaise ?? 0);
@@ -204,6 +225,7 @@ async function recordBillPayment(
   const payment = {
     id: randomUUID(),
     clinicId: caller.clinicId,
+    branchId,
     billId,
     patientId: String(bill.patientId),
     type: 'Payment',
@@ -225,8 +247,7 @@ async function recordBillPayment(
           Update: {
             TableName: tbl('TABLE_BILL'),
             Key: { id: billId },
-            UpdateExpression:
-              'SET paidPaise = :paid, duePaise = :due, #s = :st, updatedAt = :now',
+            UpdateExpression: 'SET paidPaise = :paid, duePaise = :due, #s = :st, updatedAt = :now',
             ConditionExpression: 'duePaise >= :amt',
             ExpressionAttributeNames: { '#s': 'status' },
             ExpressionAttributeValues: {
@@ -259,26 +280,19 @@ async function recordBillRefund(
   const amountPaise = Number(payload.amountPaise ?? 0);
   const reason = typeof payload.reason === 'string' ? payload.reason.trim() : '';
   const referenceNumber =
-    typeof payload.referenceNumber === 'string'
-      ? payload.referenceNumber.trim()
-      : '';
+    typeof payload.referenceNumber === 'string' ? payload.referenceNumber.trim() : '';
 
-  if (mode !== 'Cash' && mode !== 'UPI') {
-    throw new ValidationError('Refund mode must be Cash or UPI.');
-  }
+  if (mode !== 'Cash' && mode !== 'UPI') throw new ValidationError('Refund mode must be Cash or UPI.');
   if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
     throw new ValidationError('Refund amountPaise must be a positive integer.');
   }
-  if (!reason) {
-    throw new ValidationError('Refund reason is required.');
-  }
+  if (!reason) throw new ValidationError('Refund reason is required.');
 
-  const bRes = await doc.send(
-    new GetCommand({ TableName: tbl('TABLE_BILL'), Key: { id: billId } }),
-  );
+  const bRes = await doc.send(new GetCommand({ TableName: tbl('TABLE_BILL'), Key: { id: billId } }));
   const bill = bRes.Item as Record<string, unknown> | undefined;
   if (!bill) throw new ValidationError('Bill not found.');
   requireSameClinic(caller, String(bill.clinicId));
+  const branchId = requireAllowedBranch(caller, bill.branchId);
 
   const currentPaid = Number(bill.paidPaise ?? 0);
   const currentRefunded = Number(bill.refundedPaise ?? 0);
@@ -296,6 +310,7 @@ async function recordBillRefund(
   const refund = {
     id: randomUUID(),
     clinicId: caller.clinicId,
+    branchId,
     billId,
     patientId: String(bill.patientId),
     type: 'Refund',
@@ -317,15 +332,10 @@ async function recordBillRefund(
           Update: {
             TableName: tbl('TABLE_BILL'),
             Key: { id: billId },
-            UpdateExpression:
-              'SET refundedPaise = :ref, #s = :st, updatedAt = :now',
+            UpdateExpression: 'SET refundedPaise = :ref, #s = :st, updatedAt = :now',
             ConditionExpression: 'paidPaise >= :ref',
             ExpressionAttributeNames: { '#s': 'status' },
-            ExpressionAttributeValues: {
-              ':ref': nextRefunded,
-              ':st': nextStatus,
-              ':now': now,
-            },
+            ExpressionAttributeValues: { ':ref': nextRefunded, ':st': nextStatus, ':now': now },
           },
         },
         { Put: { TableName: tbl('TABLE_PAYMENT'), Item: refund } },

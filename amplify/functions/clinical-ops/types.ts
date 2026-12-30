@@ -1,14 +1,26 @@
 // File: amplify/functions/clinical-ops/types.ts
 // Purpose: Shared domain types, roles, caller identity, and error classes for clinical ops.
 
-/** Supported clinic staff roles enforced by Cognito groups and server checks. */
-export type Role = 'Admin' | 'Doctor' | 'Receptionist' | 'Nurse' | 'Pharmacist';
+/** Supported roles enforced by Cognito groups and server checks.
+ * PlatformAdmin = global VEAYOS operator (zero clinical/patient data).
+ * Admin = clinic-scoped administrator (own clinicId only, zero patient clinical data).
+ */
+export type Role =
+  | 'PlatformAdmin'
+  | 'Admin'
+  | 'Doctor'
+  | 'Receptionist'
+  | 'Nurse'
+  | 'Pharmacist';
 
-/** Verified identity extracted strictly from Cognito token claims, never client args. */
+/** Verified identity extracted strictly from Cognito token claims and server Staff lookup. */
 export interface CallerContext {
   userId: string;
   clinicId: string;
   role: Role;
+  staffId?: string;
+  assignedBranchIds?: string[];
+  defaultBranchId?: string;
 }
 
 /** Error thrown when an unauthenticated or unauthorized action is attempted. */
@@ -37,6 +49,20 @@ export interface ClinicRecord {
   isActive: boolean;
 }
 
+export interface BranchRecord {
+  id: string;
+  clinicId: string;
+  name: string;
+  code: string;
+  address?: string | null;
+  phone?: string | null;
+  opdTimings?: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface StaffRecord {
   id: string;
   clinicId: string;
@@ -45,6 +71,8 @@ export interface StaffRecord {
   email: string;
   role: Role;
   regNumber?: string;
+  assignedBranchIds?: string[];
+  defaultBranchId?: string | null;
   isActive: boolean;
 }
 
@@ -107,6 +135,7 @@ export interface VitalsRecord {
 export interface VisitRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   patientId: string;
   doctorId: string;
   version: number;
@@ -163,6 +192,7 @@ export interface PrescriptionItem {
 export interface PrescriptionRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   visitId: string;
   patientId: string;
   doctorId: string;
@@ -176,6 +206,7 @@ export interface PrescriptionRecord {
 export interface LabOrderRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   visitId: string;
   patientId: string;
   orderedById: string;
@@ -198,6 +229,7 @@ export type LabAbnormalFlag =
 export interface LabResultRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   labOrderId: string;
   patientId: string;
   testName: string;
@@ -218,6 +250,7 @@ export interface LabResultRecord {
 export interface StockBatchRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   medicineId: string;
   batchNumber: string;
   expiryDate: string;
@@ -271,6 +304,7 @@ export interface BillRecord {
 export interface AuditLogRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   actorId: string;
   actorRole: string;
   action: string;
@@ -353,6 +387,7 @@ export interface DocumentTemplateRecord {
 export interface ClinicalDocumentRecord {
   id: string;
   clinicId: string;
+  branchId?: string;
   patientId: string;
   visitId: string;
   templateId?: string | null;

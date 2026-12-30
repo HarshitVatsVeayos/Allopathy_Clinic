@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
+import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/queue_models.dart';
 
@@ -56,16 +57,22 @@ abstract class QueueRepository {
 /// Amplify AppSync implementation of [QueueRepository].
 class AmplifyQueueRepository implements QueueRepository {
   /// Creates an [AmplifyQueueRepository].
-  AmplifyQueueRepository(this._amplify);
+  AmplifyQueueRepository(this._amplify, [this._readBranchId]);
 
   final AmplifyService _amplify;
+  final String? Function()? _readBranchId;
 
   @override
   Future<List<QueueEntryModel>> listQueue({String? queueDate}) async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document: r'query($d: String) { listClinicQueueEntries(queueDate: $d) }',
+      document:
+          r'query($d: String, $b: String) { listClinicQueueEntries(queueDate: $d, branchId: $b) }',
       fieldName: 'listClinicQueueEntries',
-      variables: {if (queueDate != null) 'd': queueDate},
+      variables: {
+        if (queueDate != null) 'd': queueDate,
+        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
+      },
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -80,15 +87,17 @@ class AmplifyQueueRepository implements QueueRepository {
     required String doctorId,
     String? appointmentId,
   }) async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
-          r'mutation($p: ID!, $d: String!, $a: ID) { createQueueToken(patientId: $p, doctorId: $d, appointmentId: $a) }',
+          r'mutation($p: ID!, $d: String!, $a: ID, $b: String) { createQueueToken(patientId: $p, doctorId: $d, appointmentId: $a, branchId: $b) }',
       fieldName: 'createQueueToken',
       variables: {
         'p': patientId,
         'd': doctorId,
         if (appointmentId != null && appointmentId.isNotEmpty)
           'a': appointmentId,
+        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
       },
       isMutation: true,
     );
@@ -149,9 +158,11 @@ class AmplifyQueueRepository implements QueueRepository {
 
   @override
   Future<List<AppointmentModel>> listAppointments() async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document: 'query { listClinicAppointments }',
+      document: r'query($b: String) { listClinicAppointments(branchId: $b) }',
       fieldName: 'listClinicAppointments',
+      variables: {if (branchId != null && branchId.isNotEmpty) 'b': branchId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -167,6 +178,7 @@ class AmplifyQueueRepository implements QueueRepository {
     required String scheduledAt,
     String? reason,
   }) async {
+    final branchId = _readBranchId?.call();
     await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }',
@@ -176,6 +188,7 @@ class AmplifyQueueRepository implements QueueRepository {
           'patientId': patientId,
           'doctorId': doctorId,
           'scheduledAt': scheduledAt,
+          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           if (reason != null && reason.isNotEmpty) 'reason': reason,
         }),
       },
@@ -186,22 +199,27 @@ class AmplifyQueueRepository implements QueueRepository {
 
 /// Repository provider for queue & appointments.
 final queueRepositoryProvider = Provider<QueueRepository>(
-  (ref) => AmplifyQueueRepository(ref.watch(amplifyServiceProvider)),
+  (ref) => AmplifyQueueRepository(
+    ref.watch(amplifyServiceProvider),
+    () => ref.read(activeBranchIdProvider),
+  ),
 );
 
-/// Reactive live queue provider scoped to the signed-in session.
+/// Reactive live queue provider scoped to the signed-in session and branch.
 final queueListProvider = FutureProvider.autoDispose<List<QueueEntryModel>>((
   ref,
 ) {
   final session = ref.watch(authControllerProvider).valueOrNull;
+  ref.watch(activeBranchIdProvider);
   if (session == null) return const [];
   return ref.watch(queueRepositoryProvider).listQueue();
 });
 
-/// Reactive clinic appointments & follow-ups provider scoped to the signed-in session.
+/// Reactive clinic appointments & follow-ups provider scoped to session and branch.
 final appointmentListProvider =
     FutureProvider.autoDispose<List<AppointmentModel>>((ref) {
       final session = ref.watch(authControllerProvider).valueOrNull;
+      ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
       return ref.watch(queueRepositoryProvider).listAppointments();
     });

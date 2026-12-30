@@ -121,6 +121,7 @@ lambda.addToRolePolicy(
 
 const tableEnvMap: Array<[string, string, 'read' | 'write' | 'readwrite']> = [
   ['TABLE_CLINIC', 'Clinic', 'readwrite'],
+  ['TABLE_BRANCH', 'Branch', 'readwrite'],
   ['TABLE_STAFF', 'Staff', 'readwrite'],
   ['TABLE_PATIENT', 'Patient', 'readwrite'],
   ['TABLE_ALLERGY', 'Allergy', 'readwrite'],

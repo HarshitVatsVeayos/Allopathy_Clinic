@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_reports.ts
-// Purpose: Server-enforced clinic revenue/visit reports and read-only DynamoDB PITR backup status.
+// Purpose: Server-enforced zero-PII clinic/branch analytics (Doctor-only diagnoses) and PlatformAdmin backups.
 
 import {
   DescribeContinuousBackupsCommand,
@@ -7,12 +7,17 @@ import {
 } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
-import { requireRole } from './authz.ts';
+import {
+  callerAssignedBranches,
+  requirePlatformAdmin,
+  requireRole,
+} from './authz.ts';
+import type { CareDocClient } from './dynamo_chronic.ts';
 import { aggregateClinicReports } from './report_math.ts';
 import { type CallerContext, ForbiddenError, ValidationError } from './types.ts';
 
 const ddb = new DynamoDBClient({});
-const doc = DynamoDBDocumentClient.from(ddb);
+const defaultDoc: CareDocClient = DynamoDBDocumentClient.from(ddb);
 
 function tbl(envKey: string): string {
   const name = process.env[envKey];
@@ -30,53 +35,97 @@ function validateDateOpt(raw: unknown, label: string): string | null {
 }
 
 /**
- * Handles zero-PII revenue/visit reports and read-only PITR backup verification.
- * Why: Doctors see only their own clinic metrics while VEAYOS Admins oversee clinics and backups
- * without reading any patient PII or clinical notes.
+ * Handles zero-PII clinic/branch analytics and PlatformAdmin-only PITR backup verification.
+ * Why: Clinic Admins see only own clinic totals; PlatformAdmin sees cross-clinic totals and AWS PITR;
+ * Doctors see assigned branches plus Doctor-only commonDiagnoses without patient identity.
  */
 export async function handleReportsOperation(
   caller: CallerContext,
   field: string | undefined,
   args: Record<string, unknown>,
+  doc: CareDocClient = defaultDoc,
 ): Promise<unknown> {
   switch (field) {
     case 'getClinicReports': {
-      requireRole(caller, ['Admin', 'Doctor'], 'view clinic reports');
+      requireRole(caller, ['PlatformAdmin', 'Admin', 'Doctor'], 'view clinic analytics');
       const requestedClinic =
         typeof args.clinicId === 'string' && args.clinicId.trim()
           ? args.clinicId.trim()
           : null;
-      // Why: Doctors must remain isolated to their own clinic even if a different clinicId is requested.
-      if (caller.role === 'Doctor' && requestedClinic && requestedClinic !== caller.clinicId) {
-        throw new ForbiddenError('Doctor cannot view another clinic reports.');
+      const requestedBranch =
+        typeof args.branchId === 'string' && args.branchId.trim()
+          ? args.branchId.trim()
+          : null;
+
+      if (caller.role !== 'PlatformAdmin' && requestedClinic && requestedClinic !== caller.clinicId) {
+        throw new ForbiddenError('Cross-clinic analytics access is forbidden.');
       }
+
       const filterClinicId =
-        caller.role === 'Doctor' ? caller.clinicId : requestedClinic;
+        caller.role === 'PlatformAdmin' ? requestedClinic : caller.clinicId;
+
+      let allowedBranchIds: string[] | null = null;
+      if (caller.role === 'Doctor') {
+        const assigned = callerAssignedBranches(caller);
+        if (assigned.length === 0) {
+          throw new ForbiddenError('No active branch assigned to Doctor.');
+        }
+        if (requestedBranch && !assigned.includes(requestedBranch)) {
+          throw new ForbiddenError('Cross-branch analytics access is forbidden.');
+        }
+        allowedBranchIds = assigned;
+      }
+
       const fromDate = validateDateOpt(args.fromDate, 'fromDate');
       const toDate = validateDateOpt(args.toDate, 'toDate');
       if (fromDate && toDate && fromDate > toDate) {
         throw new ValidationError('fromDate cannot be after toDate.');
       }
 
-      const [clinics, visits, queueEntries, bills, payments] = await Promise.all([
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC') })),
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT') })),
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_QUEUE_ENTRY') })),
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_BILL') })),
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_PAYMENT') })),
-      ]);
+      const includeDiagnoses = caller.role === 'Doctor';
+      const branchTable = process.env.TABLE_BRANCH;
+      const [clinics, branches, visits, queueEntries, bills, payments, diagnoses] =
+        await Promise.all([
+          doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC') })),
+          branchTable
+            ? doc.send(new ScanCommand({ TableName: branchTable }))
+            : Promise.resolve({ Items: [] }),
+          doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT') })),
+          doc.send(new ScanCommand({ TableName: tbl('TABLE_QUEUE_ENTRY') })),
+          doc.send(new ScanCommand({ TableName: tbl('TABLE_BILL') })),
+          doc.send(new ScanCommand({ TableName: tbl('TABLE_PAYMENT') })),
+          // Why: Only Doctors may read aggregated diagnosis statistics; Admins receive empty commonDiagnoses.
+          includeDiagnoses
+            ? doc.send(new ScanCommand({ TableName: tbl('TABLE_DIAGNOSIS') }))
+            : Promise.resolve({ Items: [] }),
+        ]);
+
+      if (requestedBranch && caller.role !== 'PlatformAdmin') {
+        const targetBranch = (branches.Items ?? []).find(
+          (b) => String(b.id ?? '') === requestedBranch,
+        );
+        if (targetBranch && String(targetBranch.clinicId ?? '') !== caller.clinicId) {
+          throw new ForbiddenError('Cross-clinic branch analytics access is forbidden.');
+        }
+      }
 
       return {
         fromDate,
         toDate,
         filterClinicId,
+        filterBranchId: requestedBranch,
         ...aggregateClinicReports({
           clinics: clinics.Items ?? [],
+          branches: branches.Items ?? [],
           visits: visits.Items ?? [],
           queueEntries: queueEntries.Items ?? [],
           bills: bills.Items ?? [],
           payments: payments.Items ?? [],
+          diagnoses: diagnoses.Items ?? [],
+          includeCommonDiagnoses: includeDiagnoses,
           filterClinicId,
+          allowedBranchIds,
+          filterBranchId: requestedBranch,
           fromDate,
           toDate,
         }),
@@ -84,8 +133,8 @@ export async function handleReportsOperation(
     }
 
     case 'getBackupStatus': {
-      requireRole(caller, ['Admin'], 'view backup status');
-      // Inspect every TABLE_* DynamoDB model table wired to this handler (all 24 app models).
+      // Why: Only PlatformAdmin inspects AWS DynamoDB PITR status across account tables.
+      requirePlatformAdmin(caller, 'view backup status');
       const tableKeys = Object.keys(process.env)
         .filter((k) => k.startsWith('TABLE_') && Boolean(process.env[k]))
         .sort();

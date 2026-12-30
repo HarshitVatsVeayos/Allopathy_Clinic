@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/network/amplify_service.dart';
+import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/lab_models.dart';
@@ -75,18 +76,29 @@ abstract class LabRepository {
 /// Amplify AppSync + pre-signed S3 implementation of [LabRepository].
 class AmplifyLabRepository implements LabRepository {
   /// Creates an [AmplifyLabRepository].
-  AmplifyLabRepository(this._amplify, {http.Client? httpClient})
-    : _http = httpClient ?? http.Client();
+  AmplifyLabRepository(
+    this._amplify, {
+    http.Client? httpClient,
+    String? Function()? readBranchId,
+  }) : _http = httpClient ?? http.Client(),
+       _readBranchId = readBranchId;
 
   final AmplifyService _amplify;
   final http.Client _http;
+  final String? Function()? _readBranchId;
 
   @override
   Future<List<LabOrderModel>> listOrders({String? patientId}) async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document: r'query($p: ID) { listClinicLabOrders(patientId: $p) }',
+      document:
+          r'query($p: ID, $b: String) { listClinicLabOrders(patientId: $p, branchId: $b) }',
       fieldName: 'listClinicLabOrders',
-      variables: {'p': patientId},
+      variables: {
+        'p': patientId,
+        if (patientId == null && branchId != null && branchId.isNotEmpty)
+          'b': branchId,
+      },
     );
     return (data as List<dynamic>? ?? [])
         .map((e) => LabOrderModel.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -102,6 +114,7 @@ class AmplifyLabRepository implements LabRepository {
     String priority = 'Routine',
     String? notes,
   }) async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { createLabOrderRecord(payloadJson: $p) }',
@@ -109,6 +122,7 @@ class AmplifyLabRepository implements LabRepository {
       variables: {
         'p': jsonEncode({
           'patientId': patientId,
+          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           if (visitId != null && visitId.trim().isNotEmpty) 'visitId': visitId,
           'testName': testName.trim(),
           'category': category,
@@ -223,10 +237,16 @@ class AmplifyLabRepository implements LabRepository {
 
   @override
   Future<List<LabResultModel>> listResults({String? patientId}) async {
+    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document: r'query($p: ID) { listPatientLabResults(patientId: $p) }',
+      document:
+          r'query($p: ID, $b: String) { listPatientLabResults(patientId: $p, branchId: $b) }',
       fieldName: 'listPatientLabResults',
-      variables: {'p': patientId},
+      variables: {
+        'p': patientId,
+        if (patientId == null && branchId != null && branchId.isNotEmpty)
+          'b': branchId,
+      },
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -257,13 +277,17 @@ class AmplifyLabRepository implements LabRepository {
 
 /// Repository provider for lab orders and clinical results.
 final labRepositoryProvider = Provider<LabRepository>(
-  (ref) => AmplifyLabRepository(ref.watch(amplifyServiceProvider)),
+  (ref) => AmplifyLabRepository(
+    ref.watch(amplifyServiceProvider),
+    readBranchId: () => ref.read(activeBranchIdProvider),
+  ),
 );
 
-/// Clinic lab orders scoped to the signed-in session (cleared on sign-out or role switch).
+/// Clinic lab orders scoped to the signed-in session and branch (cleared on sign-out or role switch).
 final labOrdersProvider = FutureProvider.autoDispose
     .family<List<LabOrderModel>, String?>((ref, patientId) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
+      ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
       if (session.role != ClinicRole.doctor &&
           session.role != ClinicRole.nurse &&
@@ -273,10 +297,11 @@ final labOrdersProvider = FutureProvider.autoDispose
       return ref.watch(labRepositoryProvider).listOrders(patientId: patientId);
     });
 
-/// Clinical lab results scoped to the signed-in Doctor/Nurse session.
+/// Clinical lab results scoped to the signed-in Doctor/Nurse session and branch.
 final labResultsProvider = FutureProvider.autoDispose
     .family<List<LabResultModel>, String?>((ref, patientId) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
+      ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
       // Why: Receptionist, Pharmacist, and Admin have zero clinical lab result access.
       if (session.role != ClinicRole.doctor &&

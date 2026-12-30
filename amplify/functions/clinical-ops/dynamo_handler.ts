@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_handler.ts
-// Purpose: DynamoDB-backed handlers for custom Amplify Gen 2 mutations with atomic stock & audit.
+// Purpose: DynamoDB-backed router for custom Amplify Gen 2 ops with clinic/branch checks and AuditLog.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -8,14 +8,20 @@ import {
   GetCommand,
   PutCommand,
   ScanCommand,
-  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
 import { buildAuditEntry } from './audit.ts';
-import { requireRole, requireSameClinic } from './authz.ts';
+import {
+  effectiveBranchId,
+  requireAllowedBranch,
+  requireRole,
+  requireSameClinic,
+  resolveWriteBranchId,
+} from './authz.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
+import { handleBranchOperation } from './dynamo_branches.ts';
 import { handleChronicOperation } from './dynamo_chronic.ts';
 import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
@@ -54,10 +60,12 @@ async function writeAudit(
   resourceId: string,
   outcome: 'Allowed' | 'Denied',
   summary: string,
+  branchId?: string,
 ): Promise<void> {
   const entry = buildAuditEntry({
     id: randomUUID(),
     caller,
+    branchId,
     action,
     resourceType,
     resourceId,
@@ -68,9 +76,24 @@ async function writeAudit(
   await doc.send(new PutCommand({ TableName: table('TABLE_AUDIT_LOG'), Item: entry }));
 }
 
+function extractAuditBranchId(
+  caller: CallerContext,
+  args: Record<string, unknown>,
+  res: unknown,
+): string | undefined {
+  if (res && typeof res === 'object' && !Array.isArray(res)) {
+    const rb = (res as Record<string, unknown>).branchId;
+    if (typeof rb === 'string' && rb.trim()) return rb.trim();
+  }
+  if (typeof args.branchId === 'string' && args.branchId.trim()) {
+    return args.branchId.trim();
+  }
+  return caller.defaultBranchId;
+}
+
 /**
- * Executes a server-enforced custom mutation against DynamoDB and writes an AuditLog.
- * Why: Ensures clinicId comes from Cognito claims and stock/bill math run server-side.
+ * Executes a server-enforced custom mutation/query against DynamoDB and writes an AuditLog.
+ * Why: Ensures clinicId and branch access come strictly from server-resolved identity, never client trust.
  */
 export async function handleDynamoMutation(
   caller: CallerContext,
@@ -98,12 +121,28 @@ export async function handleDynamoMutation(
                 args.documentId ??
                 'none',
             );
-      await writeAudit(caller, String(field), 'Mutation', resId, 'Allowed', `Executed ${String(field)}`);
+      await writeAudit(
+        caller,
+        String(field),
+        'Mutation',
+        resId,
+        'Allowed',
+        `Executed ${String(field)}`,
+        extractAuditBranchId(caller, args, res),
+      );
     }
     return res;
   } catch (err) {
     if (err instanceof ForbiddenError) {
-      await writeAudit(caller, String(field), 'Mutation', 'forbidden', 'Denied', err.message);
+      await writeAudit(
+        caller,
+        String(field),
+        'Mutation',
+        'forbidden',
+        'Denied',
+        err.message,
+        typeof args.branchId === 'string' ? args.branchId : caller.defaultBranchId,
+      );
     }
     throw err;
   }
@@ -115,12 +154,30 @@ async function executeField(
   args: Record<string, unknown>,
 ): Promise<unknown> {
   switch (field) {
+    case 'listMyBranches':
+    case 'listClinicBranches':
+    case 'createOrUpdateBranch':
+      return handleBranchOperation(caller, field, args);
     case 'createQueueToken':
-      return createQueueToken(caller, String(args.patientId ?? ''), String(args.doctorId ?? ''), args.appointmentId ? String(args.appointmentId) : undefined);
+      return createQueueToken(
+        caller,
+        String(args.patientId ?? ''),
+        String(args.doctorId ?? ''),
+        args.appointmentId ? String(args.appointmentId) : undefined,
+        args.branchId,
+      );
     case 'signPrescription':
-      return signPrescription(caller, String(args.prescriptionId ?? ''), typeof args.allergyOverrideReason === 'string' ? args.allergyOverrideReason : undefined);
+      return signPrescription(
+        caller,
+        String(args.prescriptionId ?? ''),
+        typeof args.allergyOverrideReason === 'string' ? args.allergyOverrideReason : undefined,
+      );
     case 'createVisitCorrection':
-      return createVisitCorrection(caller, String(args.visitId ?? ''), (args.changesJson as Record<string, string>) ?? {});
+      return createVisitCorrection(
+        caller,
+        String(args.visitId ?? ''),
+        (args.changesJson as Record<string, string>) ?? {},
+      );
     case 'dispensePrescription':
     case 'createStockBatchRecord':
     case 'adjustStockBatch':
@@ -185,11 +242,17 @@ async function createQueueToken(
   patientId: string,
   doctorId: string,
   appointmentId?: string,
+  rawBranchId?: unknown,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Receptionist', 'Doctor'], 'create queue token');
-  const patRes = await doc.send(new GetCommand({ TableName: table('TABLE_PATIENT'), Key: { id: patientId } }));
+  const branchId = resolveWriteBranchId(caller, rawBranchId);
+
+  const patRes = await doc.send(
+    new GetCommand({ TableName: table('TABLE_PATIENT'), Key: { id: patientId } }),
+  );
   const patient = patRes.Item as PatientRecord | undefined;
   if (!patient) throw new ValidationError('Patient not found.');
+  // Why: Patient is clinic-level shared across branches, so only clinicId is checked here.
   requireSameClinic(caller, patient.clinicId);
 
   const queueDate = formatIstDate();
@@ -200,9 +263,15 @@ async function createQueueToken(
       ExpressionAttributeValues: { ':c': caller.clinicId, ':d': queueDate },
     }),
   );
-  const items = existing.Items ?? [];
-  const dup = items.find((q) => q.patientId === patientId && (q.status === 'Waiting' || q.status === 'InConsult'));
-  if (dup) throw new ValidationError('Patient already has an active queue entry today (IST).');
+  const branchItems = (existing.Items ?? []).filter(
+    (q) => effectiveBranchId(q.branchId, caller.clinicId) === branchId,
+  );
+  const dup = branchItems.find(
+    (q) => q.patientId === patientId && (q.status === 'Waiting' || q.status === 'InConsult'),
+  );
+  if (dup) {
+    throw new ValidationError('Patient already has an active queue entry today in this branch (IST).');
+  }
 
   const now = new Date().toISOString();
   if (appointmentId) {
@@ -212,6 +281,10 @@ async function createQueueToken(
     const appt = apptRes.Item;
     if (!appt) throw new ValidationError('Appointment not found.');
     requireSameClinic(caller, String(appt.clinicId));
+    const apptBranch = requireAllowedBranch(caller, appt.branchId);
+    if (apptBranch !== branchId) {
+      throw new ValidationError('Appointment belongs to a different clinic branch.');
+    }
     if (appt.patientId !== patientId) {
       throw new ValidationError('Appointment does not belong to selected patient.');
     }
@@ -232,10 +305,11 @@ async function createQueueToken(
   const entry = {
     id: randomUUID(),
     clinicId: caller.clinicId,
+    branchId,
     patientId,
     doctorId,
     appointmentId,
-    tokenNumber: `T-${String(items.length + 1).padStart(3, '0')}`,
+    tokenNumber: `T-${String(branchItems.length + 1).padStart(3, '0')}`,
     queueDate,
     status: 'Waiting',
     checkedInAt: now,
@@ -252,15 +326,22 @@ async function signPrescription(
   overrideReason?: string,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Doctor'], 'sign prescription');
-  const rxRes = await doc.send(new GetCommand({ TableName: table('TABLE_PRESCRIPTION'), Key: { id: prescriptionId } }));
+  const rxRes = await doc.send(
+    new GetCommand({ TableName: table('TABLE_PRESCRIPTION'), Key: { id: prescriptionId } }),
+  );
   const raw = rxRes.Item;
   if (!raw) throw new ValidationError('Prescription not found.');
   requireSameClinic(caller, String(raw.clinicId));
+  // Why: Prescribing/signing writes stay strictly scoped to Doctor's assigned branch.
+  requireAllowedBranch(caller, raw.branchId);
 
   const rx: PrescriptionRecord = {
     ...(raw as PrescriptionRecord),
-    items: (typeof raw.itemsJson === 'string' ? JSON.parse(raw.itemsJson) : raw.itemsJson ?? []) as PrescriptionItem[],
+    items: (typeof raw.itemsJson === 'string'
+      ? JSON.parse(raw.itemsJson)
+      : raw.itemsJson ?? []) as PrescriptionItem[],
   };
+  // Why: Allergy safety checks read ALL clinic-level allergy records regardless of branch.
   const algRes = await doc.send(
     new ScanCommand({
       TableName: table('TABLE_ALLERGY'),
@@ -275,9 +356,14 @@ async function signPrescription(
     new UpdateCommand({
       TableName: table('TABLE_PRESCRIPTION'),
       Key: { id: prescriptionId },
-      UpdateExpression: 'SET #s = :signed, signedAt = :at, allergyOverrideReason = :r, updatedAt = :at',
+      UpdateExpression:
+        'SET #s = :signed, signedAt = :at, allergyOverrideReason = :r, updatedAt = :at',
       ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':signed': 'Signed', ':at': now, ':r': overrideReason ?? null },
+      ExpressionAttributeValues: {
+        ':signed': 'Signed',
+        ':at': now,
+        ':r': overrideReason ?? null,
+      },
     }),
   );
   return { ...raw, status: 'Signed', signedAt: now };
@@ -289,11 +375,16 @@ async function createVisitCorrection(
   changes: Record<string, string>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Doctor'], 'correct visit');
-  const vRes = await doc.send(new GetCommand({ TableName: table('TABLE_VISIT'), Key: { id: visitId } }));
+  const vRes = await doc.send(
+    new GetCommand({ TableName: table('TABLE_VISIT'), Key: { id: visitId } }),
+  );
   const oldVisit = vRes.Item as VisitRecord | undefined;
   if (!oldVisit) throw new ValidationError('Visit not found.');
   requireSameClinic(caller, oldVisit.clinicId);
-  if (oldVisit.status !== 'Signed') throw new ValidationError('Only Signed visits can be corrected.');
+  const visitBranch = requireAllowedBranch(caller, oldVisit.branchId);
+  if (oldVisit.status !== 'Signed') {
+    throw new ValidationError('Only Signed visits can be corrected.');
+  }
 
   const now = new Date().toISOString();
   const newVisitId = randomUUID();
@@ -301,6 +392,7 @@ async function createVisitCorrection(
     ...oldVisit,
     ...changes,
     id: newVisitId,
+    branchId: visitBranch,
     version: oldVisit.version + 1,
     parentVisitId: oldVisit.id,
     status: 'Draft',

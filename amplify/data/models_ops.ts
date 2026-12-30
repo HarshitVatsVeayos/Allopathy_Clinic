@@ -23,19 +23,40 @@ export const opsModels = {
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
+  Branch: a.model({
+    clinicId: a.string().required(),
+    name: a.string().required(),
+    code: a.string().required(),
+    address: a.string(),
+    phone: a.string(),
+    opdTimings: a.string(),
+    isDefault: a.boolean().required(),
+    isActive: a.boolean().required(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
   Staff: a.model({
     clinicId: a.string().required(),
     authUserId: a.string().required(),
     name: a.string().required(),
     email: a.string().required(),
     phone: a.string(),
-    role: a.enum(['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist']),
+    role: a.enum([
+      'PlatformAdmin',
+      'Admin',
+      'Doctor',
+      'Receptionist',
+      'Nurse',
+      'Pharmacist',
+    ]),
     regNumber: a.string(),
+    assignedBranchIds: a.string().array(),
+    defaultBranchId: a.string(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
   Appointment: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     doctorId: a.string().required(),
     scheduledAt: a.datetime().required(),
@@ -46,6 +67,7 @@ export const opsModels = {
 
   QueueEntry: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     doctorId: a.string().required(),
     appointmentId: a.id(),
@@ -68,6 +90,7 @@ export const opsModels = {
 
   StockBatch: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     medicineId: a.id().required(),
     batchNumber: a.string().required(),
     expiryDate: a.string().required(),
@@ -93,6 +116,7 @@ export const opsModels = {
 
   PurchaseEntry: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     supplierId: a.id().required(),
     supplierName: a.string().required(),
     invoiceNumber: a.string().required(),
@@ -108,6 +132,7 @@ export const opsModels = {
 
   PurchaseReturn: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     supplierId: a.id().required(),
     supplierName: a.string().required(),
     purchaseEntryId: a.id(),
@@ -122,6 +147,7 @@ export const opsModels = {
 
   Dispense: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     prescriptionId: a.id().required(),
     patientId: a.id().required(),
     pharmacistId: a.string().required(),
@@ -132,6 +158,7 @@ export const opsModels = {
 
   Bill: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     visitId: a.id(),
     dispenseId: a.id(),
@@ -150,6 +177,7 @@ export const opsModels = {
 
   Payment: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     billId: a.id().required(),
     patientId: a.id().required(),
     type: a.enum(['Payment', 'Refund']),
@@ -165,6 +193,7 @@ export const opsModels = {
   // Append-only server-written audit log. No PII/PHI or tokens stored.
   AuditLog: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     actorId: a.string().required(),
     actorRole: a.string().required(),
     action: a.string().required(),

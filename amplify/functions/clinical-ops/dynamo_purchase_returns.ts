@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_purchase_returns.ts
-// Purpose: Server-enforced atomic PurchaseReturn handlers decreasing StockBatch quantities with AuditLog.
+// Purpose: Branch-scoped atomic PurchaseReturn handlers decreasing StockBatch quantities with AuditLog.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -9,7 +9,14 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import { buildAuditEntry } from './audit.ts';
-import { requireRole, requireSameClinic } from './authz.ts';
+import {
+  effectiveBranchId,
+  requireAllowedBranch,
+  requireRole,
+  requireSameClinic,
+  resolveReadBranchIds,
+  resolveWriteBranchId,
+} from './authz.ts';
 import type { PurchaseDocClient } from './dynamo_purchases.ts';
 import { validatePurchaseReturnInput } from './purchase_validation.ts';
 import {
@@ -31,13 +38,14 @@ function parseItems(raw: unknown): Array<Record<string, unknown>> {
   return [];
 }
 
-/** Records a supplier purchase return, decreasing batches and writing AuditLog in one transaction. */
+/** Records a branch-scoped purchase return, decreasing batches and writing AuditLog atomically. */
 export async function recordPurchaseReturnOp(
   doc: PurchaseDocClient,
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Pharmacist'], 'record purchase return');
+  const branchId = resolveWriteBranchId(caller, payload.branchId);
   const todayIst = formatIstDate();
   const input = validatePurchaseReturnInput(payload, todayIst);
   const now = new Date().toISOString();
@@ -56,6 +64,10 @@ export async function recordPurchaseReturnOp(
     );
     if (!peRes.Item) throw new ValidationError('Referenced purchase entry not found.');
     requireSameClinic(caller, String(peRes.Item.clinicId));
+    const entryBranch = requireAllowedBranch(caller, peRes.Item.branchId);
+    if (entryBranch !== branchId) {
+      throw new ValidationError('Referenced purchase entry belongs to another clinic branch.');
+    }
     if (String(peRes.Item.supplierId) !== input.supplierId) {
       throw new ValidationError('Referenced purchase entry belongs to a different supplier.');
     }
@@ -78,7 +90,10 @@ export async function recordPurchaseReturnOp(
       const batch = res.Item as unknown as StockBatchRecord | undefined;
       if (!batch) throw new ValidationError(`Stock batch ${batchId} not found.`);
       requireSameClinic(caller, batch.clinicId);
-      // Why: Prevent returning Supplier A stock batch against Supplier B return invoice.
+      const bBranch = requireAllowedBranch(caller, batch.branchId);
+      if (bBranch !== branchId) {
+        throw new ValidationError(`Batch ${batch.batchNumber} belongs to another clinic branch.`);
+      }
       if (batch.supplierId && batch.supplierId !== input.supplierId) {
         throw new ValidationError(
           `Batch ${batch.batchNumber} belongs to another supplier and cannot be returned here.`,
@@ -120,11 +135,7 @@ export async function recordPurchaseReturnOp(
         Key: { id: batchId },
         UpdateExpression: 'SET quantityOnHand = quantityOnHand - :retQty, updatedAt = :now',
         ConditionExpression: 'clinicId = :c AND quantityOnHand >= :retQty',
-        ExpressionAttributeValues: {
-          ':retQty': retQty,
-          ':now': now,
-          ':c': caller.clinicId,
-        },
+        ExpressionAttributeValues: { ':retQty': retQty, ':now': now, ':c': caller.clinicId },
       },
     });
   }
@@ -134,6 +145,7 @@ export async function recordPurchaseReturnOp(
   const returnItem: Record<string, unknown> = {
     id: returnId,
     clinicId: caller.clinicId,
+    branchId,
     supplierId: input.supplierId,
     supplierName,
     purchaseEntryId: input.purchaseEntryId ?? null,
@@ -148,21 +160,17 @@ export async function recordPurchaseReturnOp(
     updatedAt: now,
   };
   txItems.push({
-    Put: {
-      TableName: tbl('TABLE_PURCHASE_RETURN'),
-      Item: returnItem,
-      ConditionExpression: 'attribute_not_exists(id)',
-    },
+    Put: { TableName: tbl('TABLE_PURCHASE_RETURN'), Item: returnItem, ConditionExpression: 'attribute_not_exists(id)' },
   });
 
   const totalReturned = [...perBatchQty.values()].reduce((a, b) => a + b, 0);
-  // Why: Stock reduction, return ledger, and AuditLog commit or abort in one atomic transaction.
   txItems.push({
     Put: {
       TableName: tbl('TABLE_AUDIT_LOG'),
       Item: buildAuditEntry({
         id: randomUUID(),
         caller,
+        branchId,
         action: 'recordPurchaseReturn',
         resourceType: 'PurchaseReturn',
         resourceId: returnId,
@@ -182,17 +190,18 @@ export async function recordPurchaseReturnOp(
     }
     throw err;
   }
-
   return { ...returnItem, items: storedLines };
 }
 
-/** Lists clinic purchase returns (Pharmacist and Doctor only). */
+/** Lists branch-scoped clinic purchase returns (Pharmacist and Doctor only). */
 export async function listClinicPurchaseReturnsOp(
   doc: PurchaseDocClient,
   caller: CallerContext,
   rawSupplierId: unknown,
+  rawBranchId?: unknown,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'list purchase returns');
+  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const supplierId = typeof rawSupplierId === 'string' ? rawSupplierId.trim() : '';
   const res = await doc.send(
     new ScanCommand({
@@ -204,6 +213,7 @@ export async function listClinicPurchaseReturnsOp(
     }),
   );
   return (res.Items ?? [])
+    .filter((r) => branchIds.has(effectiveBranchId(r.branchId, caller.clinicId)))
     .map((r) => ({ ...r, items: parseItems(r.itemsJson) }))
     .sort((a, b) =>
       String((b as Record<string, unknown>).recordedAt ?? '').localeCompare(

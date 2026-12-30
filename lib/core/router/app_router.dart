@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/admin/presentation/admin_screen.dart';
+import '../../features/admin/presentation/analytics_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
 import '../../features/auth/presentation/login_screen.dart';
@@ -41,8 +42,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // Why: Prevent roles from opening routes they are not permitted to access.
       final loc = state.matchedLocation;
-      if (loc.startsWith('/admin') && session.role != ClinicRole.admin) {
+      if (loc.startsWith('/admin') &&
+          session.role != ClinicRole.platformAdmin &&
+          session.role != ClinicRole.admin) {
         return _homeForRole(session.role);
+      }
+      if (loc.startsWith('/analytics') && session.role != ClinicRole.doctor) {
+        return _homeForRole(session.role);
+      }
+      if (session.role == ClinicRole.platformAdmin &&
+          !loc.startsWith('/admin') &&
+          !loc.startsWith('/preview')) {
+        return '/admin';
       }
       if (loc.startsWith('/vitals') &&
           session.role != ClinicRole.doctor &&
@@ -56,13 +67,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       if (loc.startsWith('/queue') &&
           (session.role == ClinicRole.admin ||
+              session.role == ClinicRole.platformAdmin ||
               session.role == ClinicRole.pharmacist)) {
         return _homeForRole(session.role);
       }
-      if (loc.startsWith('/patients') && session.role == ClinicRole.admin) {
+      if (loc.startsWith('/patients') &&
+          (session.role == ClinicRole.admin ||
+              session.role == ClinicRole.platformAdmin)) {
         return '/admin';
       }
-      if (loc.startsWith('/billing') && session.role == ClinicRole.nurse) {
+      if (loc.startsWith('/billing') &&
+          (session.role == ClinicRole.nurse ||
+              session.role == ClinicRole.platformAdmin)) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/lab') &&
@@ -133,6 +149,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               initialVisitId: state.uri.queryParameters['visitId'],
             ),
           ),
+          GoRoute(
+            path: '/analytics',
+            builder: (_, __) => const AnalyticsScreen(),
+          ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
             path: '/preview',
@@ -151,7 +171,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 String _homeForRole(ClinicRole role) => switch (role) {
-  ClinicRole.admin => '/admin',
+  ClinicRole.platformAdmin || ClinicRole.admin => '/admin',
   ClinicRole.pharmacist => '/pharmacy',
   _ => '/queue',
 };

@@ -4,7 +4,14 @@
 import { InMemoryClinicalStore } from '../functions/clinical-ops/store.ts';
 import type { CallerContext, Role } from '../functions/clinical-ops/types.ts';
 
-/** Fake callers for all 5 roles across Clinic A and Clinic B. */
+/** Fake callers for clinic roles across Clinic A and Clinic B, plus global PlatformAdmin. */
+export const SEED_PLATFORM_ADMIN: CallerContext = {
+  userId: 'user-platform-admin',
+  clinicId: 'VEAYOS',
+  role: 'PlatformAdmin',
+  assignedBranchIds: [],
+};
+
 export const SEED_CALLERS = {
   clinicA: {
     Admin: { userId: 'user-a-admin', clinicId: 'clinic-a', role: 'Admin' as Role },
@@ -36,7 +43,7 @@ export const SEED_CALLERS = {
       role: 'Pharmacist' as Role,
     },
   },
-} satisfies Record<string, Record<Role, CallerContext>>;
+} satisfies Record<string, Record<Exclude<Role, 'PlatformAdmin'>, CallerContext>>;
 
 /**
  * Populates an [InMemoryClinicalStore] with synthetic Clinic A and Clinic B records.

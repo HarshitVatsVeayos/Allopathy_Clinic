@@ -1,5 +1,7 @@
 // File: lib/features/admin/domain/admin_models.dart
-// Purpose: Domain models for Clinic onboarding, Doctor/Staff directory, and AuditLog entries.
+// Purpose: Domain models for Clinic onboarding, Staff directory, AuditLog, and Analytics entries.
+
+import 'branch_models.dart';
 
 /// Clinic configuration (consultation fee in integer paise, GSTIN & GST rate, letterhead metadata).
 class ClinicSettingsModel {
@@ -9,6 +11,7 @@ class ClinicSettingsModel {
     required this.name,
     required this.defaultConsultFeePaise,
     this.gstRatePct = 0,
+    this.branchId,
     this.branchName,
     this.address,
     this.gstin,
@@ -28,6 +31,7 @@ class ClinicSettingsModel {
         defaultConsultFeePaise:
             (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
         gstRatePct: (json['gstRatePct'] as num?)?.toInt() ?? 0,
+        branchId: json['branchId'] as String?,
         branchName: json['branchName'] as String?,
         address: json['address'] as String?,
         gstin: json['gstin'] as String?,
@@ -43,6 +47,7 @@ class ClinicSettingsModel {
   final String name;
   final int defaultConsultFeePaise;
   final int gstRatePct;
+  final String? branchId;
   final String? branchName;
   final String? address;
   final String? gstin;
@@ -66,6 +71,8 @@ class StaffModel {
     required this.isActive,
     this.phone,
     this.regNumber,
+    this.assignedBranchIds = const [],
+    this.defaultBranchId,
   });
 
   /// Parses a JSON map returned by the server.
@@ -78,6 +85,10 @@ class StaffModel {
     isActive: json['isActive'] as bool? ?? true,
     phone: json['phone'] as String?,
     regNumber: json['regNumber'] as String?,
+    assignedBranchIds: (json['assignedBranchIds'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList(),
+    defaultBranchId: json['defaultBranchId'] as String?,
   );
 
   final String id;
@@ -88,6 +99,8 @@ class StaffModel {
   final bool isActive;
   final String? phone;
   final String? regNumber;
+  final List<String> assignedBranchIds;
+  final String? defaultBranchId;
 }
 
 /// Server-written append-only audit log entry (never contains PII/PHI).
@@ -96,6 +109,7 @@ class AuditLogModel {
   const AuditLogModel({
     required this.id,
     required this.clinicId,
+    this.branchId,
     required this.actorRole,
     required this.action,
     required this.resourceType,
@@ -108,6 +122,7 @@ class AuditLogModel {
   factory AuditLogModel.fromJson(Map<String, dynamic> json) => AuditLogModel(
     id: json['id'] as String? ?? '',
     clinicId: json['clinicId'] as String? ?? '',
+    branchId: json['branchId'] as String?,
     actorRole: json['actorRole'] as String? ?? '',
     action: json['action'] as String? ?? '',
     resourceType: json['resourceType'] as String? ?? '',
@@ -118,6 +133,7 @@ class AuditLogModel {
 
   final String id;
   final String clinicId;
+  final String? branchId;
   final String actorRole;
   final String action;
   final String resourceType;
@@ -169,7 +185,7 @@ class ClinicReportBucketModel {
   final int duePaise;
 }
 
-/// Zero-PII operational visit, queue, and integer-paise revenue report.
+/// Zero-PII operational visit, queue, branch/date, diagnoses (Doctor-only), and paise revenue report.
 class ClinicReportModel {
   /// Creates a [ClinicReportModel].
   const ClinicReportModel({
@@ -189,34 +205,59 @@ class ClinicReportModel {
     this.cashCollectedPaise = 0,
     this.upiCollectedPaise = 0,
     this.byClinic = const [],
+    this.byBranch = const [],
+    this.byDate = const [],
+    this.commonDiagnoses = const [],
   });
 
   /// Parses a JSON map into [ClinicReportModel].
-  factory ClinicReportModel.fromJson(Map<String, dynamic> json) =>
-      ClinicReportModel(
-        visitsTotal: (json['visitsTotal'] as num?)?.toInt() ?? 0,
-        visitsSigned: (json['visitsSigned'] as num?)?.toInt() ?? 0,
-        queueTotal: (json['queueTotal'] as num?)?.toInt() ?? 0,
-        queueWaiting: (json['queueWaiting'] as num?)?.toInt() ?? 0,
-        queueInConsult: (json['queueInConsult'] as num?)?.toInt() ?? 0,
-        queueDone: (json['queueDone'] as num?)?.toInt() ?? 0,
-        queueNoShow: (json['queueNoShow'] as num?)?.toInt() ?? 0,
-        billsCount: (json['billsCount'] as num?)?.toInt() ?? 0,
-        billedPaise: (json['billedPaise'] as num?)?.toInt() ?? 0,
-        gstPaise: (json['gstPaise'] as num?)?.toInt() ?? 0,
-        collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
-        refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
-        duePaise: (json['duePaise'] as num?)?.toInt() ?? 0,
-        cashCollectedPaise: (json['cashCollectedPaise'] as num?)?.toInt() ?? 0,
-        upiCollectedPaise: (json['upiCollectedPaise'] as num?)?.toInt() ?? 0,
-        byClinic: (json['byClinic'] as List<dynamic>? ?? [])
-            .map(
-              (e) => ClinicReportBucketModel.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            )
-            .toList(),
-      );
+  factory ClinicReportModel.fromJson(
+    Map<String, dynamic> json,
+  ) => ClinicReportModel(
+    visitsTotal: (json['visitsTotal'] as num?)?.toInt() ?? 0,
+    visitsSigned: (json['visitsSigned'] as num?)?.toInt() ?? 0,
+    queueTotal: (json['queueTotal'] as num?)?.toInt() ?? 0,
+    queueWaiting: (json['queueWaiting'] as num?)?.toInt() ?? 0,
+    queueInConsult: (json['queueInConsult'] as num?)?.toInt() ?? 0,
+    queueDone: (json['queueDone'] as num?)?.toInt() ?? 0,
+    queueNoShow: (json['queueNoShow'] as num?)?.toInt() ?? 0,
+    billsCount: (json['billsCount'] as num?)?.toInt() ?? 0,
+    billedPaise: (json['billedPaise'] as num?)?.toInt() ?? 0,
+    gstPaise: (json['gstPaise'] as num?)?.toInt() ?? 0,
+    collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+    refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
+    duePaise: (json['duePaise'] as num?)?.toInt() ?? 0,
+    cashCollectedPaise: (json['cashCollectedPaise'] as num?)?.toInt() ?? 0,
+    upiCollectedPaise: (json['upiCollectedPaise'] as num?)?.toInt() ?? 0,
+    byClinic: (json['byClinic'] as List<dynamic>? ?? [])
+        .map(
+          (e) => ClinicReportBucketModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+    byBranch: (json['byBranch'] as List<dynamic>? ?? [])
+        .map(
+          (e) => AnalyticsBranchBucketModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+    byDate: (json['byDate'] as List<dynamic>? ?? [])
+        .map(
+          (e) => AnalyticsDateBucketModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+    commonDiagnoses: (json['commonDiagnoses'] as List<dynamic>? ?? [])
+        .map(
+          (e) => CommonDiagnosisStatModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+  );
 
   final int visitsTotal;
   final int visitsSigned;
@@ -234,6 +275,9 @@ class ClinicReportModel {
   final int cashCollectedPaise;
   final int upiCollectedPaise;
   final List<ClinicReportBucketModel> byClinic;
+  final List<AnalyticsBranchBucketModel> byBranch;
+  final List<AnalyticsDateBucketModel> byDate;
+  final List<CommonDiagnosisStatModel> commonDiagnoses;
 }
 
 /// Live DynamoDB continuous backup (PITR) check per table.

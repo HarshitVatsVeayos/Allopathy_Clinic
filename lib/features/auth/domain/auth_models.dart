@@ -3,6 +3,7 @@
 
 /// Staff roles enforced on the server via Cognito groups.
 enum ClinicRole {
+  platformAdmin('PlatformAdmin'),
   admin('Admin'),
   doctor('Doctor'),
   receptionist('Receptionist'),

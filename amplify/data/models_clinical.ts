@@ -64,6 +64,7 @@ export const clinicalModels = {
 
   Vitals: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     visitId: a.id(),
     recordedById: a.string().required(),
@@ -93,6 +94,7 @@ export const clinicalModels = {
 
   Visit: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     doctorId: a.string().required(),
     queueEntryId: a.id(),
@@ -117,6 +119,7 @@ export const clinicalModels = {
   // Separate Doctor-only model so private notes can never leak to other roles or prints.
   VisitPrivateNote: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     visitId: a.id().required(),
     doctorId: a.string().required(),
     noteText: a.string().required(),
@@ -124,6 +127,7 @@ export const clinicalModels = {
 
   Diagnosis: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     visitId: a.id().required(),
     description: a.string().required(),
     icd10Code: a.string(),
@@ -132,6 +136,7 @@ export const clinicalModels = {
 
   Prescription: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     visitId: a.id().required(),
     patientId: a.id().required(),
     doctorId: a.string().required(),
@@ -153,6 +158,7 @@ export const clinicalModels = {
 
   LabOrder: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     visitId: a.id().required(),
     patientId: a.id().required(),
     orderedById: a.string().required(),
@@ -165,6 +171,7 @@ export const clinicalModels = {
 
   LabResult: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     labOrderId: a.id().required(),
     patientId: a.id().required(),
     testName: a.string().required(),
@@ -237,6 +244,7 @@ export const clinicalModels = {
   // Signed clinical certificates/referrals are immutable; corrections create a new version via TransactWrite.
   ClinicalDocument: a.model({
     clinicId: a.string().required(),
+    branchId: a.string(),
     patientId: a.id().required(),
     visitId: a.id().required(),
     templateId: a.id(),

@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_admin.ts
-// Purpose: Server-enforced VEAYOS Employee Admin operations for Clinics, Doctors/Staff, Cognito, and AuditLog.
+// Purpose: Server-enforced PlatformAdmin & Clinic-Admin handlers (clinic isolation + branch assignment).
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -20,11 +20,18 @@ import {
   ScanCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { requireRole } from './authz.ts';
+import {
+  defaultBranchIdForClinic,
+  requireAdminClinicScope,
+  requireRole,
+} from './authz.ts';
+import type { CareDocClient } from './dynamo_chronic.ts';
+import { validateClinicBranchIds } from './dynamo_branches.ts';
 import { type CallerContext, ForbiddenError, ValidationError } from './types.ts';
 
-const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const defaultDoc: CareDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const cognito = new CognitoIdentityProviderClient({});
+const CLINIC_ROLES = new Set(['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist']);
 
 function tbl(envKey: string): string {
   const name = process.env[envKey];
@@ -38,29 +45,55 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
+function parseStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((x) => String(x ?? '').trim()).filter(Boolean);
+}
+
 /**
- * Handles VEAYOS Employee Admin operations across clinics (no clinical data access).
- * Why: VEAYOS Admins onboard clinics and register/edit Doctors & Staff across clinics,
- * while remaining blocked from clinical patient data.
+ * Handles VEAYOS PlatformAdmin and clinic-scoped Admin operations with zero patient clinical access.
+ * Why: PlatformAdmin manages all clinics/branches/staff; clinic Admin manages only own clinicId.
  */
 export async function handleAdminOperation(
   caller: CallerContext,
   field: string | undefined,
   args: Record<string, unknown>,
+  doc: CareDocClient = defaultDoc,
 ): Promise<unknown> {
+  requireRole(caller, ['PlatformAdmin', 'Admin'], `execute ${String(field)}`);
   const now = new Date().toISOString();
+
   switch (field) {
     case 'listAllClinics': {
-      requireRole(caller, ['Admin'], 'list all clinics');
+      if (caller.role === 'Admin') {
+        // Why: A clinic Admin must never enumerate or read other clinics on the platform.
+        const ownRes = await doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_CLINIC'),
+            FilterExpression: 'clinicId = :c',
+            ExpressionAttributeValues: { ':c': caller.clinicId },
+          }),
+        );
+        return ownRes.Items ?? [];
+      }
       const res = await doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC') }));
       return res.Items ?? [];
     }
+
     case 'createOrUpdateClinic': {
-      requireRole(caller, ['Admin'], 'manage clinics');
       const p = parseJson(args.payloadJson);
-      const clinicId = String(p.clinicId ?? '').trim();
+      const clinicId =
+        caller.role === 'Admin'
+          ? String(p.clinicId ?? caller.clinicId).trim()
+          : String(p.clinicId ?? '').trim();
       const name = String(p.name ?? '').trim();
       if (!clinicId || !name) throw new ValidationError('clinicId and name are required.');
+      // Why: Clinic Admin can only update its own clinic; PlatformAdmin can onboard any clinic.
+      requireAdminClinicScope(caller, clinicId);
+      if (clinicId === 'VEAYOS') {
+        throw new ValidationError('VEAYOS is reserved for platform identity.');
+      }
+
       const fee = Number(p.defaultConsultFeePaise ?? 50000);
       if (!Number.isInteger(fee) || fee < 0) {
         throw new ValidationError('defaultConsultFeePaise must be a non-negative integer.');
@@ -69,42 +102,95 @@ export async function handleAdminOperation(
       if (!Number.isInteger(gstRatePct) || gstRatePct < 0 || gstRatePct > 100) {
         throw new ValidationError('gstRatePct must be an integer between 0 and 100.');
       }
+
+      const existingClinic = await doc.send(
+        new GetCommand({ TableName: tbl('TABLE_CLINIC'), Key: { id: clinicId } }),
+      );
+      if (caller.role === 'Admin' && !existingClinic.Item) {
+        throw new ForbiddenError('Only PlatformAdmin can onboard new clinics.');
+      }
+
       const item = {
         ...p,
         id: clinicId,
         clinicId,
         name,
-        branchName: typeof p.branchName === 'string' && p.branchName.trim() ? p.branchName.trim() : null,
-        opdTimings: typeof p.opdTimings === 'string' && p.opdTimings.trim() ? p.opdTimings.trim() : null,
+        branchName:
+          typeof p.branchName === 'string' && p.branchName.trim() ? p.branchName.trim() : null,
+        opdTimings:
+          typeof p.opdTimings === 'string' && p.opdTimings.trim() ? p.opdTimings.trim() : null,
         gstRatePct,
         defaultConsultFeePaise: fee,
         isActive: p.isActive ?? true,
         updatedAt: now,
-        createdAt: p.createdAt ?? now,
+        createdAt: existingClinic.Item?.createdAt ?? p.createdAt ?? now,
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_CLINIC'), Item: item }));
+
+      // Ensure clinic always has a default Branch record on onboarding when TABLE_BRANCH exists.
+      const branchTable = process.env.TABLE_BRANCH;
+      if (branchTable && !existingClinic.Item) {
+        const defBranchId = defaultBranchIdForClinic(clinicId);
+        await doc.send(
+          new PutCommand({
+            TableName: branchTable,
+            Item: {
+              id: defBranchId,
+              clinicId,
+              name: item.branchName ?? 'Main Branch',
+              code: 'MAIN',
+              address: typeof p.address === 'string' ? p.address : null,
+              phone: typeof p.phone === 'string' ? p.phone : null,
+              opdTimings: item.opdTimings,
+              isDefault: true,
+              isActive: true,
+              createdAt: now,
+              updatedAt: now,
+            },
+          }),
+        );
+      }
       return item;
     }
+
     case 'listClinicStaff': {
-      requireRole(caller, ['Admin'], 'list staff');
-      const filterClinic = typeof args.clinicId === 'string' && args.clinicId ? args.clinicId : null;
+      const requestedClinic =
+        typeof args.clinicId === 'string' && args.clinicId.trim() ? args.clinicId.trim() : null;
+      if (caller.role === 'Admin') {
+        if (requestedClinic && requestedClinic !== caller.clinicId) {
+          throw new ForbiddenError('Cross-clinic access is forbidden.');
+        }
+        const res = await doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_STAFF'),
+            FilterExpression: 'clinicId = :c',
+            ExpressionAttributeValues: { ':c': caller.clinicId },
+          }),
+        );
+        return (res.Items ?? []).filter((s) => s.role !== 'PlatformAdmin');
+      }
       const res = await doc.send(
         new ScanCommand(
-          filterClinic
+          requestedClinic
             ? {
                 TableName: tbl('TABLE_STAFF'),
                 FilterExpression: 'clinicId = :c',
-                ExpressionAttributeValues: { ':c': filterClinic },
+                ExpressionAttributeValues: { ':c': requestedClinic },
               }
             : { TableName: tbl('TABLE_STAFF') },
         ),
       );
       return res.Items ?? [];
     }
+
     case 'createClinicStaff': {
-      requireRole(caller, ['Admin'], 'register doctor or staff');
       const p = parseJson(args.payloadJson);
-      const targetClinic = String(p.clinicId ?? '').trim();
+      const targetClinic =
+        caller.role === 'Admin'
+          ? String(p.clinicId ?? caller.clinicId).trim()
+          : String(p.clinicId ?? '').trim();
+      requireAdminClinicScope(caller, targetClinic);
+
       const name = String(p.name ?? '').trim();
       const email = String(p.email ?? '').trim().toLowerCase();
       const role = String(p.role ?? '').trim();
@@ -112,9 +198,41 @@ export async function handleAdminOperation(
       if (!targetClinic || !name || !email || !role) {
         throw new ValidationError('clinicId, name, email, and role are required.');
       }
+      if (role === 'PlatformAdmin') {
+        // Why: Clinic Admins can never elevate or provision platform-wide VEAYOS accounts.
+        if (caller.role !== 'PlatformAdmin') {
+          throw new ForbiddenError('Only PlatformAdmin can create PlatformAdmin accounts.');
+        }
+        if (targetClinic !== 'VEAYOS') {
+          throw new ValidationError('PlatformAdmin must belong to clinicId "VEAYOS".');
+        }
+      } else {
+        if (!CLINIC_ROLES.has(role)) throw new ValidationError('Invalid clinic role.');
+        if (targetClinic === 'VEAYOS') {
+          throw new ValidationError('Clinic staff cannot use reserved clinicId "VEAYOS".');
+        }
+      }
       if (role === 'Doctor' && !regNumber) {
         throw new ValidationError('Doctor registration number (regNumber) is required.');
       }
+
+      const rawBranches = parseStringArray(p.assignedBranchIds);
+      const assignedBranchIds =
+        role === 'PlatformAdmin'
+          ? []
+          : await validateClinicBranchIds(
+              doc,
+              targetClinic,
+              rawBranches.length > 0 ? rawBranches : [defaultBranchIdForClinic(targetClinic)],
+            );
+      const requestedDefault =
+        typeof p.defaultBranchId === 'string' ? p.defaultBranchId.trim() : '';
+      const defaultBranchId =
+        role === 'PlatformAdmin'
+          ? null
+          : requestedDefault && assignedBranchIds.includes(requestedDefault)
+            ? requestedDefault
+            : assignedBranchIds[0];
 
       const staffId = randomUUID();
       let authUserId = String(p.authUserId ?? staffId);
@@ -163,6 +281,8 @@ export async function handleAdminOperation(
         phone: typeof p.phone === 'string' ? p.phone : undefined,
         role,
         regNumber: regNumber || undefined,
+        assignedBranchIds,
+        defaultBranchId,
         isActive: p.isActive ?? true,
         createdAt: now,
         updatedAt: now,
@@ -170,21 +290,51 @@ export async function handleAdminOperation(
       await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: item }));
       return item;
     }
+
     case 'updateClinicStaff': {
-      requireRole(caller, ['Admin'], 'update doctor or staff');
       const staffId = String(args.staffId ?? '');
       const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_STAFF'), Key: { id: staffId } }));
       const existing = res.Item;
       if (!existing) throw new ValidationError('Staff record not found.');
+      requireAdminClinicScope(caller, String(existing.clinicId));
+      if (existing.role === 'PlatformAdmin' && caller.role !== 'PlatformAdmin') {
+        throw new ForbiddenError('Clinic Admin cannot modify PlatformAdmin accounts.');
+      }
 
       const p = parseJson(args.payloadJson);
-      const nextClinic = String(p.clinicId ?? existing.clinicId);
-      const nextRole = String(p.role ?? existing.role);
+      const nextClinic = String(p.clinicId ?? existing.clinicId).trim();
+      requireAdminClinicScope(caller, nextClinic);
+      const nextRole = String(p.role ?? existing.role).trim();
+      if (nextRole === 'PlatformAdmin' && caller.role !== 'PlatformAdmin') {
+        throw new ForbiddenError('Clinic Admin cannot assign PlatformAdmin role.');
+      }
       const nextReg = typeof p.regNumber === 'string' ? p.regNumber : existing.regNumber;
       const nextActive = typeof p.isActive === 'boolean' ? p.isActive : Boolean(existing.isActive);
       if (nextRole === 'Doctor' && !nextReg) {
         throw new ValidationError('Doctor registration number (regNumber) is required.');
       }
+
+      const hasBranchesInPayload = Array.isArray(p.assignedBranchIds);
+      const existingBranches = parseStringArray(existing.assignedBranchIds);
+      const assignedBranchIds =
+        nextRole === 'PlatformAdmin'
+          ? []
+          : await validateClinicBranchIds(
+              doc,
+              nextClinic,
+              hasBranchesInPayload
+                ? parseStringArray(p.assignedBranchIds)
+                : existingBranches.length > 0
+                  ? existingBranches
+                  : [defaultBranchIdForClinic(nextClinic)],
+            );
+      const reqDefault = typeof p.defaultBranchId === 'string' ? p.defaultBranchId.trim() : '';
+      const defaultBranchId =
+        nextRole === 'PlatformAdmin'
+          ? null
+          : reqDefault && assignedBranchIds.includes(reqDefault)
+            ? reqDefault
+            : assignedBranchIds[0];
 
       const userPoolId = process.env.USER_POOL_ID;
       const username = String(existing.email ?? '');
@@ -228,28 +378,43 @@ export async function handleAdminOperation(
         clinicId: nextClinic,
         role: nextRole,
         regNumber: nextReg,
+        assignedBranchIds,
+        defaultBranchId,
         isActive: nextActive,
         updatedAt: now,
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: updated }));
       return updated;
     }
+
     case 'listClinicAuditLogs': {
-      requireRole(caller, ['Admin'], 'read audit log');
-      const filterClinic = typeof args.clinicId === 'string' && args.clinicId ? args.clinicId : null;
+      const requestedClinic =
+        typeof args.clinicId === 'string' && args.clinicId.trim() ? args.clinicId.trim() : null;
+      const requestedBranch =
+        typeof args.branchId === 'string' && args.branchId.trim() ? args.branchId.trim() : null;
+      if (caller.role === 'Admin') {
+        if (requestedClinic && requestedClinic !== caller.clinicId) {
+          throw new ForbiddenError('Cross-clinic access is forbidden.');
+        }
+      }
+      const targetClinic = caller.role === 'Admin' ? caller.clinicId : requestedClinic;
       const res = await doc.send(
         new ScanCommand(
-          filterClinic
+          targetClinic
             ? {
                 TableName: tbl('TABLE_AUDIT_LOG'),
                 FilterExpression: 'clinicId = :c',
-                ExpressionAttributeValues: { ':c': filterClinic },
+                ExpressionAttributeValues: { ':c': targetClinic },
               }
             : { TableName: tbl('TABLE_AUDIT_LOG') },
         ),
       );
-      return res.Items ?? [];
+      const rows = (res.Items ?? []) as Array<Record<string, unknown>>;
+      return requestedBranch
+        ? rows.filter((r) => r.branchId === requestedBranch)
+        : rows;
     }
+
     default:
       throw new ForbiddenError(`Unsupported admin operation: ${String(field)}`);
   }

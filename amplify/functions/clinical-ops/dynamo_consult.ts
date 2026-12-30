@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_consult.ts
-// Purpose: Server-enforced Consultation operations (bundle, draft save, sign visit, templates, medicines).
+// Purpose: Server-enforced Consultation ops (branch-level draft/signing, Doctor cross-branch read audit, clinic catalog).
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -11,7 +11,15 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { requireRole, requireSameClinic } from './authz.ts';
+import { recordCrossBranchDoctorReadAudit } from './audit.ts';
+import {
+  callerAssignedBranches,
+  effectiveBranchId,
+  requireAllowedBranch,
+  requireRole,
+  requireSameClinic,
+  resolveWriteBranchId,
+} from './authz.ts';
 import {
   type CallerContext,
   ForbiddenError,
@@ -34,7 +42,7 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-/** Handles consultation-specific queries and mutations on DynamoDB. */
+/** Handles consultation queries & mutations with branch scoping and Doctor cross-branch audit. */
 export async function handleConsultOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -51,15 +59,43 @@ export async function handleConsultOperation(
       const visit = vRes.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
+      const visitBranch = effectiveBranchId(visit.branchId, caller.clinicId);
+      if (!callerAssignedBranches(caller).includes(visitBranch)) {
+        // Why: Only Doctor may read a consultation bundle from another branch of the same clinic, logged to AuditLog.
+        if (caller.role !== 'Doctor') {
+          throw new ForbiddenError('Cross-branch access is forbidden.');
+        }
+        await recordCrossBranchDoctorReadAudit(doc, caller, 'ConsultationBundle', visit.id, [
+          visitBranch,
+        ]);
+      }
 
       const filter = 'clinicId = :c AND visitId = :v';
       const vals = { ':c': caller.clinicId, ':v': visitId };
       const [diagRes, rxRes, noteRes] = await Promise.all([
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_DIAGNOSIS'), FilterExpression: filter, ExpressionAttributeValues: vals })),
-        doc.send(new ScanCommand({ TableName: tbl('TABLE_PRESCRIPTION'), FilterExpression: filter, ExpressionAttributeValues: vals })),
+        doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_DIAGNOSIS'),
+            FilterExpression: filter,
+            ExpressionAttributeValues: vals,
+          }),
+        ),
+        doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_PRESCRIPTION'),
+            FilterExpression: filter,
+            ExpressionAttributeValues: vals,
+          }),
+        ),
         // Why: Only Doctors can read VisitPrivateNote; Nurses receive null.
         caller.role === 'Doctor'
-          ? doc.send(new ScanCommand({ TableName: tbl('TABLE_PRIVATE_NOTE'), FilterExpression: filter, ExpressionAttributeValues: vals }))
+          ? doc.send(
+              new ScanCommand({
+                TableName: tbl('TABLE_PRIVATE_NOTE'),
+                FilterExpression: filter,
+                ExpressionAttributeValues: vals,
+              }),
+            )
           : Promise.resolve({ Items: [] }),
       ]);
       return {
@@ -69,6 +105,7 @@ export async function handleConsultOperation(
         privateNote: (noteRes.Items ?? [])[0] ?? null,
       };
     }
+
     case 'saveConsultationDraft': {
       requireRole(caller, ['Doctor'], 'save consultation draft');
       const p = parseJson(args.payloadJson);
@@ -80,6 +117,7 @@ export async function handleConsultOperation(
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(caller, patient.clinicId);
 
+      let branchId = resolveWriteBranchId(caller, p.branchId);
       let visitId = typeof p.visitId === 'string' && p.visitId ? p.visitId : '';
       if (visitId) {
         const existingRes = await doc.send(
@@ -88,7 +126,8 @@ export async function handleConsultOperation(
         const existing = existingRes.Item as VisitRecord | undefined;
         if (!existing) throw new ValidationError('Visit not found.');
         requireSameClinic(caller, existing.clinicId);
-        // Why: Signed visits cannot be edited; corrections require createVisitCorrection.
+        // Why: Writes to visits in another branch are forbidden even for Doctors.
+        branchId = requireAllowedBranch(caller, existing.branchId);
         if (existing.status !== 'Draft') {
           throw new ValidationError('Signed visits cannot be edited; create a correction version.');
         }
@@ -99,6 +138,7 @@ export async function handleConsultOperation(
       const visit = {
         id: visitId,
         clinicId: caller.clinicId,
+        branchId,
         patientId,
         doctorId: caller.userId,
         queueEntryId: p.queueEntryId ?? null,
@@ -124,6 +164,7 @@ export async function handleConsultOperation(
         const diag = {
           id: typeof p.diagnosisId === 'string' && p.diagnosisId ? p.diagnosisId : randomUUID(),
           clinicId: caller.clinicId,
+          branchId,
           visitId,
           description: p.diagnosisText.trim(),
           icd10Code: typeof p.icd10Code === 'string' && p.icd10Code ? p.icd10Code : null,
@@ -136,8 +177,12 @@ export async function handleConsultOperation(
 
       if (typeof p.privateNoteText === 'string') {
         const noteItem = {
-          id: typeof p.privateNoteId === 'string' && p.privateNoteId ? p.privateNoteId : `pnote-${visitId}`,
+          id:
+            typeof p.privateNoteId === 'string' && p.privateNoteId
+              ? p.privateNoteId
+              : `pnote-${visitId}`,
           clinicId: caller.clinicId,
+          branchId,
           visitId,
           doctorId: caller.userId,
           noteText: p.privateNoteText,
@@ -149,6 +194,7 @@ export async function handleConsultOperation(
 
       return visit;
     }
+
     case 'signVisit': {
       requireRole(caller, ['Doctor'], 'sign visit');
       const visitId = String(args.visitId ?? '');
@@ -158,6 +204,7 @@ export async function handleConsultOperation(
       const visit = vRes.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
+      requireAllowedBranch(caller, visit.branchId);
       if (visit.status !== 'Draft') {
         throw new ValidationError('Only Draft visits can be signed.');
       }
@@ -172,8 +219,13 @@ export async function handleConsultOperation(
       );
       return { ...visit, status: 'Signed', signedAt: now, signedById: caller.userId };
     }
+
     case 'listDoctorTemplates': {
       requireRole(caller, ['Doctor'], 'list templates');
+      if (callerAssignedBranches(caller).length === 0) {
+        throw new ForbiddenError('No active branch assigned to this staff account.');
+      }
+      // Why: Prescription templates are shared at clinic level for this Doctor.
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_PRESCRIPTION_TEMPLATE'),
@@ -183,8 +235,12 @@ export async function handleConsultOperation(
       );
       return res.Items ?? [];
     }
+
     case 'savePrescriptionTemplate': {
       requireRole(caller, ['Doctor'], 'save template');
+      if (callerAssignedBranches(caller).length === 0) {
+        throw new ForbiddenError('No active branch assigned to this staff account.');
+      }
       const p = parseJson(args.payloadJson);
       const name = String(p.name ?? '').trim();
       if (!name) throw new ValidationError('Template name is required.');
@@ -202,8 +258,13 @@ export async function handleConsultOperation(
       await doc.send(new PutCommand({ TableName: tbl('TABLE_PRESCRIPTION_TEMPLATE'), Item: item }));
       return item;
     }
+
     case 'listClinicMedicines': {
       requireRole(caller, ['Doctor', 'Nurse', 'Pharmacist'], 'list medicines');
+      if (callerAssignedBranches(caller).length === 0) {
+        throw new ForbiddenError('No active branch assigned to this staff account.');
+      }
+      // Why: Medicine catalog is clinic-level shared across all branches.
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_MEDICINE'),
@@ -213,6 +274,7 @@ export async function handleConsultOperation(
       );
       return res.Items ?? [];
     }
+
     default:
       throw new ForbiddenError(`Unsupported operation: ${String(field)}`);
   }
