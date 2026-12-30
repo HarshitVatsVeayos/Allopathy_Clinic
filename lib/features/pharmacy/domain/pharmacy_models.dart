@@ -22,6 +22,7 @@ class StockBatchModel {
     required this.lowStockThreshold,
     required this.mrpPaise,
     this.purchasePricePaise = 0,
+    this.supplierId,
     this.supplierName,
     this.isExpired = false,
     this.isExpiringSoon = false,
@@ -39,6 +40,7 @@ class StockBatchModel {
     lowStockThreshold: (j['lowStockThreshold'] as num?)?.toInt() ?? 10,
     mrpPaise: (j['mrpPaise'] as num?)?.toInt() ?? 0,
     purchasePricePaise: (j['purchasePricePaise'] as num?)?.toInt() ?? 0,
+    supplierId: j['supplierId'] as String?,
     supplierName: j['supplierName'] as String?,
     isExpired: j['isExpired'] == true,
     isExpiringSoon: j['isExpiringSoon'] == true,
@@ -54,6 +56,7 @@ class StockBatchModel {
   final int lowStockThreshold;
   final int mrpPaise;
   final int purchasePricePaise;
+  final String? supplierId;
   final String? supplierName;
   final bool isExpired;
   final bool isExpiringSoon;

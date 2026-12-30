@@ -225,6 +225,7 @@ export interface StockBatchRecord {
   lowStockThreshold?: number;
   mrpPaise: number;
   purchasePricePaise?: number;
+  supplierId?: string;
   supplierName?: string;
   createdAt?: string;
   updatedAt?: string;

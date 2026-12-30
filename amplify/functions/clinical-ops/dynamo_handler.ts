@@ -18,6 +18,7 @@ import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
+import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import { handleReportsOperation } from './dynamo_reports.ts';
 import {
@@ -75,7 +76,14 @@ export async function handleDynamoMutation(
 ): Promise<unknown> {
   try {
     const res = await executeField(caller, field, args);
-    await writeAudit(caller, String(field), 'Mutation', String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? 'none'), 'Allowed', `Executed ${String(field)}`);
+    // Why: Purchase entry & return write AuditLog inside their DynamoDB transaction to prevent partial logs.
+    if (field !== 'recordPurchaseEntry' && field !== 'recordPurchaseReturn') {
+      const resId =
+        res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
+          ? String((res as Record<string, unknown>).id)
+          : String(args.patientId ?? args.prescriptionId ?? args.visitId ?? args.appointmentId ?? args.supplierId ?? 'none');
+      await writeAudit(caller, String(field), 'Mutation', resId, 'Allowed', `Executed ${String(field)}`);
+    }
     return res;
   } catch (err) {
     if (err instanceof ForbiddenError) {
@@ -105,6 +113,13 @@ async function executeField(
     case 'listDispenseQueuePrescriptions':
     case 'listClinicDispenses':
       return handlePharmacyOperation(caller, field, args);
+    case 'listClinicSuppliers':
+    case 'createOrUpdateSupplier':
+    case 'recordPurchaseEntry':
+    case 'listClinicPurchases':
+    case 'recordPurchaseReturn':
+    case 'listClinicPurchaseReturns':
+      return handlePurchaseOperation(caller, field, args);
     case 'createOrPayBill':
     case 'listClinicBills':
     case 'recordBillPayment':

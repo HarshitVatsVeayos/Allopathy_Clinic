@@ -431,6 +431,47 @@ const schema = a
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
+    listClinicSuppliers: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    createOrUpdateSupplier: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordPurchaseEntry: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicPurchases: a
+      .query()
+      .arguments({ supplierId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    recordPurchaseReturn: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Pharmacist')])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
+    listClinicPurchaseReturns: a
+      .query()
+      .arguments({ supplierId: a.id() })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
+      .handler(a.handler.function(clinicalOpsHandler)),
+
     addPastHistoryRecord: a
       .mutation()
       .arguments({ payloadJson: a.json().required() })
