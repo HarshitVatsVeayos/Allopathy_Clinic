@@ -462,18 +462,53 @@ async function main() {
     p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 0 }),
   });
 
+  // Edit Cognito-backed Doctor (update name, regNumber & multi-branch assignment with Cognito sync)
+  if (wDocId) {
+    const editDocRes = await gql(
+      adminA,
+      'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }',
+      {
+        id: wDocId,
+        p: JSON.stringify({
+          clinicId: 'clinic-a',
+          name: `Dr West Multi ${ts}`,
+          role: 'Doctor',
+          regNumber: `MP/WEST/UPD/${ts}`,
+          assignedBranchIds: [mainBranchId, westBranchId],
+          defaultBranchId: mainBranchId,
+          syncCognito: true,
+        }),
+      },
+    );
+    expectAllowed('Staff Edit: Admin updates Cognito Doctor name/reg/branches without immutable clinicId error', editDocRes);
+    const updatedDoc = parseField(editDocRes, 'updateClinicStaff');
+    record(
+      'Staff Edit: multi-branch assignment persisted on Doctor',
+      Array.isArray(updatedDoc?.assignedBranchIds) &&
+        updatedDoc.assignedBranchIds.includes(mainBranchId) &&
+        updatedDoc.assignedBranchIds.includes(westBranchId),
+      updatedDoc?.assignedBranchIds?.join(','),
+    );
+  }
+
   // Disable temporary West test Cognito accounts via Admin API (keeping audit history intact)
   if (wDocId) {
-    await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
-      id: wDocId,
-      p: JSON.stringify({ isActive: false, syncCognito: true }),
-    });
+    expectAllowed(
+      'Staff Disable: temp West Doctor disabled in Cognito + Staff',
+      await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
+        id: wDocId,
+        p: JSON.stringify({ isActive: false, syncCognito: true }),
+      }),
+    );
   }
   if (wRecId) {
-    await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
-      id: wRecId,
-      p: JSON.stringify({ isActive: false, syncCognito: true }),
-    });
+    expectAllowed(
+      'Staff Disable: temp West Receptionist disabled in Cognito + Staff',
+      await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
+        id: wRecId,
+        p: JSON.stringify({ isActive: false, syncCognito: true }),
+      }),
+    );
   }
 
   const failed = results.filter((r) => !r.passed).length;

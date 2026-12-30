@@ -69,6 +69,9 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
   final _brPhoneCtrl = TextEditingController();
 
   String? _editingStaffId;
+  String? _editingStaffEmail;
+  bool _showSyntheticTestStaff = false;
+  final _staffSectionKey = GlobalKey();
   late final TextEditingController _stClinicCtrl;
   final _stNameCtrl = TextEditingController();
   final _stEmailCtrl = TextEditingController();
@@ -85,6 +88,17 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
     final initClinic = widget.isPlatformAdmin ? 'clinic-a' : widget.ownClinicId;
     _brClinicCtrl = TextEditingController(text: initClinic);
     _stClinicCtrl = TextEditingController(text: initClinic);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminBranchesStaffPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isPlatformAdmin &&
+        widget.ownClinicId.isNotEmpty &&
+        widget.ownClinicId != oldWidget.ownClinicId) {
+      _brClinicCtrl.text = widget.ownClinicId;
+      _stClinicCtrl.text = widget.ownClinicId;
+    }
   }
 
   @override
@@ -179,6 +193,7 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
     if (mounted) {
       setState(() {
         _editingStaffId = null;
+        _editingStaffEmail = null;
         _selectedBranchIds.clear();
         for (final c in [
           _stNameCtrl,
@@ -191,6 +206,25 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
         }
       });
     }
+  }
+
+  bool _isSyntheticTestStaff(StaffModel s) =>
+      RegExp(r'-\d{10,}@').hasMatch(s.email);
+
+  List<StaffModel> get _visibleSortedStaff {
+    final sorted = [...widget.staff]
+      ..sort((a, b) {
+        final aSynth = _isSyntheticTestStaff(a) ? 1 : 0;
+        final bSynth = _isSyntheticTestStaff(b) ? 1 : 0;
+        if (aSynth != bSynth) return aSynth.compareTo(bSynth);
+        if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+        final aDoc = a.role == 'Doctor' ? 0 : 1;
+        final bDoc = b.role == 'Doctor' ? 0 : 1;
+        if (aDoc != bDoc) return aDoc.compareTo(bDoc);
+        return a.email.compareTo(b.email);
+      });
+    if (_showSyntheticTestStaff) return sorted;
+    return sorted.where((s) => !_isSyntheticTestStaff(s)).toList();
   }
 
   @override
@@ -305,12 +339,22 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
         ),
         const SizedBox(height: VeayosSpace.s4),
         VeayosSectionCard(
+          key: _staffSectionKey,
           title: _editingStaffId == null
               ? 'Register Staff & Branch Access (${widget.staff.length})'
               : 'Edit Staff & Branch Access',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_editingStaffId != null) ...[
+                VeayosAlertBanner(
+                  severity: VeayosAlertSeverity.info,
+                  title: 'Editing Staff Member',
+                  message:
+                      '${_stNameCtrl.text.trim()} (${_editingStaffEmail ?? ''}) · Modify name, role, Reg No., or branch access and click Update Staff.',
+                ),
+                const SizedBox(height: VeayosSpace.s2),
+              ],
               Wrap(
                 spacing: VeayosSpace.s3,
                 runSpacing: VeayosSpace.s2,
@@ -418,12 +462,28 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
                     VeayosButton(
                       label: 'Cancel Edit',
                       variant: VeayosButtonVariant.ghost,
-                      onPressed: () => setState(() => _editingStaffId = null),
+                      onPressed: () => setState(() {
+                        _editingStaffId = null;
+                        _editingStaffEmail = null;
+                        _selectedBranchIds.clear();
+                        _stNameCtrl.clear();
+                        _stPhoneCtrl.clear();
+                        _stRegCtrl.clear();
+                      }),
+                    ),
+                  if (widget.staff.any(_isSyntheticTestStaff))
+                    FilterChip(
+                      label: Text(
+                        'Show synthetic test users (${widget.staff.where(_isSyntheticTestStaff).length})',
+                      ),
+                      selected: _showSyntheticTestStaff,
+                      onSelected: (v) =>
+                          setState(() => _showSyntheticTestStaff = v),
                     ),
                 ],
               ),
               const SizedBox(height: VeayosSpace.s3),
-              for (final s in widget.staff)
+              for (final s in _visibleSortedStaff)
                 ListTile(
                   leading: VeayosChip(
                     label: s.isActive ? 'Active' : 'Disabled',
@@ -450,17 +510,29 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
                         label: 'Edit',
                         size: VeayosButtonSize.sm,
                         variant: VeayosButtonVariant.secondary,
-                        onPressed: () => setState(() {
-                          _editingStaffId = s.id;
-                          _stClinicCtrl.text = s.clinicId;
-                          _stNameCtrl.text = s.name;
-                          _stPhoneCtrl.text = s.phone ?? '';
-                          _stRole = roles.contains(s.role) ? s.role : 'Doctor';
-                          _stRegCtrl.text = s.regNumber ?? '';
-                          _selectedBranchIds
-                            ..clear()
-                            ..addAll(s.assignedBranchIds);
-                        }),
+                        onPressed: () {
+                          setState(() {
+                            _editingStaffId = s.id;
+                            _editingStaffEmail = s.email;
+                            _stClinicCtrl.text = s.clinicId;
+                            _stNameCtrl.text = s.name;
+                            _stPhoneCtrl.text = s.phone ?? '';
+                            _stRole = roles.contains(s.role)
+                                ? s.role
+                                : 'Doctor';
+                            _stRegCtrl.text = s.regNumber ?? '';
+                            _selectedBranchIds
+                              ..clear()
+                              ..addAll(s.assignedBranchIds);
+                          });
+                          final ctx = _staffSectionKey.currentContext;
+                          if (ctx != null) {
+                            Scrollable.ensureVisible(
+                              ctx,
+                              duration: const Duration(milliseconds: 220),
+                            );
+                          }
+                        },
                       ),
                       VeayosButton(
                         label: s.isActive ? 'Disable' : 'Enable',

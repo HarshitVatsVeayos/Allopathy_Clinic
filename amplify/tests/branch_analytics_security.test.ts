@@ -228,6 +228,44 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
     () => handleBranchOperation(clinicAdminA, 'listClinicBranches', { clinicId: 'clinic-b' }, doc),
     ForbiddenError,
   );
+
+  // Clinic Admin can update Doctor details and assigned branches without mutating immutable Cognito clinicId
+  const updatedDoc = (await handleAdminOperation(
+    clinicAdminA,
+    'updateClinicStaff',
+    {
+      staffId: 'st-a1',
+      payloadJson: JSON.stringify({
+        clinicId: 'clinic-a',
+        name: 'Doc A Updated',
+        role: 'Doctor',
+        regNumber: 'R1-UPDATED',
+        assignedBranchIds: ['clinic-a__default', 'branch-a2'],
+      }),
+    },
+    doc,
+  )) as Record<string, unknown>;
+  assert.equal(updatedDoc.name, 'Doc A Updated');
+  assert.deepEqual(updatedDoc.assignedBranchIds, ['clinic-a__default', 'branch-a2']);
+
+  process.env.USER_POOL_ID = 'ap-south-1_MOCK';
+  try {
+    await assert.rejects(
+      () =>
+        handleAdminOperation(
+          platformAdmin,
+          'updateClinicStaff',
+          {
+            staffId: 'st-a1',
+            payloadJson: JSON.stringify({ clinicId: 'clinic-b', role: 'Doctor', regNumber: 'R1' }),
+          },
+          doc,
+        ),
+      ValidationError,
+    );
+  } finally {
+    delete process.env.USER_POOL_ID;
+  }
   await assert.rejects(
     () => handleReportsOperation(clinicAdminA, 'getBackupStatus', {}, doc),
     ForbiddenError,

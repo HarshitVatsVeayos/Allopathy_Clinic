@@ -9,7 +9,6 @@ import {
   AdminEnableUserCommand,
   AdminRemoveUserFromGroupCommand,
   AdminSetUserPasswordCommand,
-  AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -338,42 +337,51 @@ export async function handleAdminOperation(
 
       const userPoolId = process.env.USER_POOL_ID;
       const username = String(existing.email ?? '');
+      if (nextClinic !== existing.clinicId && userPoolId && username && p.syncCognito !== false) {
+        // Why: custom:clinicId is marked mutable: false in Cognito and cannot be moved across clinics in place.
+        throw new ValidationError('Clinic ID cannot be changed for an existing Cognito staff user.');
+      }
       if (userPoolId && username && p.syncCognito !== false) {
-        await cognito.send(
-          new AdminUpdateUserAttributesCommand({
-            UserPoolId: userPoolId,
-            Username: username,
-            UserAttributes: [{ Name: 'custom:clinicId', Value: nextClinic }],
-          }),
-        );
-        if (nextRole !== existing.role) {
-          await cognito.send(
-            new AdminRemoveUserFromGroupCommand({
-              UserPoolId: userPoolId,
-              Username: username,
-              GroupName: String(existing.role),
-            }),
-          );
-          await cognito.send(
-            new AdminAddUserToGroupCommand({
-              UserPoolId: userPoolId,
-              Username: username,
-              GroupName: nextRole,
-            }),
-          );
-        }
-        if (nextActive !== existing.isActive) {
-          await cognito.send(
-            nextActive
-              ? new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username })
-              : new AdminDisableUserCommand({ UserPoolId: userPoolId, Username: username }),
-          );
+        try {
+          if (nextRole !== existing.role) {
+            try {
+              await cognito.send(
+                new AdminRemoveUserFromGroupCommand({
+                  UserPoolId: userPoolId,
+                  Username: username,
+                  GroupName: String(existing.role),
+                }),
+              );
+            } catch {
+              // Ignore if the user was not previously in the prior group.
+            }
+            await cognito.send(
+              new AdminAddUserToGroupCommand({
+                UserPoolId: userPoolId,
+                Username: username,
+                GroupName: nextRole,
+              }),
+            );
+          }
+          if (nextActive !== existing.isActive) {
+            await cognito.send(
+              nextActive
+                ? new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username })
+                : new AdminDisableUserCommand({ UserPoolId: userPoolId, Username: username }),
+            );
+          }
+        } catch (err: unknown) {
+          const errName = (err as { name?: string })?.name;
+          // Why: Tests using provisionCognito: false store DB-only Staff rows without Cognito users.
+          if (errName !== 'UserNotFoundException') throw err;
         }
       }
 
+      const cleanPayload = { ...p };
+      delete cleanPayload.syncCognito;
       const updated = {
         ...existing,
-        ...p,
+        ...cleanPayload,
         id: staffId,
         clinicId: nextClinic,
         role: nextRole,

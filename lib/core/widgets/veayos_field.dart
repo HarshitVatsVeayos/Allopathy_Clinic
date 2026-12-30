@@ -133,6 +133,26 @@ class VeayosField extends StatelessWidget {
                           contentPadding: EdgeInsets.zero,
                         ),
                       )
+                    : controller != null
+                    ? ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller!,
+                        builder: (context, textVal, _) {
+                          final shown = textVal.text.isEmpty
+                              ? (value.isEmpty ? (hint ?? '') : value)
+                              : textVal.text;
+                          final isPlaceholder =
+                              textVal.text.isEmpty && value.isEmpty;
+                          return Text(
+                            shown,
+                            style: isPlaceholder
+                                ? VeayosTypography.bodySmall.copyWith(
+                                    color: c.textTertiary,
+                                  )
+                                : valueStyle,
+                            overflow: TextOverflow.ellipsis,
+                          );
+                        },
+                      )
                     : Text(
                         value.isEmpty ? (hint ?? '') : value,
                         style: value.isEmpty

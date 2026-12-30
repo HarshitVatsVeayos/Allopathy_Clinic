@@ -127,8 +127,24 @@ class _FakeBranchAdminRepo implements AdminRepository {
     defaultConsultFeePaise: defaultConsultFeePaise,
   );
 
+  List<String>? lastUpdatedBranches;
+  String? lastUpdatedName;
+  List<StaffModel> staffList = [
+    const StaffModel(
+      id: 'st-doc-a',
+      clinicId: 'clinic-a',
+      name: 'Dr Test A',
+      email: 'doctor@clinic-a.veayos.test',
+      role: 'Doctor',
+      regNumber: 'MP/2026/DOC1',
+      assignedBranchIds: ['clinic-a__default'],
+      defaultBranchId: 'clinic-a__default',
+      isActive: true,
+    ),
+  ];
+
   @override
-  Future<List<StaffModel>> listStaff({String? clinicId}) async => const [];
+  Future<List<StaffModel>> listStaff({String? clinicId}) async => staffList;
 
   @override
   Future<StaffModel> createStaff({
@@ -154,7 +170,23 @@ class _FakeBranchAdminRepo implements AdminRepository {
     bool? isActive,
     List<String>? assignedBranchIds,
     String? defaultBranchId,
-  }) => throw UnimplementedError();
+  }) async {
+    lastUpdatedBranches = assignedBranchIds;
+    lastUpdatedName = name;
+    final next = StaffModel(
+      id: staffId,
+      clinicId: clinicId ?? 'clinic-a',
+      name: name ?? 'Dr Test A',
+      email: 'doctor@clinic-a.veayos.test',
+      role: role ?? 'Doctor',
+      regNumber: regNumber ?? 'MP/2026/DOC1',
+      assignedBranchIds: assignedBranchIds ?? const ['clinic-a__default'],
+      defaultBranchId: defaultBranchId ?? 'clinic-a__default',
+      isActive: isActive ?? true,
+    );
+    staffList = [next];
+    return next;
+  }
 
   @override
   Future<List<AuditLogModel>> listAuditLogs({
@@ -367,6 +399,78 @@ void main() {
       await tester.tap(find.text('West Branch').last);
       await tester.pumpAndSettle();
       expect(find.text('West Branch'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Readonly VeayosField displays controller text and AdminBranchesStaffPanel Edit updates Doctor branches',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final clinicIdCtrl = TextEditingController(text: 'clinic-a');
+      addTearDown(clinicIdCtrl.dispose);
+      final fakeRepo = _FakeBranchAdminRepo();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _SessionAuthRepo(
+                const AuthSession(
+                  userId: 'adm-a',
+                  email: 'admin@clinic-a.veayos.test',
+                  clinicId: 'clinic-a',
+                  role: ClinicRole.admin,
+                ),
+              ),
+            ),
+            adminRepositoryProvider.overrideWithValue(fakeRepo),
+            connectivityProvider.overrideWith((_) {
+              final c = ConnectivityController();
+              c.setStateValue(VeayosConnectionState.online);
+              return c;
+            }),
+          ],
+          child: MaterialApp(
+            theme: VeayosTheme.light(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    VeayosField(
+                      label: 'Clinic ID',
+                      controller: clinicIdCtrl,
+                      state: VeayosFieldState.readonly,
+                    ),
+                    const SizedBox(height: 12),
+                    const AdminScreen(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Readonly VeayosField shows controller value 'clinic-a'
+      expect(find.text('clinic-a'), findsWidgets);
+
+      // Click Edit on Dr Test A, assign West Branch too, and save
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Editing Staff Member'), findsOneWidget);
+      await tester.tap(find.text('West Branch (WEST)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update Staff'));
+      await tester.pumpAndSettle();
+      expect(fakeRepo.lastUpdatedName, 'Dr Test A');
+      expect(
+        fakeRepo.lastUpdatedBranches,
+        containsAll(['clinic-a__default', 'branch-a2']),
+      );
     },
   );
 }
