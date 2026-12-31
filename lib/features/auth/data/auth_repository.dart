@@ -18,8 +18,15 @@ abstract class AuthRepository {
   Future<void> signOut();
 }
 
+/// Optional capability for repositories supporting Cognito `NEW_PASSWORD_REQUIRED` challenge.
+abstract interface class NewPasswordAuthRepository {
+  /// Completes a forced new-password sign-in challenge and returns the active [AuthSession].
+  Future<AuthSession> completeNewPassword({required String newPassword});
+}
+
 /// Amplify Cognito implementation of [AuthRepository].
-class AmplifyAuthRepository implements AuthRepository {
+class AmplifyAuthRepository
+    implements AuthRepository, NewPasswordAuthRepository {
   /// Creates an [AmplifyAuthRepository].
   AmplifyAuthRepository(this._amplify);
 
@@ -46,6 +53,16 @@ class AmplifyAuthRepository implements AuthRepository {
     final session = await getCurrentSession();
     if (session == null) {
       throw Exception('Signed in, but could not load clinic session.');
+    }
+    return session;
+  }
+
+  @override
+  Future<AuthSession> completeNewPassword({required String newPassword}) async {
+    await _amplify.confirmNewPassword(newPassword);
+    final session = await getCurrentSession();
+    if (session == null) {
+      throw Exception('Password updated, but could not load clinic session.');
     }
     return session;
   }
@@ -84,6 +101,21 @@ class AuthController extends StateNotifier<AsyncValue<AuthSession?>> {
     state = const AsyncValue.loading();
     state = await AsyncValue.guard(
       () => _repo.signIn(email: email, password: password),
+    );
+  }
+
+  /// Completes a pending forced password change (`NEW_PASSWORD_REQUIRED`).
+  Future<void> completeNewPassword(String newPassword) async {
+    if (_repo case final NewPasswordAuthRepository challengeRepo) {
+      state = const AsyncValue.loading();
+      state = await AsyncValue.guard(
+        () => challengeRepo.completeNewPassword(newPassword: newPassword),
+      );
+      return;
+    }
+    state = AsyncValue.error(
+      Exception('New password challenge not supported by this auth provider.'),
+      StackTrace.current,
     );
   }
 

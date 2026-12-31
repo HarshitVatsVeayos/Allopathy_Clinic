@@ -4,10 +4,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/data/onboarding_repository.dart';
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/admin/presentation/analytics_screen.dart';
+import '../../features/admin/presentation/platform_admin_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
+import '../../features/auth/presentation/doctor_welcome_flow.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/billing/presentation/billing_screen.dart';
 import '../../features/consultation/presentation/consultation_review_screen.dart';
@@ -25,35 +28,62 @@ import 'app_shell.dart';
 /// Provides the [GoRouter] configured with Cognito auth and role guards.
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authControllerProvider);
+  final doctorOnboardingAsync = ref.watch(doctorOnboardingStateProvider);
 
   return GoRouter(
     initialLocation: '/login',
     redirect: (context, state) {
       if (authState.isLoading) return null;
       final session = authState.valueOrNull;
-      final onLogin = state.matchedLocation == '/login';
+      final loc = state.matchedLocation;
+      final onLogin = loc == '/login';
 
       if (session == null) {
         return onLogin ? null : '/login';
       }
+
+      final needsWelcome =
+          session.role == ClinicRole.doctor &&
+          doctorOnboardingAsync.valueOrNull?.hasSeenWelcome == false;
+
       if (onLogin) {
+        return needsWelcome ? '/welcome' : _homeForRole(session.role);
+      }
+
+      if (session.role == ClinicRole.doctor) {
+        if (needsWelcome && !loc.startsWith('/welcome')) {
+          return '/welcome';
+        }
+        if (loc.startsWith('/welcome') &&
+            doctorOnboardingAsync.valueOrNull?.hasSeenWelcome == true) {
+          return '/queue';
+        }
+      } else if (loc.startsWith('/welcome')) {
         return _homeForRole(session.role);
       }
 
       // Why: Prevent roles from opening routes they are not permitted to access.
-      final loc = state.matchedLocation;
-      if (loc.startsWith('/admin') &&
-          session.role != ClinicRole.platformAdmin &&
-          session.role != ClinicRole.doctor) {
+      if (session.role == ClinicRole.platformAdmin) {
+        if (loc == '/admin') return '/admin/onboard';
+        if (!loc.startsWith('/admin') && !loc.startsWith('/preview')) {
+          return '/admin/onboard';
+        }
+        return null;
+      }
+
+      if (loc == '/admin/onboard' ||
+          loc == '/admin/presets' ||
+          loc == '/admin/access') {
+        return session.role == ClinicRole.doctor
+            ? '/admin'
+            : _homeForRole(session.role);
+      }
+
+      if (loc.startsWith('/admin') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/analytics') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
-      }
-      if (session.role == ClinicRole.platformAdmin &&
-          !loc.startsWith('/admin') &&
-          !loc.startsWith('/preview')) {
-        return '/admin';
       }
       if (loc.startsWith('/vitals') &&
           session.role != ClinicRole.doctor &&
@@ -63,17 +93,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/consult') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
-      if (loc.startsWith('/queue') &&
-          (session.role == ClinicRole.platformAdmin ||
-              session.role == ClinicRole.pharmacist)) {
-        return _homeForRole(session.role);
-      }
-      if (loc.startsWith('/patients') &&
-          session.role == ClinicRole.platformAdmin) {
-        return '/admin';
-      }
-      if (loc.startsWith('/billing') &&
-          session.role == ClinicRole.platformAdmin) {
+      if (loc.startsWith('/queue') && session.role == ClinicRole.pharmacist) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/lab') &&
@@ -96,6 +116,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(
+        path: '/welcome',
+        builder: (_, __) => const DoctorWelcomeScreen(),
+      ),
       ShellRoute(
         builder: (context, state, child) => AppShell(child: child),
         routes: [
@@ -145,6 +169,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/analytics',
             builder: (_, __) => const AnalyticsScreen(),
           ),
+          GoRoute(
+            path: '/admin/onboard',
+            builder: (_, __) => const PlatformAdminScreen(
+              section: PlatformAdminSection.onboard,
+            ),
+          ),
+          GoRoute(
+            path: '/admin/presets',
+            builder: (_, __) => const PlatformAdminScreen(
+              section: PlatformAdminSection.presets,
+            ),
+          ),
+          GoRoute(
+            path: '/admin/access',
+            builder: (_, __) =>
+                const PlatformAdminScreen(section: PlatformAdminSection.access),
+          ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
             path: '/preview',
@@ -163,7 +204,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 String _homeForRole(ClinicRole role) => switch (role) {
-  ClinicRole.platformAdmin => '/admin',
+  ClinicRole.platformAdmin => '/admin/onboard',
   ClinicRole.pharmacist => '/pharmacy',
   _ => '/queue',
 };

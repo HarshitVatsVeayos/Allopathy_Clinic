@@ -39,10 +39,19 @@ export interface ClinicRecord {
   id: string;
   clinicId: string;
   name: string;
+  module?: string;
   address?: string;
   phone?: string;
   opdTimings?: string;
+  gstin?: string;
+  gstRatePct?: number;
   defaultConsultFeePaise: number;
+  queueOwnershipMode?: 'ReceptionLed' | 'DoctorLed';
+  billingStatus?: 'Paid' | 'Trial' | 'Overdue' | 'Suspended';
+  suspensionReason?: string;
+  diagnosisPresetsJson?: string;
+  procedurePresetsJson?: string;
+  onboardingKey?: string;
   isActive: boolean;
 }
 
@@ -52,8 +61,14 @@ export interface StaffRecord {
   authUserId: string;
   name: string;
   email: string;
+  phone?: string;
   role: Role;
+  qualification?: string;
   regNumber?: string;
+  hasSeenWelcome?: boolean;
+  dashboardLayout?: string;
+  dashboardPeriod?: string;
+  onboardingKey?: string;
   isActive: boolean;
 }
 

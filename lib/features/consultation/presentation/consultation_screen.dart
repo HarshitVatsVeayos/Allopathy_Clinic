@@ -12,11 +12,13 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/onboarding_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../lab/presentation/consultation_lab_panel.dart';
 import '../../patients/presentation/patient_visit_detail_dialog.dart';
 import '../data/consultation_repository.dart';
+import '../data/icd10_catalog.dart';
 import '../domain/consultation_models.dart';
 import 'consultation_ai_rail.dart';
 import 'consultation_commit_bar.dart';
@@ -65,7 +67,17 @@ class ConsultationScreen extends ConsumerWidget {
     final state = ref.watch(consultationControllerProvider(patientId));
     final ctrl = ref.read(consultationControllerProvider(patientId).notifier);
     final conn = ref.watch(connectivityProvider);
-    final icdCatalog = ref.watch(icd10CatalogProvider);
+    final baseCatalog = ref.watch(icd10CatalogProvider);
+    final clinicPresets = ref.watch(clinicPresetsProvider).valueOrNull;
+    final seenCodes = {for (final e in baseCatalog.entries) e.code};
+    final icdCatalog = Icd10Catalog(
+      entries: [
+        ...baseCatalog.entries,
+        if (clinicPresets != null)
+          for (final d in clinicPresets.diagnosisPresets)
+            if (seenCodes.add(d.code)) Icd10Entry(code: d.code, title: d.name),
+      ],
+    );
     final isOffline = conn == VeayosConnectionState.offline;
 
     return Shortcuts(

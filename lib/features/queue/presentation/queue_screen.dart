@@ -9,6 +9,7 @@ import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/onboarding_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
@@ -135,6 +136,9 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     final patients = ref.watch(patientListProvider).valueOrNull ?? [];
     final queueAsync = ref.watch(queueListProvider);
     final apptsAsync = ref.watch(appointmentListProvider);
+    final onboardingState = ref
+        .watch(doctorOnboardingStateProvider)
+        .valueOrNull;
 
     final patientMap = {for (final p in patients) p.id: p};
     final items = (queueAsync.valueOrNull ?? []).where((q) {
@@ -164,6 +168,59 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
               severity: VeayosAlertSeverity.critical,
               title: 'Queue action failed',
               message: _errorText!,
+            ),
+            const SizedBox(height: VeayosSpace.s3),
+          ],
+          if (role == ClinicRole.doctor && onboardingState != null) ...[
+            VeayosSectionCard(
+              title: 'Queue Mode & Layout (${onboardingState.clinicName})',
+              trailing: VeayosChip(
+                label: 'Layout: ${onboardingState.dashboardLayout}',
+                tone: VeayosChipTone.neutral,
+              ),
+              child: Wrap(
+                spacing: VeayosSpace.s3,
+                runSpacing: VeayosSpace.s2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Reception-led'),
+                    selected: onboardingState.queueOwnershipMode != 'DoctorLed',
+                    onSelected: conn == VeayosConnectionState.offline
+                        ? null
+                        : (_) async {
+                            try {
+                              await ref
+                                  .read(onboardingRepositoryProvider)
+                                  .setClinicQueueMode('ReceptionLed');
+                              ref.invalidate(doctorOnboardingStateProvider);
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() => _errorText = e.toString());
+                              }
+                            }
+                          },
+                  ),
+                  ChoiceChip(
+                    label: const Text('Doctor-led'),
+                    selected: onboardingState.queueOwnershipMode == 'DoctorLed',
+                    onSelected: conn == VeayosConnectionState.offline
+                        ? null
+                        : (_) async {
+                            try {
+                              await ref
+                                  .read(onboardingRepositoryProvider)
+                                  .setClinicQueueMode('DoctorLed');
+                              ref.invalidate(doctorOnboardingStateProvider);
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() => _errorText = e.toString());
+                              }
+                            }
+                          },
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],

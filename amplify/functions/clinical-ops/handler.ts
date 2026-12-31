@@ -101,6 +101,22 @@ async function resolveActiveStaffId(
   if (staff && staff.isActive === false) {
     throw new ForbiddenError('Staff account is disabled.');
   }
+  const clinicTable = process.env.TABLE_CLINIC;
+  if (clinicTable) {
+    const clinicRes = await doc.send(
+      new ScanCommand({
+        TableName: clinicTable,
+        FilterExpression: 'clinicId = :c',
+        ExpressionAttributeValues: { ':c': clinicId },
+      }),
+    );
+    const clinic = (clinicRes.Items ?? [])[0] as
+      | { isActive?: boolean; billingStatus?: string }
+      | undefined;
+    if (clinic && (clinic.isActive === false || clinic.billingStatus === 'Suspended')) {
+      throw new ForbiddenError('Clinic workspace is suspended. Contact VEAYOS Support.');
+    }
+  }
   return staff?.id ?? staffIdAttr;
 }
 

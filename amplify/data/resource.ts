@@ -23,6 +23,10 @@ const allRoles = [
   'Pharmacist',
 ];
 const clinicAdminRoles = ['PlatformAdmin', 'Doctor'];
+const sharedLambdaResolver = a.handler.custom({
+  dataSource: 'ClinicalOpsLambdaDs',
+  entry: './clinicalOpsResolver.js',
+});
 
 const schema = a
   .schema({
@@ -697,6 +701,84 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.group('Doctor')])
       .handler(a.handler.function(clinicalOpsHandler)),
+
+    // PlatformAdmin onboarding, presets, access recovery & Doctor first-login flows.
+    suggestClinicId: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    listProvisionedWorkspaces: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    onboardClinicDoctor: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    resendStaffInvitation: a
+      .mutation()
+      .arguments({ staffId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    publishClinicPresets: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        presetType: a.string().required(),
+        csvText: a.string().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    setClinicAccessStatus: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    recoverDoctorLoginEmail: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    getClinicPresets: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist', 'Pharmacist'])])
+      .handler(sharedLambdaResolver),
+
+    getDoctorOnboardingState: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    completeDoctorWelcomeFlow: a
+      .mutation()
+      .arguments({ dashboardLayout: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    setClinicQueueMode: a
+      .mutation()
+      .arguments({ queueOwnershipMode: a.string().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

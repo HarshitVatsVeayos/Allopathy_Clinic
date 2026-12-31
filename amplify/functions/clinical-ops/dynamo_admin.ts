@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AdminAddUserToGroupCommand,
   AdminCreateUserCommand,
+  AdminDeleteUserCommand,
   AdminDisableUserCommand,
   AdminEnableUserCommand,
   AdminRemoveUserFromGroupCommand,
@@ -192,15 +193,26 @@ export async function handleAdminOperation(
       }
 
       const staffId = randomUUID();
+      const existingByEmail = await doc.send(new ScanCommand({ TableName: tbl('TABLE_STAFF') }));
+      if ((existingByEmail.Items ?? []).some((s) => String(s.email ?? '').trim().toLowerCase() === email)) {
+        throw new ValidationError('A staff account with this email already exists.');
+      }
+
       let authUserId = String(p.authUserId ?? staffId);
       const userPoolId = process.env.USER_POOL_ID;
       const tempPassword = typeof p.tempPassword === 'string' ? p.tempPassword : '';
+      const useInviteEmail = p.provisionCognito !== false && !tempPassword && p.suppressEmail !== true;
+      let createdCognitoUsername: string | null = null;
       if (userPoolId && p.provisionCognito !== false) {
+        // Why: UI staff creation omits tempPassword so Cognito sends its built-in invitation email directly
+        // without exposing any temporary password to admins. Tests passing tempPassword stay silent.
         const created = await cognito.send(
           new AdminCreateUserCommand({
             UserPoolId: userPoolId,
             Username: email,
-            MessageAction: 'SUPPRESS',
+            ...(useInviteEmail
+              ? { DesiredDeliveryMediums: ['EMAIL'] }
+              : { MessageAction: 'SUPPRESS' }),
             UserAttributes: [
               { Name: 'email', Value: email },
               { Name: 'email_verified', Value: 'true' },
@@ -209,24 +221,41 @@ export async function handleAdminOperation(
             ],
           }),
         );
-        authUserId = created.User?.Username ?? email;
-        if (tempPassword) {
+        createdCognitoUsername = created.User?.Username ?? email;
+        authUserId = createdCognitoUsername;
+        try {
+          if (tempPassword) {
+            await cognito.send(
+              new AdminSetUserPasswordCommand({
+                UserPoolId: userPoolId,
+                Username: authUserId,
+                Password: tempPassword,
+                Permanent: true,
+              }),
+            );
+          }
           await cognito.send(
-            new AdminSetUserPasswordCommand({
+            new AdminAddUserToGroupCommand({
               UserPoolId: userPoolId,
-              Username: email,
-              Password: tempPassword,
-              Permanent: true,
+              Username: authUserId,
+              GroupName: role,
             }),
           );
+        } catch (err) {
+          if (createdCognitoUsername) {
+            try {
+              await cognito.send(
+                new AdminDeleteUserCommand({
+                  UserPoolId: userPoolId,
+                  Username: createdCognitoUsername,
+                }),
+              );
+            } catch {
+              // Best-effort compensating rollback
+            }
+          }
+          throw err;
         }
-        await cognito.send(
-          new AdminAddUserToGroupCommand({
-            UserPoolId: userPoolId,
-            Username: email,
-            GroupName: role,
-          }),
-        );
       }
 
       const item = {
@@ -237,12 +266,32 @@ export async function handleAdminOperation(
         email,
         phone: typeof p.phone === 'string' ? p.phone : undefined,
         role,
+        qualification: typeof p.qualification === 'string' ? p.qualification.trim() : undefined,
         regNumber: regNumber || undefined,
+        hasSeenWelcome: role === 'Doctor' && p.hasSeenWelcome === false ? false : true,
+        dashboardLayout: role === 'Doctor' ? 'practice_overview' : undefined,
+        dashboardPeriod: role === 'Doctor' ? 'Weekly' : undefined,
         isActive: p.isActive ?? true,
         createdAt: now,
         updatedAt: now,
       };
-      await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: item }));
+      try {
+        await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: item }));
+      } catch (err) {
+        if (userPoolId && createdCognitoUsername) {
+          try {
+            await cognito.send(
+              new AdminDeleteUserCommand({
+                UserPoolId: userPoolId,
+                Username: createdCognitoUsername,
+              }),
+            );
+          } catch {
+            // Best-effort compensating rollback
+          }
+        }
+        throw err;
+      }
       return item;
     }
 

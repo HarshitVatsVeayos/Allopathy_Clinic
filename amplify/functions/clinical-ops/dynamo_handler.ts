@@ -22,6 +22,7 @@ import { handleChronicOperation } from './dynamo_chronic.ts';
 import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handleLabImportOperation } from './dynamo_lab_import.ts';
+import { handleOnboardingOperation } from './dynamo_onboarding.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
@@ -89,7 +90,16 @@ export async function handleDynamoMutation(
       field !== 'createClinicalDocumentCorrection' &&
       field !== 'importLabPartnerResults' &&
       field !== 'resolveLabPartnerImport' &&
-      field !== 'rejectLabPartnerImport'
+      field !== 'rejectLabPartnerImport' &&
+      field !== 'onboardClinicDoctor' &&
+      field !== 'resendStaffInvitation' &&
+      field !== 'publishClinicPresets' &&
+      field !== 'setClinicAccessStatus' &&
+      field !== 'recoverDoctorLoginEmail' &&
+      field !== 'suggestClinicId' &&
+      field !== 'listProvisionedWorkspaces' &&
+      field !== 'getClinicPresets' &&
+      field !== 'getDoctorOnboardingState'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -213,6 +223,18 @@ async function executeField(
     case 'rescheduleAppointment':
     case 'cancelAppointment':
       return handleA4Operation(caller, field, args);
+    case 'suggestClinicId':
+    case 'listProvisionedWorkspaces':
+    case 'onboardClinicDoctor':
+    case 'resendStaffInvitation':
+    case 'publishClinicPresets':
+    case 'setClinicAccessStatus':
+    case 'recoverDoctorLoginEmail':
+    case 'getClinicPresets':
+    case 'getDoctorOnboardingState':
+    case 'completeDoctorWelcomeFlow':
+    case 'setClinicQueueMode':
+      return handleOnboardingOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }

@@ -9,6 +9,16 @@ import 'package:amplify_flutter/amplify_flutter.dart';
 
 import '../../amplify_outputs.dart' as outputs;
 
+/// Thrown when Cognito requires changing a one-time invitation password (`NEW_PASSWORD_REQUIRED`).
+class NewPasswordRequiredException implements Exception {
+  /// Creates a [NewPasswordRequiredException].
+  const NewPasswordRequiredException();
+
+  @override
+  String toString() =>
+      'Temporary invitation password must be replaced with a new permanent password.';
+}
+
 /// Thin wrapper around Amplify Auth & AppSync GraphQL used only by repositories.
 /// Screens must never import or call [AmplifyService] directly.
 class AmplifyService {
@@ -33,7 +43,24 @@ class AmplifyService {
       password: password,
     );
     if (!res.isSignedIn) {
+      if (res.nextStep.signInStep ==
+          AuthSignInStep.confirmSignInWithNewPassword) {
+        throw const NewPasswordRequiredException();
+      }
       throw Exception('Sign-in incomplete: ${res.nextStep.signInStep.name}');
+    }
+  }
+
+  /// Completes Cognito forced new-password challenge after an invitation login.
+  Future<void> confirmNewPassword(String newPassword) async {
+    await ensureConfigured();
+    final res = await Amplify.Auth.confirmSignIn(
+      confirmationValue: newPassword,
+    );
+    if (!res.isSignedIn) {
+      throw Exception(
+        'Password setup incomplete: ${res.nextStep.signInStep.name}',
+      );
     }
   }
 

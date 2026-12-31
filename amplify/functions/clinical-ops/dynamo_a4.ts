@@ -100,16 +100,21 @@ export async function handleA4Operation(
         isActive: true,
       };
       const doctor = (staffRes.Items ?? [])[0] as
-        | { name?: string; regNumber?: string }
+        | { name?: string; regNumber?: string; qualification?: string }
         | undefined;
       return {
         ...clinic,
         address: (clinic as { address?: string }).address ?? null,
         phone: (clinic as { phone?: string }).phone ?? null,
         opdTimings: (clinic as { opdTimings?: string }).opdTimings ?? null,
+        module: (clinic as { module?: string }).module ?? 'Allopathy',
+        queueOwnershipMode:
+          (clinic as { queueOwnershipMode?: string }).queueOwnershipMode ?? 'ReceptionLed',
+        billingStatus: (clinic as { billingStatus?: string }).billingStatus ?? 'Paid',
         gstRatePct: Number((clinic as { gstRatePct?: number }).gstRatePct ?? 0),
         doctorName: doctor?.name ?? null,
         doctorRegNumber: doctor?.regNumber ?? null,
+        doctorQualification: doctor?.qualification ?? null,
       };
     }
 

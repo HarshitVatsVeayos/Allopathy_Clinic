@@ -250,9 +250,19 @@ class AppShell extends ConsumerWidget {
     }
     if (role == ClinicRole.platformAdmin) {
       items.add((
-        route: '/admin',
-        label: 'Admin',
-        icon: Icons.admin_panel_settings_outlined,
+        route: '/admin/onboard',
+        label: 'Onboard doctor',
+        icon: Icons.person_add_alt_1_outlined,
+      ));
+      items.add((
+        route: '/admin/presets',
+        label: 'Presets',
+        icon: Icons.upload_file_outlined,
+      ));
+      items.add((
+        route: '/admin/access',
+        label: 'Access',
+        icon: Icons.verified_user_outlined,
       ));
     }
     items.add((

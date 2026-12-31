@@ -12,6 +12,7 @@ export const opsModels = {
   Clinic: a.model({
     clinicId: a.string().required(),
     name: a.string().required(),
+    module: a.string(),
     address: a.string(),
     phone: a.string(),
     gstin: a.string(),
@@ -19,6 +20,12 @@ export const opsModels = {
     defaultConsultFeePaise: a.integer().required(),
     letterheadText: a.string(),
     opdTimings: a.string(),
+    queueOwnershipMode: a.string(),
+    billingStatus: a.string(),
+    suspensionReason: a.string(),
+    diagnosisPresetsJson: a.json(),
+    procedurePresetsJson: a.json(),
+    onboardingKey: a.string(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
@@ -34,7 +41,12 @@ export const opsModels = {
       'Receptionist',
       'Pharmacist',
     ]),
+    qualification: a.string(),
     regNumber: a.string(),
+    hasSeenWelcome: a.boolean(),
+    dashboardLayout: a.string(),
+    dashboardPeriod: a.string(),
+    onboardingKey: a.string(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
