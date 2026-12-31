@@ -26,6 +26,7 @@ import {
   requireRole,
 } from './authz.ts';
 import type { CareDocClient } from './dynamo_chronic.ts';
+import { requireInventoryAddonEnabled } from './dynamo_settings.ts';
 import { type CallerContext, ForbiddenError, ValidationError } from './types.ts';
 
 const defaultDoc: CareDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -104,20 +105,29 @@ export async function handleAdminOperation(
         throw new ForbiddenError('Only PlatformAdmin can onboard new clinics.');
       }
 
+      const prevClinic = (existingClinic.Item ?? {}) as Record<string, unknown>;
       const cleanClinic = { ...p };
       delete cleanClinic.branchName;
       const item = {
+        ...prevClinic,
         ...cleanClinic,
         id: clinicId,
         clinicId,
         name,
         opdTimings:
-          typeof p.opdTimings === 'string' && p.opdTimings.trim() ? p.opdTimings.trim() : null,
+          typeof p.opdTimings === 'string' && p.opdTimings.trim()
+            ? p.opdTimings.trim()
+            : prevClinic.opdTimings ?? null,
+        inventoryEnabled:
+          typeof p.inventoryEnabled === 'boolean' &&
+          caller.role === 'PlatformAdmin'
+            ? p.inventoryEnabled
+            : prevClinic.inventoryEnabled ?? false,
         gstRatePct,
         defaultConsultFeePaise: fee,
-        isActive: p.isActive ?? true,
+        isActive: p.isActive ?? prevClinic.isActive ?? true,
         updatedAt: now,
-        createdAt: existingClinic.Item?.createdAt ?? p.createdAt ?? now,
+        createdAt: prevClinic.createdAt ?? p.createdAt ?? now,
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_CLINIC'), Item: item }));
       return item;
@@ -191,6 +201,12 @@ export async function handleAdminOperation(
       }
       if (role === 'Doctor' && !regNumber) {
         throw new ValidationError('Doctor registration number (regNumber) is required.');
+      }
+      if (role === 'Pharmacist') {
+        await requireInventoryAddonEnabled(
+          { ...caller, clinicId: targetClinic },
+          doc,
+        );
       }
 
       const staffId = randomUUID();

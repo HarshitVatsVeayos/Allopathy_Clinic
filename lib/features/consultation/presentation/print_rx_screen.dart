@@ -11,11 +11,17 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/admin_repository.dart';
 import '../../admin/data/letterhead_repository.dart';
 import '../../admin/data/onboarding_repository.dart';
+import '../../admin/domain/admin_models.dart';
 import '../../admin/domain/onboarding_models.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
+import '../../billing/data/billing_repository.dart';
+import '../../billing/data/receipt_pdf_builder.dart';
+import '../../billing/domain/billing_models.dart';
+import '../../patients/domain/patient_models.dart';
 import '../data/rx_pdf_builder.dart';
 import '../data/rx_phrase_catalog.dart';
 import '../domain/consultation_models.dart';
@@ -32,6 +38,7 @@ class PrintRxScreen extends ConsumerStatefulWidget {
 }
 
 class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
+  final _searchCtrl = TextEditingController();
   String _selectedVisitId = '';
   RxPdfPaperSize _paperSize = RxPdfPaperSize.a4;
   RxInstructionLanguage _language = RxInstructionLanguage.english;
@@ -51,6 +58,87 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
     if (widget.initialVisitId != null &&
         widget.initialVisitId != oldWidget.initialVisitId) {
       _selectedVisitId = widget.initialVisitId!;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _printReceiptForPatient(
+    PrintableFinalisedRxModel rx,
+    List<BillModel> patientBills,
+  ) async {
+    if (patientBills.isEmpty) {
+      setState(
+        () => _errorMsg =
+            'No bill found for ${rx.patientName}. Create a bill under Records first.',
+      );
+      return;
+    }
+    setState(() {
+      _printing = true;
+      _errorMsg = null;
+      _statusMsg = null;
+    });
+    try {
+      final latestBill = patientBills.first;
+      ClinicSettingsModel clinic;
+      try {
+        clinic = await ref.read(clinicSettingsProvider.future);
+      } catch (_) {
+        clinic = ClinicSettingsModel(
+          clinicId: '',
+          name: rx.clinicName,
+          address: rx.clinicAddress,
+          phone: rx.clinicPhone,
+          opdTimings: rx.clinicTimings,
+          letterheadText: rx.clinicLetterhead,
+          defaultConsultFeePaise: 50000,
+        );
+      }
+      final letterhead = await resolveLetterheadPrintConfig(
+        repo: ref.read(letterheadRepositoryProvider),
+        explicitOrPinned: rx.letterhead,
+      );
+      final patient = PatientModel(
+        id: rx.patientId,
+        clinicId: clinic.clinicId,
+        uhid: rx.patientUhid,
+        name: rx.patientName,
+        ageYears: rx.patientAgeYears,
+        sex: rx.patientSex,
+        phone: rx.patientPhone,
+      );
+      final bytes = await ReceiptPdfBuilder.buildReceipt(
+        clinic: clinic,
+        bill: latestBill,
+        patient: patient,
+        letterhead: letterhead,
+      );
+      await ref
+          .read(onboardingRepositoryProvider)
+          .recordPrintAuditEvent(
+            resourceType: 'Receipt',
+            resourceId: latestBill.id,
+            actionDetail: 'PrintRx Receipt ${latestBill.billNumber}',
+          );
+      await Printing.layoutPdf(
+        name: '${latestBill.billNumber}_${rx.patientUhid}_receipt.pdf',
+        onLayout: (_) async => bytes,
+      );
+      if (mounted) {
+        setState(
+          () => _statusMsg =
+              'Printed receipt ${latestBill.billNumber} for ${rx.patientName} and recorded in AuditLog.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _errorMsg = e.toString());
+    } finally {
+      if (mounted) setState(() => _printing = false);
     }
   }
 
@@ -97,7 +185,7 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
       await ref
           .read(onboardingRepositoryProvider)
           .recordPrintAuditEvent(
-            resourceType: 'Prescription',
+            resourceType: rx.resourceType,
             resourceId: rx.prescriptionId,
             actionDetail:
                 '${letterhead != null ? 'A4_LHv${letterhead.version ?? 1}' : _paperSize.label} ${_language.shortCode}',
@@ -141,16 +229,33 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
     final isOffline = conn == VeayosConnectionState.offline;
     final bundleAsync = ref.watch(printableFinalisedItemsProvider);
     final list = bundleAsync.valueOrNull?.prescriptions ?? const [];
+    final allBills = ref.watch(billListProvider).valueOrNull ?? const [];
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filteredList = q.isEmpty
+        ? list
+        : list
+              .where(
+                (r) =>
+                    r.patientName.toLowerCase().contains(q) ||
+                    r.patientPhone.toLowerCase().contains(q) ||
+                    r.patientUhid.toLowerCase().contains(q) ||
+                    r.visitId.toLowerCase().contains(q) ||
+                    r.prescriptionId.toLowerCase().contains(q),
+              )
+              .toList();
 
     PrintableFinalisedRxModel? activeRx;
-    if (list.isNotEmpty) {
-      activeRx = list.firstWhere(
+    if (filteredList.isNotEmpty) {
+      activeRx = filteredList.firstWhere(
         (r) =>
             r.visitId == _selectedVisitId ||
             r.prescriptionId == _selectedVisitId,
-        orElse: () => list.first,
+        orElse: () => filteredList.first,
       );
     }
+    final activePatientBills = activeRx == null
+        ? const <BillModel>[]
+        : allBills.where((b) => b.patientId == activeRx!.patientId).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(VeayosSpace.s5),
@@ -204,6 +309,35 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
+          VeayosSectionCard(
+            title: 'Load by Patient Name, Phone, or UHID',
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: VeayosField(
+                    label: 'Search Patient (Name, Phone, UHID, or Visit ID)',
+                    hint: 'e.g. Aarav or 9876543210',
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) =>
+                        ref.invalidate(printableFinalisedItemsProvider),
+                  ),
+                ),
+                const SizedBox(width: VeayosSpace.s3),
+                VeayosButton(
+                  label: 'Load Rx',
+                  size: VeayosButtonSize.sm,
+                  variant: VeayosButtonVariant.secondary,
+                  onPressed: () {
+                    ref.invalidate(printableFinalisedItemsProvider);
+                    ref.invalidate(billListProvider);
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: VeayosSpace.s3),
           VeayosStateView(
             isLoading: bundleAsync.isLoading,
             isEmpty: list.isEmpty,
@@ -213,56 +347,102 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
                 : null,
             emptyTitle: 'No finalised prescriptions ready',
             emptyMessage:
-                'Only Signed, non-superseded prescriptions appear here for printing.',
+                'Sign a consultation (with or without medicines) to print prescriptions and receipts here.',
             onRetry: () => ref.invalidate(printableFinalisedItemsProvider),
-            child: activeRx == null
+            child: filteredList.isEmpty
+                ? VeayosAlertBanner(
+                    severity: VeayosAlertSeverity.info,
+                    title: 'No matching finalised visits',
+                    message:
+                        'No finalised visit matched "${_searchCtrl.text.trim()}". Clear search to see all ${list.length} item(s).',
+                  )
+                : activeRx == null
                 ? const SizedBox.shrink()
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       VeayosSectionCard(
-                        title: 'Select Finalised Visit & Print Format',
-                        child: Wrap(
-                          spacing: VeayosSpace.s3,
-                          runSpacing: VeayosSpace.s3,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        title:
+                            'Select Finalised Visit & Print Format (${filteredList.length})',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            DropdownButton<String>(
-                              value: activeRx.visitId,
-                              items: [
-                                for (final r in list)
-                                  DropdownMenuItem(
-                                    value: r.visitId,
-                                    child: Text(
-                                      '${r.patientUhid} · ${r.patientName} (${r.signedAt.length >= 10 ? r.signedAt.substring(0, 10) : r.signedAt})',
+                            Wrap(
+                              spacing: VeayosSpace.s2,
+                              runSpacing: VeayosSpace.s2,
+                              children: [
+                                for (final r in filteredList.take(12))
+                                  ChoiceChip(
+                                    label: Text(
+                                      '${r.patientUhid} · ${r.patientName}'
+                                      '${r.patientPhone.isEmpty ? '' : ' (${r.patientPhone})'} · '
+                                      '${r.rxLines.isEmpty ? 'Summary' : '${r.rxLines.length} med'}',
+                                    ),
+                                    selected: r.visitId == activeRx.visitId,
+                                    onSelected: (_) => setState(
+                                      () => _selectedVisitId = r.visitId,
                                     ),
                                   ),
                               ],
-                              onChanged: (v) =>
-                                  setState(() => _selectedVisitId = v ?? ''),
                             ),
-                            for (final p in RxPdfPaperSize.values)
-                              ChoiceChip(
-                                label: Text(p.label),
-                                selected: _paperSize == p,
-                                onSelected: (_) =>
-                                    setState(() => _paperSize = p),
-                              ),
-                            for (final l in RxInstructionLanguage.values)
-                              ChoiceChip(
-                                label: Text(l.label),
-                                selected: _language == l,
-                                onSelected: (_) =>
-                                    setState(() => _language = l),
-                              ),
-                            VeayosButton(
-                              label: _printing
-                                  ? 'Generating PDF...'
-                                  : 'Print Prescription',
-                              icon: Icons.print_outlined,
-                              onPressed: (_printing || isOffline)
-                                  ? null
-                                  : () => _printSelected(activeRx!),
+                            const SizedBox(height: VeayosSpace.s3),
+                            Wrap(
+                              spacing: VeayosSpace.s3,
+                              runSpacing: VeayosSpace.s3,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                DropdownButton<String>(
+                                  value: activeRx.visitId,
+                                  items: [
+                                    for (final r in filteredList)
+                                      DropdownMenuItem(
+                                        value: r.visitId,
+                                        child: Text(
+                                          '${r.patientUhid} · ${r.patientName} (${r.signedAt.length >= 10 ? r.signedAt.substring(0, 10) : r.signedAt})',
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (v) => setState(
+                                    () => _selectedVisitId = v ?? '',
+                                  ),
+                                ),
+                                for (final p in RxPdfPaperSize.values)
+                                  ChoiceChip(
+                                    label: Text(p.label),
+                                    selected: _paperSize == p,
+                                    onSelected: (_) =>
+                                        setState(() => _paperSize = p),
+                                  ),
+                                for (final l in RxInstructionLanguage.values)
+                                  ChoiceChip(
+                                    label: Text(l.label),
+                                    selected: _language == l,
+                                    onSelected: (_) =>
+                                        setState(() => _language = l),
+                                  ),
+                                VeayosButton(
+                                  label: _printing
+                                      ? 'Generating PDF...'
+                                      : 'Print Prescription',
+                                  icon: Icons.print_outlined,
+                                  onPressed: (_printing || isOffline)
+                                      ? null
+                                      : () => _printSelected(activeRx!),
+                                ),
+                                VeayosButton(
+                                  label: activePatientBills.isEmpty
+                                      ? 'Print Receipt PDF'
+                                      : 'Print Receipt (${activePatientBills.first.billNumber})',
+                                  icon: Icons.receipt_long_outlined,
+                                  variant: VeayosButtonVariant.secondary,
+                                  onPressed: (_printing || isOffline)
+                                      ? null
+                                      : () => _printReceiptForPatient(
+                                          activeRx!,
+                                          activePatientBills,
+                                        ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -320,6 +500,18 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
                               ),
                               const SizedBox(height: VeayosSpace.s2),
                             ],
+                            if (activeRx.rxLines.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: VeayosSpace.s1,
+                                ),
+                                child: Text(
+                                  'No medicines prescribed this visit (Consultation summary & advice ready to print).',
+                                  style: VeayosTypography.bodySmall.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ),
                             for (final rawLine in activeRx.rxLines)
                               Padding(
                                 padding: const EdgeInsets.only(

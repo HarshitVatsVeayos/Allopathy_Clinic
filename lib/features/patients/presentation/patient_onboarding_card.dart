@@ -48,12 +48,14 @@ class PatientOnboardingCard extends StatefulWidget {
     required this.isOffline,
     required this.onValidationError,
     required this.onSubmit,
+    this.onSubmitAndQueue,
   });
 
   final bool canRecordAllergy;
   final bool isOffline;
   final ValueChanged<String> onValidationError;
   final Future<bool> Function(PatientOnboardingData data) onSubmit;
+  final Future<bool> Function(PatientOnboardingData data)? onSubmitAndQueue;
 
   @override
   State<PatientOnboardingCard> createState() => _PatientOnboardingCardState();
@@ -89,7 +91,7 @@ class _PatientOnboardingCardState extends State<PatientOnboardingCard> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool andAddToQueue = false}) async {
     final uhid = _uhidCtrl.text.trim();
     final name = _nameCtrl.text.trim();
     final age = int.tryParse(_ageCtrl.text.trim());
@@ -103,21 +105,23 @@ class _PatientOnboardingCardState extends State<PatientOnboardingCard> {
       widget.onValidationError('Confirm DPDP patient consent before saving.');
       return;
     }
-    final ok = await widget.onSubmit(
-      PatientOnboardingData(
-        uhid: uhid,
-        name: name,
-        ageYears: age,
-        sex: _sex,
-        phone: phone,
-        emergencyContact: _emergencyCtrl.text.trim(),
-        address: _addressCtrl.text.trim(),
-        abhaNumber: _abhaCtrl.text.trim(),
-        allergen: widget.canRecordAllergy ? _allergyCtrl.text.trim() : null,
-        allergySeverity: _severity,
-        consentAccepted: _consentAccepted,
-      ),
+    final data = PatientOnboardingData(
+      uhid: uhid,
+      name: name,
+      ageYears: age,
+      sex: _sex,
+      phone: phone,
+      emergencyContact: _emergencyCtrl.text.trim(),
+      address: _addressCtrl.text.trim(),
+      abhaNumber: _abhaCtrl.text.trim(),
+      allergen: widget.canRecordAllergy ? _allergyCtrl.text.trim() : null,
+      allergySeverity: _severity,
+      consentAccepted: _consentAccepted,
     );
+    final fn = andAddToQueue && widget.onSubmitAndQueue != null
+        ? widget.onSubmitAndQueue!
+        : widget.onSubmit;
+    final ok = await fn(data);
     if (ok && mounted) {
       for (final c in [
         _uhidCtrl,
@@ -258,9 +262,26 @@ class _PatientOnboardingCardState extends State<PatientOnboardingCard> {
           ),
           Align(
             alignment: Alignment.centerRight,
-            child: VeayosButton(
-              label: 'Save Patient',
-              onPressed: widget.isOffline ? null : _submit,
+            child: Wrap(
+              spacing: VeayosSpace.s2,
+              runSpacing: VeayosSpace.s2,
+              children: [
+                VeayosButton(
+                  label: 'Save Patient',
+                  variant: widget.onSubmitAndQueue != null
+                      ? VeayosButtonVariant.secondary
+                      : VeayosButtonVariant.primary,
+                  onPressed: widget.isOffline ? null : () => _submit(),
+                ),
+                if (widget.onSubmitAndQueue != null)
+                  VeayosButton(
+                    label: 'Save & Add to Queue',
+                    icon: Icons.playlist_add_outlined,
+                    onPressed: widget.isOffline
+                        ? null
+                        : () => _submit(andAddToQueue: true),
+                  ),
+              ],
             ),
           ),
         ],

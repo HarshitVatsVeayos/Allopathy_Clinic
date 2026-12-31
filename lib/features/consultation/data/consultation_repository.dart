@@ -20,6 +20,15 @@ abstract class ConsultationRepository {
   /// Signs and locks the visit on the server.
   Future<void> signVisitRemote(String visitId);
 
+  /// Creates an amended v2+ Draft from a Signed visit on the server.
+  Future<ConsultationDraft> createVisitCorrectionRemote(
+    ConsultationDraft current,
+  ) async => current.copyWith(
+    visitStatus: 'Draft',
+    visitVersion: current.visitVersion + 1,
+    queuedForSync: false,
+  );
+
   /// Lists the doctor's saved templates.
   Future<List<PrescriptionTemplateModel>> listTemplates();
 
@@ -71,8 +80,11 @@ class AmplifyConsultationRepository implements ConsultationRepository {
       'diagnosisText': draft.diagnosisText,
       'icd10Code': draft.icd10Code,
       'advice': draft.advice,
-      'followUpDate': draft.followUpDate,
+      'followUpDate': draft.noFollowUp ? '' : draft.followUpDate,
       'privateNoteText': draft.privateNoteText,
+      'rxLines': draft.noMedicines
+          ? const []
+          : draft.rxLines.map((e) => e.toJson()).toList(),
     });
     final data = await _amplify.executeGraphQL(
       document:
@@ -84,6 +96,31 @@ class AmplifyConsultationRepository implements ConsultationRepository {
     final map = Map<String, dynamic>.from(data as Map);
     return draft.copyWith(
       visitId: map['id'] as String?,
+      visitVersion: (map['version'] as num?)?.toInt() ?? draft.visitVersion,
+      visitStatus: map['status'] as String? ?? 'Draft',
+      queuedForSync: false,
+      updatedAtIso: DateTime.now().toIso8601String(),
+    );
+  }
+
+  @override
+  Future<ConsultationDraft> createVisitCorrectionRemote(
+    ConsultationDraft current,
+  ) async {
+    final visitId = current.visitId;
+    if (visitId == null || visitId.isEmpty) return current;
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($id: ID!, $c: AWSJSON!) { createVisitCorrection(visitId: $id, changesJson: $c) }',
+      fieldName: 'createVisitCorrection',
+      variables: {'id': visitId, 'c': '{}'},
+      isMutation: true,
+    );
+    final map = Map<String, dynamic>.from(data as Map);
+    return current.copyWith(
+      visitId: map['id'] as String? ?? visitId,
+      visitVersion:
+          (map['version'] as num?)?.toInt() ?? (current.visitVersion + 1),
       visitStatus: map['status'] as String? ?? 'Draft',
       queuedForSync: false,
       updatedAtIso: DateTime.now().toIso8601String(),

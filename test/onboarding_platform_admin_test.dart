@@ -118,6 +118,7 @@ class _FakeOnboardingRepo implements OnboardingRepository {
     required String address,
     required String queueOwnershipMode,
     required String onboardingKey,
+    bool inventoryEnabled = false,
   }) async {
     onboardCalls += 1;
     final ws = ProvisionedWorkspaceModel(
@@ -263,6 +264,12 @@ class _FakeOnboardingRepo implements OnboardingRepository {
   }) async {
     if (dashboardLayout != null) doctorLayout = dashboardLayout;
   }
+
+  @override
+  Future<bool> setClinicInventoryAccess({
+    required String clinicId,
+    required bool inventoryEnabled,
+  }) async => inventoryEnabled;
 }
 
 class _FakeAdminRepo implements AdminRepository {
@@ -357,6 +364,29 @@ class _FakeAdminRepo implements AdminRepository {
     pitrTotalChecked: 33,
     allPitrEnabled: true,
   );
+
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 class _EmptyPatientsRepo implements PatientRepository {

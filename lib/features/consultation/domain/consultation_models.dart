@@ -93,6 +93,7 @@ class ConsultationDraft {
   const ConsultationDraft({
     required this.patientId,
     this.visitId,
+    this.visitVersion = 1,
     this.visitStatus = 'Draft',
     this.noteMode = ConsultationNoteMode.structured,
     this.chiefComplaint = '',
@@ -112,6 +113,8 @@ class ConsultationDraft {
     this.privateNoteText = '',
     this.allergyOverrideReason = '',
     this.rxLines = const [],
+    this.noMedicines = false,
+    this.noFollowUp = false,
     this.updatedAtIso = '',
     this.queuedForSync = false,
   });
@@ -121,6 +124,7 @@ class ConsultationDraft {
       ConsultationDraft(
         patientId: json['patientId'] as String? ?? '',
         visitId: json['visitId'] as String?,
+        visitVersion: (json['visitVersion'] as num?)?.toInt() ?? 1,
         visitStatus: json['visitStatus'] as String? ?? 'Draft',
         noteMode: ConsultationNoteMode.fromWire(json['noteMode'] as String?),
         chiefComplaint: json['chiefComplaint'] as String? ?? '',
@@ -144,6 +148,8 @@ class ConsultationDraft {
               (e) => DraftRxLine.fromJson(Map<String, dynamic>.from(e as Map)),
             )
             .toList(),
+        noMedicines: json['noMedicines'] as bool? ?? false,
+        noFollowUp: json['noFollowUp'] as bool? ?? false,
         updatedAtIso: json['updatedAtIso'] as String? ?? '',
         queuedForSync: json['queuedForSync'] as bool? ?? false,
       );
@@ -152,6 +158,7 @@ class ConsultationDraft {
   Map<String, dynamic> toJson() => {
     'patientId': patientId,
     if (visitId != null) 'visitId': visitId,
+    'visitVersion': visitVersion,
     'visitStatus': visitStatus,
     'noteMode': noteMode.wireValue,
     'chiefComplaint': chiefComplaint,
@@ -171,6 +178,8 @@ class ConsultationDraft {
     'privateNoteText': privateNoteText,
     'allergyOverrideReason': allergyOverrideReason,
     'rxLines': rxLines.map((e) => e.toJson()).toList(),
+    'noMedicines': noMedicines,
+    'noFollowUp': noFollowUp,
     'updatedAtIso': updatedAtIso,
     'queuedForSync': queuedForSync,
   };
@@ -178,6 +187,8 @@ class ConsultationDraft {
   /// Returns a modified copy of this draft.
   ConsultationDraft copyWith({
     String? visitId,
+    bool clearVisitId = false,
+    int? visitVersion,
     String? visitStatus,
     ConsultationNoteMode? noteMode,
     String? chiefComplaint,
@@ -197,11 +208,14 @@ class ConsultationDraft {
     String? privateNoteText,
     String? allergyOverrideReason,
     List<DraftRxLine>? rxLines,
+    bool? noMedicines,
+    bool? noFollowUp,
     String? updatedAtIso,
     bool? queuedForSync,
   }) => ConsultationDraft(
     patientId: patientId,
-    visitId: visitId ?? this.visitId,
+    visitId: clearVisitId ? null : (visitId ?? this.visitId),
+    visitVersion: visitVersion ?? this.visitVersion,
     visitStatus: visitStatus ?? this.visitStatus,
     noteMode: noteMode ?? this.noteMode,
     chiefComplaint: chiefComplaint ?? this.chiefComplaint,
@@ -221,12 +235,15 @@ class ConsultationDraft {
     privateNoteText: privateNoteText ?? this.privateNoteText,
     allergyOverrideReason: allergyOverrideReason ?? this.allergyOverrideReason,
     rxLines: rxLines ?? this.rxLines,
+    noMedicines: noMedicines ?? this.noMedicines,
+    noFollowUp: noFollowUp ?? this.noFollowUp,
     updatedAtIso: updatedAtIso ?? this.updatedAtIso,
     queuedForSync: queuedForSync ?? this.queuedForSync,
   );
 
   final String patientId;
   final String? visitId;
+  final int visitVersion;
   final String visitStatus;
   final ConsultationNoteMode noteMode;
   final String chiefComplaint;
@@ -246,6 +263,8 @@ class ConsultationDraft {
   final String privateNoteText;
   final String allergyOverrideReason;
   final List<DraftRxLine> rxLines;
+  final bool noMedicines;
+  final bool noFollowUp;
   final String updatedAtIso;
   final bool queuedForSync;
 }

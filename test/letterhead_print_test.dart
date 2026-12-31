@@ -272,6 +272,29 @@ class _FakeAdminRepo implements AdminRepository {
   @override
   Future<BackupStatusModel> getBackupStatus() async =>
       const BackupStatusModel();
+
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 class _FakeLetterheadRepo implements LetterheadRepository {

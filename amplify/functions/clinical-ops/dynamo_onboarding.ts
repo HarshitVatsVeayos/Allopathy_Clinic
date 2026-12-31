@@ -100,6 +100,7 @@ function buildWorkspaceItem(
     queueOwnershipMode: String(clinic.queueOwnershipMode ?? 'ReceptionLed'),
     billingStatus: String(clinic.billingStatus ?? 'Paid'),
     suspensionReason: clinic.suspensionReason ? String(clinic.suspensionReason) : null,
+    inventoryEnabled: clinic.inventoryEnabled !== false,
     isActive: clinic.isActive !== false,
     cognitoStatus: cognitoStatus ?? null,
     createdAt: clinic.createdAt ? String(clinic.createdAt) : '',
@@ -283,6 +284,7 @@ export async function handleOnboardingOperation(
         defaultConsultFeePaise: 50000,
         gstRatePct: 0,
         queueOwnershipMode: queueMode,
+        inventoryEnabled: Boolean(p.inventoryEnabled ?? false),
         billingStatus: 'Paid',
         onboardingKey,
         isActive: true,
@@ -724,6 +726,7 @@ export async function handleOnboardingOperation(
         clinicName: String(clinic?.name ?? caller.clinicId),
         module: String(clinic?.module ?? 'Allopathy'),
         queueOwnershipMode: String(clinic?.queueOwnershipMode ?? 'ReceptionLed'),
+        inventoryEnabled: clinic?.inventoryEnabled !== false,
         doctorName: String(staff?.name ?? 'Doctor'),
         // Why: Only newly onboarded doctors initialized with hasSeenWelcome=false trigger first-login flow.
         hasSeenWelcome: staff?.hasSeenWelcome !== false,

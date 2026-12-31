@@ -59,9 +59,34 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
   MedicineMasterItem? _selectedMaster;
   bool _favouritesOnly = false;
   String _templateName = '';
+  final _stripScrollCtrl = ScrollController();
+
+  void _onComposerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final ctrl in [
+      _nameCtrl,
+      _strengthCtrl,
+      _formCtrl,
+      _doseCtrl,
+      _routeCtrl,
+      _freqCtrl,
+      _mealCtrl,
+      _daysCtrl,
+      _qtyCtrl,
+      _notesCtrl,
+    ]) {
+      ctrl.addListener(_onComposerChanged);
+    }
+  }
 
   @override
   void dispose() {
+    _stripScrollCtrl.dispose();
     for (final ctrl in [
       _searchCtrl,
       _nameCtrl,
@@ -75,9 +100,39 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
       _qtyCtrl,
       _notesCtrl,
     ]) {
+      ctrl.removeListener(_onComposerChanged);
       ctrl.dispose();
     }
     super.dispose();
+  }
+
+  String _previewLineSummary() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      return 'Pick a medicine or type details across the strip to preview';
+    }
+    final strength = _strengthCtrl.text.trim();
+    final form = _formCtrl.text.trim().isEmpty
+        ? 'Tablet'
+        : _formCtrl.text.trim();
+    final dose = _doseCtrl.text.trim().isEmpty
+        ? strength
+        : _doseCtrl.text.trim();
+    final route = _routeCtrl.text.trim().isEmpty
+        ? 'Oral'
+        : _routeCtrl.text.trim();
+    final freq = _freqCtrl.text.trim().isEmpty
+        ? '1-0-1'
+        : _freqCtrl.text.trim();
+    final meal = _mealCtrl.text.trim().isEmpty
+        ? 'After food'
+        : _mealCtrl.text.trim();
+    final days = _daysCtrl.text.trim().isEmpty ? '5' : _daysCtrl.text.trim();
+    final qty = _qtyCtrl.text.trim().isEmpty ? '10' : _qtyCtrl.text.trim();
+    final notes = _notesCtrl.text.trim();
+    return '$name${strength.isNotEmpty ? ' $strength' : ''} · $form · '
+        '${dose.isNotEmpty ? '$dose · ' : ''}$route · $freq · $meal · '
+        '${days}d · Qty $qty${notes.isNotEmpty ? ' · $notes' : ''}';
   }
 
   void _selectMaster(MedicineMasterItem item) {
@@ -134,29 +189,6 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
     setState(() => _selectedMaster = null);
   }
 
-  Widget _gridRow(double maxWidth, List<(int flex, Widget child)> cells) {
-    if (maxWidth < 560) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < cells.length; i++) ...[
-            cells[i].$2,
-            if (i < cells.length - 1) const SizedBox(height: VeayosSpace.s2),
-          ],
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (var i = 0; i < cells.length; i++) ...[
-          Expanded(flex: cells[i].$1, child: cells[i].$2),
-          if (i < cells.length - 1) const SizedBox(width: VeayosSpace.s3),
-        ],
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = widget.draft;
@@ -175,9 +207,32 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
 
     return VeayosSectionCard(
       title: 'Prescription Draft (${d.rxLines.length})',
+      trailing: FilterChip(
+        label: const Text('No medicines this visit'),
+        selected: d.noMedicines,
+        onSelected: (noMeds) => widget.onDraftChanged(
+          d.copyWith(
+            noMedicines: noMeds,
+            rxLines: noMeds ? const [] : d.rxLines,
+            allergyOverrideReason: noMeds ? '' : d.allergyOverrideReason,
+          ),
+        ),
+      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final w = constraints.maxWidth;
+          if (d.noMedicines) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: const [
+                VeayosAlertBanner(
+                  severity: VeayosAlertSeverity.info,
+                  title: 'No medicines this visit',
+                  message:
+                      'Visit can be finalised and printed without medicines. Toggle off "No medicines this visit" above if medicines are needed.',
+                ),
+              ],
+            );
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -209,7 +264,7 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
                 children: [
                   Expanded(
                     child: VeayosField(
-                      label: 'Medicine Master (TEST data)',
+                      label: 'Medicine Master (Clinic + TEST data)',
                       hint: 'Search generic, brand, or class',
                       controller: _searchCtrl,
                       onChanged: (_) => setState(() {}),
@@ -243,84 +298,151 @@ class _ConsultationRxSectionState extends State<ConsultationRxSection> {
                 onSelect: _selectMaster,
                 onToggleFavourite: widget.onToggleFavourite,
               ),
-              const SizedBox(height: VeayosSpace.s4),
-              _gridRow(w, [
-                (
-                  3,
-                  VeayosField(
-                    label: 'Medicine Name',
-                    hint: 'Brand or generic',
-                    controller: _nameCtrl,
-                  ),
-                ),
-                (
-                  1,
-                  VeayosField(
-                    label: 'Strength',
-                    hint: '500 mg',
-                    controller: _strengthCtrl,
-                  ),
-                ),
-                (1, VeayosField(label: 'Form', controller: _formCtrl)),
-              ]),
               const SizedBox(height: VeayosSpace.s3),
-              _gridRow(w, [
-                (
-                  1,
-                  VeayosField(
-                    label: 'Dose',
-                    hint: '500 mg',
-                    controller: _doseCtrl,
+              Text(
+                'Single-line entry strip (scroll horizontally · custom medicines auto-save to Clinic Master)',
+                style: VeayosTypography.caption.copyWith(
+                  color: c.textSecondary,
+                ),
+              ),
+              const SizedBox(height: VeayosSpace.s2),
+              Scrollbar(
+                controller: _stripScrollCtrl,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _stripScrollCtrl,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(bottom: VeayosSpace.s2),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      SizedBox(
+                        width: 185,
+                        child: VeayosField(
+                          label: 'Medicine Name',
+                          hint: 'Brand or generic',
+                          controller: _nameCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 92,
+                        child: VeayosField(
+                          label: 'Strength',
+                          hint: '500 mg',
+                          controller: _strengthCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 90,
+                        child: VeayosField(
+                          label: 'Form',
+                          controller: _formCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 92,
+                        child: VeayosField(
+                          label: 'Dose',
+                          hint: '500 mg',
+                          controller: _doseCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 84,
+                        child: VeayosField(
+                          label: 'Route',
+                          controller: _routeCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 92,
+                        child: VeayosField(
+                          label: 'Frequency',
+                          controller: _freqCtrl,
+                          isNumeric: true,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 112,
+                        child: VeayosField(
+                          label: 'With Meals',
+                          controller: _mealCtrl,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 68,
+                        child: VeayosField(
+                          label: 'Days',
+                          controller: _daysCtrl,
+                          isNumeric: true,
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 68,
+                        child: VeayosField(
+                          label: 'Qty',
+                          controller: _qtyCtrl,
+                          isNumeric: true,
+                          onSubmitted: (_) => _addLine(),
+                        ),
+                      ),
+                      const SizedBox(width: VeayosSpace.s2),
+                      SizedBox(
+                        width: 170,
+                        child: VeayosField(
+                          label: 'Instructions',
+                          hint: 'Optional note',
+                          controller: _notesCtrl,
+                          onSubmitted: (_) => _addLine(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                (1, VeayosField(label: 'Route', controller: _routeCtrl)),
-                (
-                  1,
-                  VeayosField(
-                    label: 'Frequency',
-                    controller: _freqCtrl,
-                    isNumeric: true,
+              ),
+              const SizedBox(height: VeayosSpace.s2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: VeayosSpace.s3,
+                        vertical: VeayosSpace.s2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceSunken,
+                        borderRadius: BorderRadius.circular(VeayosRadius.md),
+                        border: Border.all(
+                          color: c.borderDefault,
+                          width: VeayosStroke.hairline,
+                        ),
+                      ),
+                      child: Text(
+                        'Preview: ${_previewLineSummary()}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VeayosTypography.dataSmall.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                (2, VeayosField(label: 'With Meals', controller: _mealCtrl)),
-              ]),
-              const SizedBox(height: VeayosSpace.s3),
-              _gridRow(w, [
-                (
-                  1,
-                  VeayosField(
-                    label: 'Days',
-                    controller: _daysCtrl,
-                    isNumeric: true,
+                  const SizedBox(width: VeayosSpace.s3),
+                  VeayosButton(
+                    label: 'Add Line',
+                    size: VeayosButtonSize.sm,
+                    onPressed: _addLine,
                   ),
-                ),
-                (
-                  1,
-                  VeayosField(
-                    label: 'Qty',
-                    controller: _qtyCtrl,
-                    isNumeric: true,
-                    onSubmitted: (_) => _addLine(),
-                  ),
-                ),
-                (
-                  3,
-                  VeayosField(
-                    label: 'Instructions',
-                    hint: 'Optional note',
-                    controller: _notesCtrl,
-                    onSubmitted: (_) => _addLine(),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: VeayosSpace.s3),
-              Align(
-                alignment: Alignment.centerRight,
-                child: VeayosButton(
-                  label: 'Add Line',
-                  size: VeayosButtonSize.sm,
-                  onPressed: _addLine,
-                ),
+                ],
               ),
               if (d.rxLines.isNotEmpty) const SizedBox(height: VeayosSpace.s3),
               for (var i = 0; i < d.rxLines.length; i++) ...[
@@ -395,7 +517,7 @@ class _MedicineMasterList extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.veayosColors;
     return Container(
-      constraints: const BoxConstraints(maxHeight: 170),
+      constraints: const BoxConstraints(maxHeight: 130),
       decoration: BoxDecoration(
         color: c.surfaceSunken,
         borderRadius: BorderRadius.circular(VeayosRadius.md),

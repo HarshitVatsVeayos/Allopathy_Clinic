@@ -9,6 +9,7 @@ import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/admin_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../billing/data/billing_repository.dart';
@@ -103,6 +104,21 @@ class _PharmacyScreenState extends ConsumerState<PharmacyScreen> {
           title: 'Pharmacy access restricted',
           message:
               'PlatformAdmin and Receptionist cannot access Pharmacy stock or dispensing.',
+        ),
+      );
+    }
+
+    final clinic = ref.watch(clinicSettingsProvider).valueOrNull;
+    if (role == ClinicRole.doctor &&
+        clinic != null &&
+        !clinic.inventoryEnabled) {
+      return const Padding(
+        padding: EdgeInsets.all(VeayosSpace.s6),
+        child: VeayosAlertBanner(
+          severity: VeayosAlertSeverity.info,
+          title: 'Pharmacy & Inventory Add-on not enabled',
+          message:
+              'Your clinic is on the Standard OPD plan. Ask VEAYOS Admin to enable the Pharmacy & Inventory add-on to unlock stock batches, purchases, and dispensing.',
         ),
       );
     }

@@ -1,10 +1,11 @@
 // File: lib/core/router/app_shell.dart
-// Purpose: Responsive clinical shell with 76px nav rail on wide screens and bottom bar/drawer on phones.
+// Purpose: Expanded labeled clinical sidebar (matching Derma reference with bottom MY SETTINGS for Doctor) and responsive phone drawer/bottom nav.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/data/admin_repository.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
 import '../network/connectivity_provider.dart';
@@ -16,12 +17,32 @@ import '../widgets/veayos_widgets.dart';
 /// Holds dark-mode preference across the app shell.
 final isDarkModeProvider = StateProvider<bool>((ref) => false);
 
-/// Responsive clinical shell: 76px left nav rail on wide screens, bottom bar + drawer on phones.
+typedef _NavEntry = ({
+  String route,
+  String label,
+  IconData icon,
+  List<String>? matchPrefixes,
+});
+
+/// Responsive clinical shell:
+/// - `>= 860px`: expanded labeled left sidebar with bottom `MY SETTINGS` for Doctors
+/// - `< 860px`: slide-out navigation drawer + bottom navigation bar
 class AppShell extends ConsumerWidget {
   /// Creates an [AppShell].
   const AppShell({super.key, required this.child});
 
   final Widget child;
+
+  bool _isActive(String location, _NavEntry item) {
+    if (location.startsWith(item.route)) return true;
+    final extras = item.matchPrefixes;
+    if (extras != null) {
+      for (final prefix in extras) {
+        if (location.startsWith(prefix)) return true;
+      }
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,77 +52,227 @@ class AppShell extends ConsumerWidget {
     final isDark = ref.watch(isDarkModeProvider);
     final conn = ref.watch(connectivityProvider);
     final location = GoRouterState.of(context).matchedLocation;
-    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    final width = MediaQuery.sizeOf(context).width;
+    final isWide = width >= 860;
+    final sidebarWidth = width >= 1100 ? 224.0 : 192.0;
 
-    final navItems = _navItemsForRole(role);
-    final activeIndex = navItems.indexWhere(
-      (i) => location.startsWith(i.route),
+    final clinic = role == ClinicRole.platformAdmin
+        ? null
+        : ref.watch(clinicSettingsProvider).valueOrNull;
+    final inventoryEnabled = clinic?.inventoryEnabled ?? true;
+    final mainItems = _mainItemsForRole(
+      role,
+      inventoryEnabled: inventoryEnabled,
     );
+    final settingsItems = role == ClinicRole.doctor
+        ? _doctorSettingsItems
+        : const <_NavEntry>[];
 
-    return Scaffold(
-      drawer: isWide
-          ? null
-          : Drawer(
-              backgroundColor: c.surfaceBrand,
-              child: SafeArea(
-                child: Column(
+    final activeIdx = mainItems.indexWhere((i) => _isActive(location, i));
+
+    Widget buildSidebarContent({required bool closeDrawerOnTap}) {
+      final displayName = (clinic?.doctorName ?? '').trim().isNotEmpty
+          ? clinic!.doctorName!
+          : (session?.email.split('@').first ?? role.label);
+      final clinicSubtitle = role == ClinicRole.platformAdmin
+          ? 'VEAYOS Platform'
+          : (clinic?.name ?? session?.clinicId ?? '');
+
+      return Container(
+        color: c.surfaceBrand,
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Brand header + theme icon
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  VeayosSpace.s4,
+                  VeayosSpace.s4,
+                  VeayosSpace.s3,
+                  VeayosSpace.s3,
+                ),
+                child: Row(
                   children: [
-                    ListTile(
-                      title: Text(
-                        'VEAYOS ClinicalOS',
-                        style: VeayosTypography.headingH4.copyWith(
-                          color: c.textOnBrand,
-                        ),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(VeayosRadius.md),
                       ),
-                      subtitle: Text(
-                        '${session?.clinicId ?? ''} · ${role.label}',
-                        style: VeayosTypography.caption.copyWith(
-                          color: c.textOnBrand,
+                      alignment: Alignment.center,
+                      child: const Text(
+                        'V',
+                        style: TextStyle(
+                          color: Color(0xFF0A4B94),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
                         ),
                       ),
                     ),
-                    for (final item in navItems)
-                      ListTile(
-                        leading: Icon(item.icon, color: c.textOnBrand),
-                        title: Text(
-                          item.label,
-                          style: VeayosTypography.bodySmall.copyWith(
-                            color: c.textOnBrand,
+                    const SizedBox(width: VeayosSpace.s2),
+                    Expanded(
+                      child: Text(
+                        'VEAYOS',
+                        style: VeayosTypography.headingH4.copyWith(
+                          color: c.textOnBrand,
+                          letterSpacing: 0.5,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: isDark
+                          ? 'Switch to light mode'
+                          : 'Switch to dark mode',
+                      iconSize: 18,
+                      color: c.textOnBrand.withValues(alpha: 0.85),
+                      onPressed: () =>
+                          ref.read(isDarkModeProvider.notifier).state = !isDark,
+                      icon: Icon(
+                        isDark
+                            ? Icons.light_mode_outlined
+                            : Icons.dark_mode_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: VeayosSpace.s2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in mainItems)
+                        _SidebarTile(
+                          icon: item.icon,
+                          label: item.label,
+                          active: _isActive(location, item),
+                          accentColor: c.actionAccent,
+                          textColor: c.textOnBrand,
+                          onTap: () {
+                            if (closeDrawerOnTap) Navigator.of(context).pop();
+                            context.go(item.route);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (settingsItems.isNotEmpty) ...[
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.14)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    VeayosSpace.s3,
+                    VeayosSpace.s3,
+                    VeayosSpace.s2,
+                    VeayosSpace.s2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          left: VeayosSpace.s2,
+                          bottom: VeayosSpace.s1,
+                        ),
+                        child: Text(
+                          'MY SETTINGS',
+                          style: VeayosTypography.caption.copyWith(
+                            color: c.actionAccent,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.7,
+                            fontSize: 10.5,
                           ),
                         ),
-                        selected: location.startsWith(item.route),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          context.go(item.route);
-                        },
                       ),
-                    const Spacer(),
-                    ListTile(
-                      leading: Icon(Icons.logout, color: c.textOnBrand),
-                      title: Text(
-                        'Sign out',
-                        style: VeayosTypography.bodySmall.copyWith(
-                          color: c.textOnBrand,
+                      for (final sItem in settingsItems)
+                        _SidebarTile(
+                          icon: sItem.icon,
+                          label: sItem.label,
+                          active: _isActive(location, sItem),
+                          accentColor: c.actionAccent,
+                          textColor: c.textOnBrand,
+                          dense: true,
+                          onTap: () {
+                            if (closeDrawerOnTap) Navigator.of(context).pop();
+                            context.go(sItem.route);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              Divider(height: 1, color: Colors.white.withValues(alpha: 0.14)),
+              Padding(
+                padding: const EdgeInsets.all(VeayosSpace.s3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      displayName,
+                      style: VeayosTypography.bodySmall.copyWith(
+                        color: c.textOnBrand,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '${role.label} · $clinicSubtitle',
+                      style: VeayosTypography.caption.copyWith(
+                        color: c.textOnBrand.withValues(alpha: 0.74),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: VeayosSpace.s2),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: c.textOnBrand,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.28),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: VeayosSpace.s2,
+                          horizontal: VeayosSpace.s3,
                         ),
                       ),
-                      onTap: () =>
+                      icon: const Icon(Icons.logout, size: 16),
+                      label: const Text('Sign out'),
+                      onPressed: () =>
                           ref.read(authControllerProvider.notifier).signOut(),
                     ),
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      drawer: isWide
+          ? null
+          : Drawer(
+              width: 248,
+              child: buildSidebarContent(closeDrawerOnTap: true),
             ),
-      bottomNavigationBar: isWide
+      bottomNavigationBar: isWide || mainItems.length < 2
           ? null
           : NavigationBar(
               backgroundColor: c.surfaceDefault,
-              selectedIndex: activeIndex >= 0 && activeIndex < 5
-                  ? activeIndex
+              selectedIndex:
+                  activeIdx >= 0 && activeIdx < mainItems.take(5).length
+                  ? activeIdx
                   : 0,
               onDestinationSelected: (idx) =>
-                  context.go(navItems.take(5).elementAt(idx).route),
+                  context.go(mainItems.take(5).elementAt(idx).route),
               destinations: [
-                for (final item in navItems.take(5))
+                for (final item in mainItems.take(5))
                   NavigationDestination(
                     icon: Icon(item.icon),
                     label: item.label,
@@ -111,52 +282,9 @@ class AppShell extends ConsumerWidget {
       body: Row(
         children: [
           if (isWide)
-            Container(
-              width: VeayosSize.nav,
-              color: c.surfaceBrand,
-              padding: const EdgeInsets.symmetric(vertical: VeayosSpace.s4),
-              child: Column(
-                children: [
-                  Container(
-                    width: VeayosSize.controlLg,
-                    height: VeayosSize.controlLg,
-                    decoration: BoxDecoration(
-                      color: c.actionPrimary,
-                      borderRadius: BorderRadius.circular(VeayosRadius.lg),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'V',
-                      style: VeayosTypography.headingH3.copyWith(
-                        color: c.textOnBrand,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: VeayosSpace.s5),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          for (final item in navItems)
-                            _NavButton(
-                              icon: item.icon,
-                              label: item.label,
-                              active: location.startsWith(item.route),
-                              onTap: () => context.go(item.route),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  _NavButton(
-                    icon: Icons.logout,
-                    label: 'Sign out',
-                    active: false,
-                    onTap: () =>
-                        ref.read(authControllerProvider.notifier).signOut(),
-                  ),
-                ],
-              ),
+            SizedBox(
+              width: sidebarWidth,
+              child: buildSidebarContent(closeDrawerOnTap: false),
             ),
           Expanded(
             child: Column(
@@ -164,6 +292,7 @@ class AppShell extends ConsumerWidget {
                 _TopBar(
                   isWide: isWide,
                   clinicId: session?.clinicId ?? '',
+                  clinicName: clinic?.name,
                   role: role,
                   isDark: isDark,
                   onToggleDark: (v) =>
@@ -185,135 +314,260 @@ class AppShell extends ConsumerWidget {
     );
   }
 
-  List<({String route, String label, IconData icon})> _navItemsForRole(
-    ClinicRole role,
-  ) {
-    final items = <({String route, String label, IconData icon})>[];
+  static const List<_NavEntry> _doctorSettingsItems = [
+    (
+      route: '/my-settings/clinic',
+      label: 'Clinic & GST Settings',
+      icon: Icons.tune_outlined,
+      matchPrefixes: ['/admin'],
+    ),
+    (
+      route: '/my-settings/letterhead',
+      label: 'Letterhead & A4',
+      icon: Icons.branding_watermark_outlined,
+      matchPrefixes: ['/letterhead'],
+    ),
+    (
+      route: '/my-settings/profile',
+      label: 'Profile & Clinic',
+      icon: Icons.person_outline,
+      matchPrefixes: null,
+    ),
+    (
+      route: '/my-settings/permits',
+      label: 'Permits',
+      icon: Icons.verified_user_outlined,
+      matchPrefixes: null,
+    ),
+    (
+      route: '/my-settings/security',
+      label: 'Login & Security',
+      icon: Icons.lock_outline,
+      matchPrefixes: null,
+    ),
+  ];
+
+  List<_NavEntry> _mainItemsForRole(
+    ClinicRole role, {
+    required bool inventoryEnabled,
+  }) {
     if (role == ClinicRole.receptionist) {
-      return [
-        (route: '/queue', label: 'Queue', icon: Icons.format_list_numbered),
-        (route: '/patients', label: 'Patients', icon: Icons.people_outline),
+      return const [
+        (
+          route: '/queue',
+          label: 'Queue',
+          icon: Icons.format_list_numbered,
+          matchPrefixes: null,
+        ),
+        (
+          route: '/patients',
+          label: 'Patients',
+          icon: Icons.people_outline,
+          matchPrefixes: null,
+        ),
         (
           route: '/records',
           label: 'Records',
           icon: Icons.folder_shared_outlined,
+          matchPrefixes: ['/billing'],
         ),
-        (route: '/print-rx', label: 'Print Rx', icon: Icons.print_outlined),
-        (route: '/vitals', label: 'Vitals', icon: Icons.monitor_heart_outlined),
         (
-          route: '/billing',
-          label: 'Billing',
-          icon: Icons.receipt_long_outlined,
+          route: '/print-rx',
+          label: 'Print Rx',
+          icon: Icons.print_outlined,
+          matchPrefixes: null,
         ),
-        (route: '/lab', label: 'Lab slip', icon: Icons.biotech_outlined),
-        (route: '/preview', label: 'UI Kit', icon: Icons.palette_outlined),
+        (
+          route: '/lab',
+          label: 'Lab slip',
+          icon: Icons.biotech_outlined,
+          matchPrefixes: null,
+        ),
       ];
     }
-    if (role == ClinicRole.doctor) {
-      items.add((
+    if (role == ClinicRole.platformAdmin) {
+      return const [
+        (
+          route: '/admin/onboard',
+          label: 'Onboard doctor',
+          icon: Icons.person_add_alt_1_outlined,
+          matchPrefixes: null,
+        ),
+        (
+          route: '/admin/presets',
+          label: 'Presets',
+          icon: Icons.upload_file_outlined,
+          matchPrefixes: null,
+        ),
+        (
+          route: '/admin/access',
+          label: 'Access',
+          icon: Icons.verified_user_outlined,
+          matchPrefixes: null,
+        ),
+      ];
+    }
+    if (role == ClinicRole.pharmacist) {
+      return const [
+        (
+          route: '/pharmacy',
+          label: 'Pharmacy',
+          icon: Icons.local_pharmacy_outlined,
+          matchPrefixes: null,
+        ),
+        (
+          route: '/patients',
+          label: 'Patients',
+          icon: Icons.people_outline,
+          matchPrefixes: null,
+        ),
+        (
+          route: '/records',
+          label: 'Records',
+          icon: Icons.receipt_long_outlined,
+          matchPrefixes: ['/billing'],
+        ),
+      ];
+    }
+
+    // Doctor (clean Derma-style list + conditional Pharmacy add-on)
+    return [
+      (
         route: '/dashboard',
         label: 'Dashboard',
         icon: Icons.bar_chart_rounded,
-      ));
-      items.add((
+        matchPrefixes: ['/analytics'],
+      ),
+      (
         route: '/queue',
         label: 'Queue',
         icon: Icons.format_list_numbered,
-      ));
-    }
-    if (role != ClinicRole.platformAdmin) {
-      items.add((
+        matchPrefixes: null,
+      ),
+      (
         route: '/patients',
         label: 'Patients',
         icon: Icons.people_outline,
-      ));
-    }
-    if (role == ClinicRole.doctor) {
-      items.add((
-        route: '/vitals',
-        label: 'Vitals',
-        icon: Icons.monitor_heart_outlined,
-      ));
-    }
-    if (role == ClinicRole.doctor) {
-      items.add((
-        route: '/care',
-        label: 'Care',
-        icon: Icons.event_repeat_outlined,
-      ));
-    }
-    if (role == ClinicRole.doctor) {
-      items.add((route: '/lab', label: 'Lab', icon: Icons.biotech_outlined));
-    }
-    if (role == ClinicRole.pharmacist || role == ClinicRole.doctor) {
-      items.add((
-        route: '/pharmacy',
-        label: 'Pharmacy',
-        icon: Icons.local_pharmacy_outlined,
-      ));
-    }
-    if (role != ClinicRole.platformAdmin) {
-      items.add((
-        route: '/billing',
-        label: 'Billing',
-        icon: Icons.receipt_long_outlined,
-      ));
-    }
-    if (role == ClinicRole.doctor) {
-      items.add((
+        matchPrefixes: ['/care', '/vitals'],
+      ),
+      (
+        route: '/consultation',
+        label: 'Consultation',
+        icon: Icons.medical_services_outlined,
+        matchPrefixes: ['/consult'],
+      ),
+      (
+        route: '/lab',
+        label: 'Lab',
+        icon: Icons.biotech_outlined,
+        matchPrefixes: null,
+      ),
+      (
         route: '/records',
         label: 'Records',
-        icon: Icons.folder_shared_outlined,
-      ));
-      items.add((
+        icon: Icons.receipt_long_outlined,
+        matchPrefixes: ['/billing'],
+      ),
+      (
         route: '/print-rx',
         label: 'Print Rx',
         icon: Icons.print_outlined,
-      ));
-      items.add((
+        matchPrefixes: null,
+      ),
+      (
         route: '/documents',
         label: 'Docs',
         icon: Icons.description_outlined,
-      ));
-      items.add((
-        route: '/analytics',
-        label: 'Analytics',
-        icon: Icons.analytics_outlined,
-      ));
-      items.add((
-        route: '/my-settings/letterhead',
-        label: 'Letterhead',
-        icon: Icons.branding_watermark_outlined,
-      ));
-      items.add((
-        route: '/admin',
-        label: 'Clinic Admin',
-        icon: Icons.admin_panel_settings_outlined,
-      ));
-    }
-    if (role == ClinicRole.platformAdmin) {
-      items.add((
-        route: '/admin/onboard',
-        label: 'Onboard doctor',
-        icon: Icons.person_add_alt_1_outlined,
-      ));
-      items.add((
-        route: '/admin/presets',
-        label: 'Presets',
-        icon: Icons.upload_file_outlined,
-      ));
-      items.add((
-        route: '/admin/access',
-        label: 'Access',
-        icon: Icons.verified_user_outlined,
-      ));
-    }
-    items.add((
-      route: '/preview',
-      label: 'UI Kit',
-      icon: Icons.palette_outlined,
-    ));
-    return items;
+        matchPrefixes: null,
+      ),
+      if (inventoryEnabled)
+        (
+          route: '/pharmacy',
+          label: 'Pharmacy',
+          icon: Icons.local_pharmacy_outlined,
+          matchPrefixes: null,
+        ),
+    ];
+  }
+}
+
+class _SidebarTile extends StatelessWidget {
+  const _SidebarTile({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.accentColor,
+    required this.textColor,
+    required this.onTap,
+    this.dense = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color accentColor;
+  final Color textColor;
+  final VoidCallback onTap;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: dense ? 2 : 4),
+      child: Material(
+        color: active
+            ? Colors.white.withValues(alpha: 0.14)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(VeayosRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(VeayosRadius.md),
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: VeayosSpace.s3,
+              vertical: dense ? 7 : 10,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(VeayosRadius.md),
+              border: Border(
+                left: BorderSide(
+                  color: active ? accentColor : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: dense ? 17 : 19,
+                  color: active
+                      ? Colors.white
+                      : textColor.withValues(alpha: 0.85),
+                ),
+                const SizedBox(width: VeayosSpace.s3),
+                Expanded(
+                  child: Text(
+                    label,
+                    style:
+                        (dense
+                                ? VeayosTypography.caption
+                                : VeayosTypography.bodySmall)
+                            .copyWith(
+                              color: Colors.white,
+                              fontWeight: active
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -321,6 +575,7 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.isWide,
     required this.clinicId,
+    this.clinicName,
     required this.role,
     required this.isDark,
     required this.onToggleDark,
@@ -328,6 +583,7 @@ class _TopBar extends StatelessWidget {
 
   final bool isWide;
   final String clinicId;
+  final String? clinicName;
   final ClinicRole role;
   final bool isDark;
   final ValueChanged<bool> onToggleDark;
@@ -335,6 +591,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.veayosColors;
+    final titleSuffix = (clinicName ?? '').isNotEmpty ? clinicName! : clinicId;
     return Container(
       height: VeayosSize.topbar,
       padding: const EdgeInsets.symmetric(horizontal: VeayosSpace.s4),
@@ -358,7 +615,7 @@ class _TopBar extends StatelessWidget {
             ),
           Expanded(
             child: Text(
-              'VEAYOS ClinicalOS · $clinicId',
+              'VEAYOS ClinicalOS · $titleSuffix',
               style: VeayosTypography.headingH4.copyWith(color: c.textPrimary),
               overflow: TextOverflow.ellipsis,
             ),
@@ -372,52 +629,6 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: VeayosSpace.s2),
           Switch(value: isDark, onChanged: onToggleDark),
         ],
-      ),
-    );
-  }
-}
-
-class _NavButton extends StatelessWidget {
-  const _NavButton({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.veayosColors;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        width: VeayosSize.nav,
-        padding: const EdgeInsets.symmetric(vertical: VeayosSpace.s3),
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: active ? c.actionAccent : Colors.transparent,
-              width: VeayosStroke.aiRule,
-            ),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: VeayosSize.iconMd, color: c.textOnBrand),
-            const SizedBox(height: VeayosSpace.s1),
-            Text(
-              label,
-              style: VeayosTypography.caption.copyWith(color: c.textOnBrand),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
       ),
     );
   }

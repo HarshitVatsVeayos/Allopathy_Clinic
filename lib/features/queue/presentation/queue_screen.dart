@@ -11,8 +11,6 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
-import '../../admin/data/admin_repository.dart';
-import '../../admin/data/onboarding_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
@@ -130,17 +128,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
   }
 
-  Future<void> _switchMode(String nextMode) async {
-    setState(() => _errorText = null);
-    try {
-      await ref.read(onboardingRepositoryProvider).setClinicQueueMode(nextMode);
-      ref.invalidate(doctorOnboardingStateProvider);
-      ref.invalidate(clinicSettingsProvider);
-    } catch (e) {
-      if (mounted) setState(() => _errorText = e.toString());
-    }
-  }
-
   Future<void> _startConsultation(String queueId, String patientId) async {
     await _updateStatus(queueId, 'InConsult');
     if (mounted && _errorText == null) {
@@ -161,17 +148,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     final patients = ref.watch(patientListProvider).valueOrNull ?? [];
     final queueAsync = ref.watch(queueListProvider);
     final apptsAsync = ref.watch(appointmentListProvider);
-    final onboardingState = role == ClinicRole.doctor
-        ? ref.watch(doctorOnboardingStateProvider).valueOrNull
-        : null;
-    final clinicSettings = ref.watch(clinicSettingsProvider).valueOrNull;
-    final activeMode =
-        onboardingState?.queueOwnershipMode ??
-        clinicSettings?.queueOwnershipMode ??
-        'ReceptionLed';
-    final isDoctorLed = activeMode == 'DoctorLed';
-    final canToggleMode =
-        role == ClinicRole.doctor || role == ClinicRole.platformAdmin;
     final istNow = DateTime.now().toUtc().add(
       const Duration(hours: 5, minutes: 30),
     );
@@ -231,70 +207,22 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        '$todayIst (IST) · ${isDoctorLed ? 'Doctor-led' : 'Reception-led'} ownership',
+                        '$todayIst (IST) · Full clinic queue',
                         style: VeayosTypography.caption.copyWith(
                           color: c.textSecondary,
                         ),
                       ),
-                      if (onboardingState != null)
-                        VeayosChip(
-                          label: 'Layout: ${onboardingState.dashboardLayout}',
-                          tone: VeayosChipTone.neutral,
-                        ),
                     ],
                   ),
                 ],
               ),
-              Wrap(
-                spacing: VeayosSpace.s2,
-                runSpacing: VeayosSpace.s2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Tooltip(
-                    message: canToggleMode
-                        ? "Switch queue ownership mode (preserves today's queue)"
-                        : 'Only Doctor or PlatformAdmin can change queue mode',
-                    child: Wrap(
-                      spacing: VeayosSpace.s1,
-                      children: [
-                        VeayosButton(
-                          label: !isDoctorLed
-                              ? '✓ Reception-led'
-                              : 'Reception-led',
-                          size: VeayosButtonSize.sm,
-                          variant: !isDoctorLed
-                              ? VeayosButtonVariant.primary
-                              : VeayosButtonVariant.secondary,
-                          onPressed:
-                              (canToggleMode &&
-                                  conn != VeayosConnectionState.offline)
-                              ? () => _switchMode('ReceptionLed')
-                              : null,
-                        ),
-                        VeayosButton(
-                          label: isDoctorLed ? '✓ Doctor-led' : 'Doctor-led',
-                          size: VeayosButtonSize.sm,
-                          variant: isDoctorLed
-                              ? VeayosButtonVariant.primary
-                              : VeayosButtonVariant.secondary,
-                          onPressed:
-                              (canToggleMode &&
-                                  conn != VeayosConnectionState.offline)
-                              ? () => _switchMode('DoctorLed')
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  VeayosButton(
-                    label: '+ Add patient',
-                    size: VeayosButtonSize.sm,
-                    onPressed: () {
-                      final router = GoRouter.maybeOf(context);
-                      if (router != null) router.go('/patients');
-                    },
-                  ),
-                ],
+              VeayosButton(
+                label: '+ Add patient',
+                size: VeayosButtonSize.sm,
+                onPressed: () {
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) router.go('/patients');
+                },
               ),
             ],
           ),

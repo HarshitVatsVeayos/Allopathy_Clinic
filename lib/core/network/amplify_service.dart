@@ -70,6 +70,34 @@ class AmplifyService {
     await Amplify.Auth.signOut();
   }
 
+  /// Updates the signed-in user's Cognito password.
+  Future<void> updatePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    await ensureConfigured();
+    await Amplify.Auth.updatePassword(
+      oldPassword: oldPassword,
+      newPassword: newPassword,
+    );
+  }
+
+  /// Initiates Cognito TOTP authenticator MFA setup and returns the shared secret + setup URI.
+  Future<({String sharedSecret, String setupUri})> setupTotpMfa() async {
+    await ensureConfigured();
+    final res = await Amplify.Auth.setUpTotp();
+    return (
+      sharedSecret: res.sharedSecret,
+      setupUri: res.getSetupUri(appName: 'VEAYOS Allopathy').toString(),
+    );
+  }
+
+  /// Confirms and enables Cognito TOTP MFA using the verification code.
+  Future<void> verifyTotpMfa(String totpCode) async {
+    await ensureConfigured();
+    await Amplify.Auth.verifyTotpSetup(totpCode.trim());
+  }
+
   /// Reads verified user attributes and Cognito groups from the active session.
   /// Why: clinicId and role come from Cognito claims, never client state.
   Future<({String userId, String email, String clinicId, String role})?>

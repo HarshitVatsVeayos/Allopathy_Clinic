@@ -123,6 +123,33 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
     }
   }
 
+  Future<void> _toggleInventoryAddon(bool next) async {
+    if (_saving || _selectedClinicId.isEmpty) return;
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+      _statusMessage = null;
+    });
+    try {
+      await ref
+          .read(onboardingRepositoryProvider)
+          .setClinicInventoryAccess(
+            clinicId: _selectedClinicId,
+            inventoryEnabled: next,
+          );
+      await widget.onChanged();
+      if (!mounted) return;
+      setState(
+        () => _statusMessage =
+            '${next ? 'Enabled' : 'Disabled'} Pharmacy & Inventory Add-on for $_selectedClinicId.',
+      );
+    } catch (e) {
+      if (mounted) setState(() => _errorMessage = e.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _recoverEmail() async {
     if (_saving || _selectedClinicId.isEmpty) return;
     final newEmail = _newEmailCtrl.text.trim().toLowerCase();
@@ -258,6 +285,37 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                       controller: _reasonCtrl,
                     ),
                   ),
+                  if (ws != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: VeayosSpace.s3,
+                        vertical: VeayosSpace.s1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceSunken,
+                        borderRadius: BorderRadius.circular(VeayosRadius.md),
+                        border: Border.all(color: c.borderDefault),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Pharmacy & Inventory Add-on',
+                            style: VeayosTypography.label.copyWith(
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: VeayosSpace.s2),
+                          Switch(
+                            value: ws.inventoryEnabled,
+                            activeColor: c.actionPrimary,
+                            onChanged: (_saving || widget.isOffline)
+                                ? null
+                                : _toggleInventoryAddon,
+                          ),
+                        ],
+                      ),
+                    ),
                   VeayosButton(
                     label: 'Save Billing Status',
                     variant: VeayosButtonVariant.secondary,

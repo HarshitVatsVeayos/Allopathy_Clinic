@@ -232,6 +232,27 @@ class _FakeAdminRepo implements AdminRepository {
   @override
   Future<BackupStatusModel> getBackupStatus() async =>
       const BackupStatusModel();
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 class _FakePatientRepo implements PatientRepository {
@@ -346,6 +367,10 @@ class _FakeConsultRepo implements ConsultationRepository {
   }) => throw UnimplementedError();
   @override
   Future<void> signVisitRemote(String visitId) async {}
+  @override
+  Future<ConsultationDraft> createVisitCorrectionRemote(
+    ConsultationDraft current,
+  ) async => current.copyWith(visitStatus: 'Draft');
   @override
   Future<void> createAndSignPrescription({
     required String visitId,

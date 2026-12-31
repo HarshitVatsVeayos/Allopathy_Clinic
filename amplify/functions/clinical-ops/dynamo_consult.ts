@@ -15,6 +15,7 @@ import {
   requireRole,
   requireSameClinic,
 } from './authz.ts';
+import { autoLearnMedicinesToClinicCatalog } from './dynamo_settings.ts';
 import {
   type CallerContext,
   ForbiddenError,
@@ -166,6 +167,14 @@ export async function handleConsultOperation(
           updatedAt: now,
         };
         await doc.send(new PutCommand({ TableName: tbl('TABLE_PRIVATE_NOTE'), Item: noteItem }));
+      }
+
+      if (Array.isArray(p.rxLines) && p.rxLines.length > 0) {
+        await autoLearnMedicinesToClinicCatalog(
+          caller,
+          p.rxLines as Array<Record<string, unknown>>,
+          doc,
+        );
       }
 
       return visit;

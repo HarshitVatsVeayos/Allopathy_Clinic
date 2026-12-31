@@ -111,6 +111,8 @@ export async function handleA4Operation(
         queueOwnershipMode:
           (clinic as { queueOwnershipMode?: string }).queueOwnershipMode ?? 'ReceptionLed',
         billingStatus: (clinic as { billingStatus?: string }).billingStatus ?? 'Paid',
+        inventoryEnabled:
+          (clinic as { inventoryEnabled?: boolean }).inventoryEnabled !== false,
         gstRatePct: Number((clinic as { gstRatePct?: number }).gstRatePct ?? 0),
         doctorName: doctor?.name ?? null,
         doctorRegNumber: doctor?.regNumber ?? null,

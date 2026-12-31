@@ -182,6 +182,11 @@ class _FakeConsultRepo implements ConsultationRepository {
   }
 
   @override
+  Future<ConsultationDraft> createVisitCorrectionRemote(
+    ConsultationDraft current,
+  ) async => current.copyWith(visitStatus: 'Draft');
+
+  @override
   Future<void> createAndSignPrescription({
     required String visitId,
     required String patientId,
@@ -488,9 +493,11 @@ void main() {
       await tester.tap(find.text('Prescription'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.textContaining('TEST-Mox 500'));
+      await tester.ensureVisible(find.textContaining('TEST-Mox 500').first);
+      await tester.tap(find.textContaining('TEST-Mox 500').first);
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Add Line'));
       await tester.tap(find.text('Add Line'));
       await tester.pumpAndSettle();
 
@@ -502,7 +509,8 @@ void main() {
         find.text('Allergy override confirmation (Required to sign)'),
         findsOneWidget,
       );
-      expect(find.textContaining('TEST-Mox 500 500 mg'), findsOneWidget);
+      expect(find.text('TEST-Mox 500 500 mg'), findsOneWidget);
+      expect(find.textContaining('TEST-Mox 500 500 mg'), findsNWidgets(2));
     },
   );
 }

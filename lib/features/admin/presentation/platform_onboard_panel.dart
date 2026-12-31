@@ -42,7 +42,7 @@ class _PlatformOnboardPanelState extends ConsumerState<PlatformOnboardPanel> {
   final _regCtrl = TextEditingController();
   final _qualCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
-  String _queueMode = 'ReceptionLed';
+  bool _inventoryEnabled = false;
 
   // Idempotency key resets only when form fields change or after explicit Reset.
   String _onboardingKey = 'onb-${DateTime.now().microsecondsSinceEpoch}';
@@ -169,8 +169,9 @@ class _PlatformOnboardPanelState extends ConsumerState<PlatformOnboardPanel> {
             regNumber: reg,
             qualification: qual,
             address: addr,
-            queueOwnershipMode: _queueMode,
+            queueOwnershipMode: 'ReceptionLed',
             onboardingKey: _onboardingKey,
+            inventoryEnabled: _inventoryEnabled,
           );
       await widget.onChanged();
       final suggested = await ref
@@ -398,32 +399,49 @@ class _PlatformOnboardPanelState extends ConsumerState<PlatformOnboardPanel> {
                       onChanged: (_) => _touchKey(),
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Queue Mode',
-                        style: VeayosTypography.caption.copyWith(
-                          color: c.textSecondary,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: VeayosSpace.s3,
+                      vertical: VeayosSpace.s1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surfaceSunken,
+                      borderRadius: BorderRadius.circular(VeayosRadius.md),
+                      border: Border.all(color: c.borderDefault),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pharmacy & Inventory Add-on',
+                              style: VeayosTypography.label.copyWith(
+                                color: c.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              _inventoryEnabled
+                                  ? 'Paid add-on ON (Stock, Purchases & Pharmacist unlocked)'
+                                  : 'Standard OPD plan (No Pharmacy tab)',
+                              style: VeayosTypography.caption.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: VeayosSpace.s1),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(
-                            value: 'ReceptionLed',
-                            label: Text('Reception-led'),
-                          ),
-                          ButtonSegment(
-                            value: 'DoctorLed',
-                            label: Text('Doctor-led'),
-                          ),
-                        ],
-                        selected: {_queueMode},
-                        onSelectionChanged: (v) =>
-                            setState(() => _queueMode = v.first),
-                      ),
-                    ],
+                        const SizedBox(width: VeayosSpace.s2),
+                        Switch(
+                          value: _inventoryEnabled,
+                          activeColor: c.actionPrimary,
+                          onChanged: (v) => setState(() {
+                            _inventoryEnabled = v;
+                            _touchKey();
+                          }),
+                        ),
+                      ],
+                    ),
                   ),
                   VeayosButton(
                     label: _submitting

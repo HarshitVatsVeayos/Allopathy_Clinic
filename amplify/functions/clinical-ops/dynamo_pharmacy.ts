@@ -17,6 +17,8 @@ import {
   requireRole,
   requireSameClinic,
 } from './authz.ts';
+import type { CareDocClient } from './dynamo_chronic.ts';
+import { requireInventoryAddonEnabled } from './dynamo_settings.ts';
 import {
   aggregateAndValidateDispense,
   computeBatchAlerts,
@@ -69,6 +71,9 @@ export async function handlePharmacyOperation(
   args: Record<string, unknown>,
   docClient: PharmacyDocClient = defaultDoc,
 ): Promise<unknown> {
+  if (field !== 'createClinicMedicine') {
+    await requireInventoryAddonEnabled(caller, docClient as unknown as CareDocClient);
+  }
   switch (field) {
     case 'listClinicStockBatches':
       return listClinicStockBatches(docClient, caller, args.medicineId);

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/admin/data/onboarding_repository.dart';
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/admin/presentation/analytics_screen.dart';
+import '../../features/admin/presentation/clinic_settings_screens.dart';
 import '../../features/admin/presentation/letterhead_screen.dart';
 import '../../features/admin/presentation/platform_admin_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
@@ -16,6 +17,7 @@ import '../../features/auth/presentation/doctor_welcome_flow.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/billing/presentation/billing_screen.dart';
 import '../../features/billing/presentation/records_screen.dart';
+import '../../features/consultation/presentation/consultation_queue_screen.dart';
 import '../../features/consultation/presentation/consultation_review_screen.dart';
 import '../../features/consultation/presentation/consultation_screen.dart';
 import '../../features/consultation/presentation/print_rx_screen.dart';
@@ -102,9 +104,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/analytics') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
-      if (loc.startsWith('/vitals') &&
-          session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.receptionist) {
+      if (loc.startsWith('/vitals') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/consult') && session.role != ClinicRole.doctor) {
@@ -160,6 +160,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => LabScreen(
               initialPatientId: state.uri.queryParameters['patientId'],
             ),
+          ),
+          GoRoute(
+            path: '/consultation',
+            builder: (_, __) => const StartOrResumeConsultationScreen(),
           ),
           GoRoute(
             path: '/consult/:patientId',
@@ -224,8 +228,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
           GoRoute(
+            path: '/my-settings/clinic',
+            builder: (_, __) => const AdminScreen(),
+          ),
+          GoRoute(
             path: '/my-settings/letterhead',
             builder: (_, __) => const LetterheadScreen(),
+          ),
+          GoRoute(
+            path: '/my-settings/profile',
+            builder: (_, __) => const DoctorProfileClinicScreen(),
+          ),
+          GoRoute(
+            path: '/my-settings/permits',
+            builder: (_, __) => const RegulatoryPermitsScreen(),
+          ),
+          GoRoute(
+            path: '/my-settings/security',
+            builder: (_, __) => const LoginSecurityScreen(),
           ),
           GoRoute(
             path: '/letterhead',

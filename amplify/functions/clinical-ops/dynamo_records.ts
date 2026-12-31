@@ -19,6 +19,7 @@ import {
 import { handleAdminOperation } from './dynamo_admin.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleConsultOperation } from './dynamo_consult.ts';
+import { autoLearnMedicinesToClinicCatalog } from './dynamo_settings.ts';
 import { normalizeUhid, validatePatientOnboarding } from './validation.ts';
 import {
   type CallerContext,
@@ -275,6 +276,11 @@ export async function handleRecordOperation(
         updatedAt: now,
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_PRESCRIPTION'), Item: item }));
+      const parsedItems =
+        typeof item.itemsJson === 'string'
+          ? (JSON.parse(item.itemsJson) as Array<Record<string, unknown>>)
+          : [];
+      await autoLearnMedicinesToClinicCatalog(caller, parsedItems, doc);
       return item;
     }
 

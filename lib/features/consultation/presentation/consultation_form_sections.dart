@@ -1,5 +1,5 @@
 // File: lib/features/consultation/presentation/consultation_form_sections.dart
-// Purpose: Five Consultation tabs (Complaints, History, Examination, Assessment, Prescription).
+// Purpose: Scrollable Consultation sections (Complaints, History & Care, Examination, Assessment & Labs, Prescription, Follow-up & Advice, Visit Summary).
 
 import 'package:flutter/material.dart';
 
@@ -8,14 +8,16 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../patients/domain/patient_models.dart';
+import '../../preventive_care/presentation/preventive_screen.dart';
 import '../../vitals/domain/vitals_models.dart';
+import '../../vitals/presentation/vitals_screen.dart';
 import '../data/icd10_catalog.dart';
 import '../data/medicine_master.dart';
 import '../data/rx_phrase_catalog.dart';
 import '../domain/consultation_models.dart';
 import 'consultation_rx_section.dart';
 
-/// Renders the active Consultation section in Structured or Free-text mode.
+/// Renders all Consultation sections in one smooth vertical scroll synced with the top step pills.
 class ConsultationFormBody extends StatefulWidget {
   /// Creates a [ConsultationFormBody].
   const ConsultationFormBody({
@@ -33,6 +35,12 @@ class ConsultationFormBody extends StatefulWidget {
     required this.onToggleFavourite,
     required this.onApplyTemplate,
     required this.onSaveTemplate,
+    this.sectionKeys,
+    this.labPanel,
+    this.onOpenReview,
+    this.onQuickPrintRx,
+    this.onCreateAmendment,
+    this.quickPrinting = false,
   });
 
   final int selectedTab;
@@ -56,6 +64,12 @@ class ConsultationFormBody extends StatefulWidget {
   final ValueChanged<String> onToggleFavourite;
   final ValueChanged<PrescriptionTemplateModel> onApplyTemplate;
   final ValueChanged<String> onSaveTemplate;
+  final List<GlobalKey>? sectionKeys;
+  final Widget? labPanel;
+  final VoidCallback? onOpenReview;
+  final VoidCallback? onQuickPrintRx;
+  final VoidCallback? onCreateAmendment;
+  final bool quickPrinting;
 
   @override
   State<ConsultationFormBody> createState() => _ConsultationFormBodyState();
@@ -71,29 +85,71 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
   String _icdQuery = '';
   String _templateName = '';
   int _adviceRev = 0;
+  int _followUpRev = 0;
+  int _historySubView =
+      0; // 0: History notes, 1: Care (Diabetes/BP & Vaccines), 2: Vitals trends
+
+  Widget _anchor(int index, Widget child) {
+    final keys = widget.sectionKeys;
+    final key = (keys != null && index < keys.length) ? keys[index] : null;
+    return KeyedSubtree(key: key, child: child);
+  }
+
+  String _isoDaysFromNow(int days) {
+    final dt = DateTime.now().add(Duration(days: days));
+    final mm = dt.month.toString().padLeft(2, '0');
+    final dd = dt.day.toString().padLeft(2, '0');
+    return '${dt.year}-$mm-$dd';
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = widget.draft;
     final isFree = d.noteMode == ConsultationNoteMode.freeText;
 
-    return switch (widget.selectedTab) {
-      0 => _buildComplaints(d, isFree),
-      1 => _buildHistory(d, isFree),
-      2 => _buildExamination(d, isFree),
-      3 => _buildAssessment(d, isFree),
-      _ => ConsultationRxSection(
-        draft: d,
-        allergies: widget.history.allergies,
-        medicines: widget.medicines,
-        favouriteIds: widget.favouriteIds,
-        templates: widget.templates,
-        onDraftChanged: widget.onDraftChanged,
-        onToggleFavourite: widget.onToggleFavourite,
-        onApplyTemplate: widget.onApplyTemplate,
-        onSaveTemplate: widget.onSaveTemplate,
-      ),
-    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _anchor(0, _buildComplaints(d, isFree)),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(1, _buildHistory(d, isFree)),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(2, _buildExamination(d, isFree)),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(
+          3,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildDiagnosisSection(d),
+              if (widget.labPanel != null) ...[
+                const SizedBox(height: VeayosSpace.s4),
+                widget.labPanel!,
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(
+          4,
+          ConsultationRxSection(
+            draft: d,
+            allergies: widget.history.allergies,
+            medicines: widget.medicines,
+            favouriteIds: widget.favouriteIds,
+            templates: widget.templates,
+            onDraftChanged: widget.onDraftChanged,
+            onToggleFavourite: widget.onToggleFavourite,
+            onApplyTemplate: widget.onApplyTemplate,
+            onSaveTemplate: widget.onSaveTemplate,
+          ),
+        ),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(5, _buildFollowUpAndAdvice(d)),
+        const SizedBox(height: VeayosSpace.s4),
+        _anchor(6, _buildVisitSummaryCard(d)),
+      ],
+    );
   }
 
   Widget _responsiveRow(
@@ -216,41 +272,75 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
 
   Widget _buildHistory(ConsultationDraft d, bool isFree) {
     return VeayosSectionCard(
-      title: 'History',
+      title: 'History, Care & Vitals',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: VeayosSpace.s2,
-            runSpacing: VeayosSpace.s2,
+            spacing: VeayosSpace.s1,
+            runSpacing: VeayosSpace.s1,
             children: [
-              for (final a in widget.history.allergies)
-                VeayosChip(
-                  label: 'Allergy: ${a.allergen}',
-                  tone: VeayosChipTone.critical,
-                  showDot: true,
-                ),
-              for (final cc in widget.history.chronicConditions)
-                VeayosChip(
-                  label: '${cc.conditionName} (${cc.status})',
-                  tone: VeayosChipTone.brand,
-                ),
-              for (final fh in widget.history.familyHistory)
-                VeayosChip(
-                  label: '${fh['relation']}: ${fh['condition']}',
-                  tone: VeayosChipTone.neutral,
-                ),
+              ChoiceChip(
+                label: const Text('History'),
+                selected: _historySubView == 0,
+                onSelected: (_) => setState(() => _historySubView = 0),
+              ),
+              ChoiceChip(
+                label: const Text('Care (Diabetes/BP & Vaccines)'),
+                selected: _historySubView == 1,
+                onSelected: (_) => setState(() => _historySubView = 1),
+              ),
+              ChoiceChip(
+                label: const Text('Vitals Trends'),
+                selected: _historySubView == 2,
+                onSelected: (_) => setState(() => _historySubView = 2),
+              ),
             ],
           ),
           const SizedBox(height: VeayosSpace.s3),
-          _freeTextArea(
-            label: isFree
-                ? 'History (Free text)'
-                : 'Past illness, surgery & notes',
-            initialValue: d.historyNotes,
-            onChanged: (v) =>
-                widget.onDraftChanged(d.copyWith(historyNotes: v)),
-          ),
+          if (_historySubView == 1)
+            SizedBox(
+              height: 520,
+              child: PreventiveScreen(initialPatientId: d.patientId),
+            )
+          else if (_historySubView == 2)
+            SizedBox(
+              height: 480,
+              child: VitalsScreen(initialPatientId: d.patientId),
+            )
+          else ...[
+            Wrap(
+              spacing: VeayosSpace.s2,
+              runSpacing: VeayosSpace.s2,
+              children: [
+                for (final a in widget.history.allergies)
+                  VeayosChip(
+                    label: 'Allergy: ${a.allergen}',
+                    tone: VeayosChipTone.critical,
+                    showDot: true,
+                  ),
+                for (final cc in widget.history.chronicConditions)
+                  VeayosChip(
+                    label: '${cc.conditionName} (${cc.status})',
+                    tone: VeayosChipTone.brand,
+                  ),
+                for (final fh in widget.history.familyHistory)
+                  VeayosChip(
+                    label: '${fh['relation']}: ${fh['condition']}',
+                    tone: VeayosChipTone.neutral,
+                  ),
+              ],
+            ),
+            const SizedBox(height: VeayosSpace.s3),
+            _freeTextArea(
+              label: isFree
+                  ? 'History (Free text)'
+                  : 'Past illness, surgery & notes',
+              initialValue: d.historyNotes,
+              onChanged: (v) =>
+                  widget.onDraftChanged(d.copyWith(historyNotes: v)),
+            ),
+          ],
         ],
       ),
     );
@@ -372,12 +462,11 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
     );
   }
 
-  Widget _buildAssessment(ConsultationDraft d, bool isFree) {
-    final c = context.veayosColors;
+  Widget _buildDiagnosisSection(ConsultationDraft d) {
     final icdMatches = widget.icd10Catalog.search(_icdQuery);
 
     return VeayosSectionCard(
-      title: 'Assessment, ICD-10, Templates & Private Note',
+      title: 'Assessment & ICD-10',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -407,17 +496,6 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
                   },
                 ),
               ),
-              (
-                1,
-                VeayosField(
-                  label: 'Follow-up date',
-                  value: d.followUpDate,
-                  hint: 'YYYY-MM-DD',
-                  isNumeric: true,
-                  onChanged: (v) =>
-                      widget.onDraftChanged(d.copyWith(followUpDate: v)),
-                ),
-              ),
             ]),
           ),
           if (icdMatches.isNotEmpty) ...[
@@ -435,7 +513,64 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
               ],
             ),
           ],
-          const SizedBox(height: VeayosSpace.s3),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFollowUpAndAdvice(ConsultationDraft d) {
+    final c = context.veayosColors;
+    return VeayosSectionCard(
+      title: 'Follow-up, Advice, Templates & Private Note',
+      trailing: FilterChip(
+        label: const Text('No follow-up planned'),
+        selected: d.noFollowUp,
+        onSelected: (noFu) {
+          setState(() => _followUpRev++);
+          widget.onDraftChanged(
+            d.copyWith(
+              noFollowUp: noFu,
+              followUpDate: noFu ? '' : d.followUpDate,
+            ),
+          );
+        },
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!d.noFollowUp) ...[
+            Wrap(
+              spacing: VeayosSpace.s2,
+              runSpacing: VeayosSpace.s2,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                SizedBox(
+                  width: 190,
+                  child: VeayosField(
+                    key: ValueKey('followup-${d.patientId}-$_followUpRev'),
+                    label: 'Follow-up date',
+                    value: d.followUpDate,
+                    hint: 'YYYY-MM-DD',
+                    isNumeric: true,
+                    onChanged: (v) =>
+                        widget.onDraftChanged(d.copyWith(followUpDate: v)),
+                  ),
+                ),
+                for (final days in const [3, 7, 15, 30])
+                  ActionChip(
+                    label: Text('+$days days'),
+                    onPressed: () {
+                      final picked = _isoDaysFromNow(days);
+                      setState(() => _followUpRev++);
+                      widget.onDraftChanged(
+                        d.copyWith(noFollowUp: false, followUpDate: picked),
+                      );
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: VeayosSpace.s3),
+          ],
           Wrap(
             spacing: VeayosSpace.s1,
             runSpacing: VeayosSpace.s1,
@@ -495,13 +630,15 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
             ],
           ),
           const SizedBox(height: VeayosSpace.s4),
-          Row(
+          Wrap(
+            spacing: VeayosSpace.s2,
+            runSpacing: VeayosSpace.s1,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 'Private note',
                 style: VeayosTypography.label.copyWith(color: c.textSecondary),
               ),
-              const SizedBox(width: VeayosSpace.s2),
               const VeayosChip(
                 label: 'Never printed on the prescription',
                 tone: VeayosChipTone.neutral,
@@ -520,6 +657,123 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
     );
   }
 
+  Widget _buildVisitSummaryCard(ConsultationDraft d) {
+    final c = context.veayosColors;
+    final isSigned = d.visitStatus == 'Signed';
+    final complaint = d.noteMode == ConsultationNoteMode.freeText
+        ? d.complaintsFreeText.trim()
+        : d.chiefComplaint.trim();
+
+    return VeayosSectionCard(
+      title: 'Visit Summary & Finalise (v${d.visitVersion})',
+      trailing: VeayosChip(
+        label: isSigned ? 'Signed & Locked' : 'Draft',
+        tone: isSigned ? VeayosChipTone.success : VeayosChipTone.warning,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: VeayosSpace.s2,
+            runSpacing: VeayosSpace.s2,
+            children: [
+              VeayosChip(
+                label: complaint.isEmpty
+                    ? 'Complaint: Not entered'
+                    : 'Complaint: $complaint',
+                tone: VeayosChipTone.neutral,
+              ),
+              VeayosChip(
+                label: d.diagnosisText.trim().isEmpty
+                    ? 'Diagnosis: Pending'
+                    : 'Dx: ${d.icd10Code.isNotEmpty ? '[${d.icd10Code}] ' : ''}${d.diagnosisText.trim()}',
+                tone: VeayosChipTone.brand,
+              ),
+              VeayosChip(
+                label: d.noMedicines
+                    ? 'No medicines advised'
+                    : '${d.rxLines.length} medicine line(s)',
+                tone: d.noMedicines
+                    ? VeayosChipTone.neutral
+                    : VeayosChipTone.accent,
+              ),
+              VeayosChip(
+                label: d.noFollowUp || d.followUpDate.trim().isEmpty
+                    ? 'No follow-up planned'
+                    : 'Follow-up: ${d.followUpDate.trim()}',
+                tone: VeayosChipTone.neutral,
+              ),
+            ],
+          ),
+          if (!d.noMedicines && d.rxLines.isNotEmpty) ...[
+            const SizedBox(height: VeayosSpace.s3),
+            for (final line in d.rxLines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '• ${line.medicineName} ${line.strength} (${line.form}) · ${line.dose} · ${line.frequency} · ${line.mealTiming} · ${line.durationDays}d (Qty ${line.quantity})',
+                  style: VeayosTypography.bodySmall.copyWith(
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+          ],
+          if (d.advice.trim().isNotEmpty) ...[
+            const SizedBox(height: VeayosSpace.s2),
+            Text(
+              'Advice: ${d.advice.trim()}',
+              style: VeayosTypography.bodySmall.copyWith(
+                color: c.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: VeayosSpace.s3),
+          const VeayosAlertBanner(
+            severity: VeayosAlertSeverity.info,
+            title: 'Private clinical notes excluded',
+            message:
+                'Private notes remain strictly Doctor-only and never appear on printed PDFs or Print Rx.',
+          ),
+          const SizedBox(height: VeayosSpace.s3),
+          Wrap(
+            spacing: VeayosSpace.s2,
+            runSpacing: VeayosSpace.s2,
+            children: [
+              if (!isSigned)
+                VeayosButton(
+                  label: 'Review and finalise',
+                  variant: VeayosButtonVariant.accent,
+                  onPressed: widget.onOpenReview,
+                ),
+              if (isSigned) ...[
+                VeayosButton(
+                  label: widget.quickPrinting
+                      ? 'Generating PDF...'
+                      : 'Print Rx',
+                  icon: Icons.print_outlined,
+                  variant: VeayosButtonVariant.accent,
+                  onPressed: widget.quickPrinting
+                      ? null
+                      : widget.onQuickPrintRx,
+                ),
+                VeayosButton(
+                  label: 'View & print PDF',
+                  variant: VeayosButtonVariant.secondary,
+                  onPressed: widget.onOpenReview,
+                ),
+                VeayosButton(
+                  label: 'Create v${d.visitVersion + 1} amendment',
+                  variant: VeayosButtonVariant.ghost,
+                  onPressed: widget.onCreateAmendment,
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _freeTextArea({
     required String label,
     required String initialValue,
@@ -528,7 +782,7 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
     final c = context.veayosColors;
     return TextFormField(
       key: ValueKey(
-        '$label-${widget.selectedTab}-${widget.draft.patientId}-$_adviceRev',
+        '$label-${widget.draft.patientId}-${widget.draft.visitVersion}-$_adviceRev',
       ),
       initialValue: initialValue,
       maxLines: 4,

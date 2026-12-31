@@ -147,6 +147,7 @@ class _DashOnboardingRepo implements OnboardingRepository {
     required String address,
     required String queueOwnershipMode,
     required String onboardingKey,
+    bool inventoryEnabled = false,
   }) async => throw UnimplementedError();
   @override
   Future<void> resendStaffInvitation(String staffId) async {}
@@ -199,6 +200,11 @@ class _DashOnboardingRepo implements OnboardingRepository {
     required String resourceId,
     String? actionDetail,
   }) async {}
+  @override
+  Future<bool> setClinicInventoryAccess({
+    required String clinicId,
+    required bool inventoryEnabled,
+  }) async => inventoryEnabled;
 }
 
 class _AdminStubRepo implements AdminRepository {
@@ -257,6 +263,27 @@ class _AdminStubRepo implements AdminRepository {
   @override
   Future<BackupStatusModel> getBackupStatus() async =>
       const BackupStatusModel();
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 void main() {

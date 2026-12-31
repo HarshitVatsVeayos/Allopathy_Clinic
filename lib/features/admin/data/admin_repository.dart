@@ -68,6 +68,29 @@ abstract class AdminRepository {
   /// Reads live DynamoDB PITR continuous backup verification (PlatformAdmin only).
   Future<BackupStatusModel> getBackupStatus() async =>
       const BackupStatusModel();
+
+  /// Adds or soft-removes a clinic regulatory permit (`add` / `remove`).
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+
+  /// Saves Doctor credentials & Clinic address details with Change Log.
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 /// Amplify AppSync implementation of [AdminRepository].
@@ -247,6 +270,67 @@ class AmplifyAdminRepository implements AdminRepository {
       fieldName: 'getBackupStatus',
     );
     return BackupStatusModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { manageClinicPermit(payloadJson: $p) }',
+      fieldName: 'manageClinicPermit',
+      variables: {
+        'p': jsonEncode({
+          'action': action,
+          if (permitId != null) 'permitId': permitId,
+          if (permitName != null) 'permitName': permitName,
+          if (permitNumber != null) 'permitNumber': permitNumber,
+          if (expiresOn != null && expiresOn.isNotEmpty) 'expiresOn': expiresOn,
+        }),
+      },
+      isMutation: true,
+    );
+    return ClinicPermitsState.fromRaw(data);
+  }
+
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($p: AWSJSON!) { saveDoctorProfileAndClinic(payloadJson: $p) }',
+      fieldName: 'saveDoctorProfileAndClinic',
+      variables: {
+        'p': jsonEncode({
+          'doctorName': doctorName,
+          'clinicName': clinicName,
+          if (qualification != null) 'qualification': qualification,
+          if (regNumber != null) 'regNumber': regNumber,
+          if (address != null) 'address': address,
+          if (city != null) 'city': city,
+          if (state != null) 'state': state,
+          if (pincode != null) 'pincode': pincode,
+          if (phone != null) 'phone': phone,
+          if (whatsapp != null) 'whatsapp': whatsapp,
+        }),
+      },
+      isMutation: true,
+    );
   }
 }
 

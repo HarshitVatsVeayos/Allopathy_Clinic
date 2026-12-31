@@ -92,6 +92,7 @@ export async function handlePrintOperation(
         for (const d of diagRes.Items ?? []) diagsByVisit.set(String(d.visitId), d);
       }
 
+      const prescriptionsByVisit = new Set<string>();
       const prescriptions = (rxRes.Items ?? [])
         .filter((rx) => {
           if (rx.status !== 'Signed') return false;
@@ -100,6 +101,7 @@ export async function handlePrintOperation(
         })
         .map((rx) => {
           const visitId = String(rx.visitId ?? '');
+          if (visitId) prescriptionsByVisit.add(visitId);
           const v = visitsById.get(visitId);
           const p = patientsById.get(String(rx.patientId ?? v?.patientId ?? ''));
           const diag = !isReception ? diagsByVisit.get(visitId) : undefined;
@@ -112,6 +114,7 @@ export async function handlePrintOperation(
                 : [];
           return {
             prescriptionId: String(rx.id),
+            resourceType: 'Prescription',
             visitId,
             patientId: String(rx.patientId ?? v?.patientId ?? ''),
             patientName: String(p?.name ?? 'Patient'),
@@ -138,8 +141,42 @@ export async function handlePrintOperation(
                 ? letterheadsById.get(String(rx.letterheadId))
                 : null) ?? activeApprovedAsset,
           };
-        })
-        .sort((a, b) => b.signedAt.localeCompare(a.signedAt));
+        });
+
+      // Also include Signed Visits with "No medicines this visit" so Print Rx never stays empty!
+      for (const v of visRes.Items ?? []) {
+        const visitId = String(v.id ?? '');
+        if (v.status !== 'Signed' || prescriptionsByVisit.has(visitId)) continue;
+        const p = patientsById.get(String(v.patientId ?? ''));
+        const diag = !isReception ? diagsByVisit.get(visitId) : undefined;
+        prescriptions.push({
+          prescriptionId: visitId,
+          resourceType: 'Visit',
+          visitId,
+          patientId: String(v.patientId ?? ''),
+          patientName: String(p?.name ?? 'Patient'),
+          patientUhid: String(p?.uhid ?? ''),
+          patientAgeYears: Number(p?.ageYears ?? 0),
+          patientSex: String(p?.sex ?? ''),
+          patientPhone: String(p?.phone ?? ''),
+          clinicName: String(clinic?.name ?? caller.clinicId),
+          clinicAddress: String(clinic?.address ?? ''),
+          clinicPhone: String(clinic?.phone ?? ''),
+          clinicTimings: String(clinic?.opdTimings ?? ''),
+          clinicLetterhead: String(clinic?.letterheadText ?? ''),
+          doctorName: String(primaryDoctor?.name ?? 'Doctor'),
+          doctorRegNumber: String(primaryDoctor?.regNumber ?? ''),
+          doctorQualification: String(primaryDoctor?.qualification ?? ''),
+          signedAt: String(v.signedAt ?? v.updatedAt ?? ''),
+          followUpDate: String(v.followUpDate ?? ''),
+          advice: String(v.advice ?? ''),
+          diagnosisText: isReception ? '' : String(diag?.description ?? ''),
+          icd10Code: isReception ? '' : String(diag?.icd10Code ?? ''),
+          rxLines: [],
+          letterhead: activeApprovedAsset,
+        });
+      }
+      prescriptions.sort((a, b) => b.signedAt.localeCompare(a.signedAt));
 
       const documents = (docRes.Items ?? [])
         .filter((d) => d.status === 'Signed')
@@ -178,12 +215,23 @@ export async function handlePrintOperation(
       const resourceType = String(args.resourceType ?? '').trim();
       const resourceId = String(args.resourceId ?? '').trim();
       const detail = String(args.actionDetail ?? 'Printed patient copy').trim().slice(0, 80);
-      if (!resourceId || (resourceType !== 'Prescription' && resourceType !== 'ClinicalDocument')) {
-        throw new ValidationError('Valid resourceType (Prescription or ClinicalDocument) and resourceId required.');
+      if (
+        !resourceId ||
+        (resourceType !== 'Prescription' &&
+          resourceType !== 'Visit' &&
+          resourceType !== 'ClinicalDocument')
+      ) {
+        throw new ValidationError(
+          'Valid resourceType (Prescription, Visit, or ClinicalDocument) and resourceId required.',
+        );
       }
 
       const tableEnv =
-        resourceType === 'Prescription' ? 'TABLE_PRESCRIPTION' : 'TABLE_CLINICAL_DOCUMENT';
+        resourceType === 'Prescription'
+          ? 'TABLE_PRESCRIPTION'
+          : resourceType === 'Visit'
+            ? 'TABLE_VISIT'
+            : 'TABLE_CLINICAL_DOCUMENT';
       const res = await doc.send(
         new GetCommand({ TableName: tbl(tableEnv), Key: { id: resourceId } }),
       );

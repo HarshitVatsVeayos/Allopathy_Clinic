@@ -18,6 +18,7 @@ class AdminStaffPanel extends StatefulWidget {
     required this.ownClinicId,
     required this.staff,
     required this.isOffline,
+    this.allowPharmacist = true,
     required this.onSaveStaff,
     required this.onToggleStaffActive,
   });
@@ -26,6 +27,7 @@ class AdminStaffPanel extends StatefulWidget {
   final String ownClinicId;
   final List<StaffModel> staff;
   final bool isOffline;
+  final bool allowPharmacist;
   final Future<void> Function({
     String? staffId,
     required String clinicId,
@@ -157,7 +159,12 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
     final c = context.veayosColors;
     final roles = widget.isPlatformAdmin
         ? const ['Doctor', 'Receptionist', 'Pharmacist', 'PlatformAdmin']
-        : const ['Doctor', 'Receptionist', 'Pharmacist'];
+        : widget.allowPharmacist
+        ? const ['Doctor', 'Receptionist', 'Pharmacist']
+        : const ['Doctor', 'Receptionist'];
+    if (!roles.contains(_stRole)) {
+      _stRole = roles.first;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -33,6 +33,7 @@ import { handlePrintOperation } from './dynamo_print.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import { handleReportsOperation } from './dynamo_reports.ts';
+import { handleSettingsAddonOperation } from './dynamo_settings.ts';
 import { handleVaccineOperation } from './dynamo_vaccines.ts';
 import {
   type AllergyRecord,
@@ -111,7 +112,8 @@ export async function handleDynamoMutation(
       field !== 'recordPrintAuditEvent' &&
       field !== 'getDoctorDashboardMetrics' &&
       field !== 'approveLetterheadVersion' &&
-      field !== 'listClinicLetterheadVersions'
+      field !== 'listClinicLetterheadVersions' &&
+      field !== 'setClinicInventoryAccess'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -170,12 +172,22 @@ async function executeField(
         String(args.prescriptionId ?? ''),
         typeof args.allergyOverrideReason === 'string' ? args.allergyOverrideReason : undefined,
       );
-    case 'createVisitCorrection':
-      return createVisitCorrection(
-        caller,
-        String(args.visitId ?? ''),
-        (args.changesJson as Record<string, string>) ?? {},
-      );
+    case 'createVisitCorrection': {
+      let changesObj: Record<string, string> = {};
+      if (typeof args.changesJson === 'string') {
+        try {
+          const parsed = JSON.parse(args.changesJson) as unknown;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            changesObj = parsed as Record<string, string>;
+          }
+        } catch {
+          changesObj = {};
+        }
+      } else if (args.changesJson && typeof args.changesJson === 'object' && !Array.isArray(args.changesJson)) {
+        changesObj = args.changesJson as Record<string, string>;
+      }
+      return createVisitCorrection(caller, String(args.visitId ?? ''), changesObj);
+    }
     case 'dispensePrescription':
     case 'createStockBatchRecord':
     case 'adjustStockBatch':
@@ -259,6 +271,10 @@ async function executeField(
     case 'approveLetterheadVersion':
     case 'listClinicLetterheadVersions':
       return handleLetterheadOperation(caller, field, args);
+    case 'setClinicInventoryAccess':
+    case 'manageClinicPermit':
+    case 'saveDoctorProfileAndClinic':
+      return handleSettingsAddonOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }

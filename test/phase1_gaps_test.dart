@@ -173,6 +173,29 @@ class _FakeAdminRepo implements AdminRepository {
     pitrTotalChecked: 24,
     allPitrEnabled: true,
   );
+
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 class _FakePatientsRepo implements PatientRepository {
@@ -341,6 +364,10 @@ class _FakeConsultRepo implements ConsultationRepository {
   }) => throw UnimplementedError();
   @override
   Future<void> signVisitRemote(String visitId) async {}
+  @override
+  Future<ConsultationDraft> createVisitCorrectionRemote(
+    ConsultationDraft d,
+  ) async => d.copyWith(visitStatus: 'Draft');
   @override
   Future<void> createAndSignPrescription({
     required String visitId,

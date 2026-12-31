@@ -13,6 +13,9 @@ import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
+import '../../preventive_care/presentation/preventive_screen.dart';
+import '../../queue/data/queue_repository.dart';
+import '../../vitals/presentation/vitals_screen.dart';
 import '../data/patient_repository.dart';
 import '../domain/patient_models.dart';
 import 'patient_history_panel.dart';
@@ -33,6 +36,8 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
   PatientModel? _selected;
   PatientClinicalHistory? _history;
   bool _historyLoading = false;
+  int _detailTab = 0; // 0: History & Allergies, 1: Vitals, 2: Care & Vaccines
+  String? _statusNotice;
   String? _actionError;
 
   Future<void> _selectPatient(PatientModel p, ClinicRole role) async {
@@ -57,9 +62,13 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
 
   Future<bool> _createPatient(
     PatientOnboardingData data,
-    bool canRecordAllergy,
-  ) async {
-    setState(() => _actionError = null);
+    bool canRecordAllergy, {
+    bool addToQueue = false,
+  }) async {
+    setState(() {
+      _actionError = null;
+      _statusNotice = null;
+    });
     try {
       final repo = ref.read(patientRepositoryProvider);
       final created = await repo.createPatient(
@@ -81,8 +90,18 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
           severity: data.allergySeverity,
         );
       }
+      String notice = 'Saved patient ${created.name} (${created.uhid}).';
+      if (addToQueue) {
+        final token = await ref
+            .read(queueRepositoryProvider)
+            .createToken(patientId: created.id, doctorId: 'clinic-doctor');
+        ref.invalidate(queueListProvider);
+        notice =
+            'Saved patient ${created.name} & added Token ${token.tokenNumber} to queue.';
+      }
       ref.invalidate(patientListProvider);
       if (mounted) {
+        setState(() => _statusNotice = notice);
         await _selectPatient(
           created,
           ref.read(authControllerProvider).valueOrNull?.role ??
@@ -93,6 +112,27 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
     } catch (e) {
       if (mounted) setState(() => _actionError = e.toString());
       return false;
+    }
+  }
+
+  Future<void> _addPatientToQueue(PatientModel p) async {
+    setState(() {
+      _actionError = null;
+      _statusNotice = null;
+    });
+    try {
+      final token = await ref
+          .read(queueRepositoryProvider)
+          .createToken(patientId: p.id, doctorId: 'clinic-doctor');
+      ref.invalidate(queueListProvider);
+      if (mounted) {
+        setState(
+          () => _statusNotice =
+              'Added ${p.name} to queue as Token ${token.tokenNumber}.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _actionError = e.toString());
     }
   }
 
@@ -147,6 +187,13 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
     final canRegister =
         role == ClinicRole.receptionist || role == ClinicRole.doctor;
     final isMasked = role == ClinicRole.pharmacist;
+    final queueList = canRegister
+        ? (ref.watch(queueListProvider).valueOrNull ?? const [])
+        : const [];
+    final queuedByPatientId = {
+      for (final q in queueList)
+        if (q.status == 'Waiting' || q.status == 'InConsult') q.patientId: q,
+    };
 
     final filtered = (listAsync.valueOrNull ?? []).where((p) {
       final q = _search.trim().toLowerCase();
@@ -161,6 +208,14 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_statusNotice != null) ...[
+            VeayosAlertBanner(
+              severity: VeayosAlertSeverity.success,
+              title: 'Patient updated',
+              message: _statusNotice!,
+            ),
+            const SizedBox(height: VeayosSpace.s3),
+          ],
           if (_actionError != null) ...[
             VeayosAlertBanner(
               severity: VeayosAlertSeverity.critical,
@@ -175,6 +230,8 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
               isOffline: conn == VeayosConnectionState.offline,
               onValidationError: (msg) => setState(() => _actionError = msg),
               onSubmit: (data) => _createPatient(data, isClinical),
+              onSubmitAndQueue: (data) =>
+                  _createPatient(data, isClinical, addToQueue: true),
             ),
             const SizedBox(height: VeayosSpace.s4),
           ],
@@ -216,7 +273,24 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
                       ),
                       trailing: Wrap(
                         spacing: VeayosSpace.s2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          if (canRegister)
+                            queuedByPatientId.containsKey(p.id)
+                                ? VeayosChip(
+                                    label:
+                                        'In Queue · ${queuedByPatientId[p.id]!.tokenNumber}',
+                                    tone: VeayosChipTone.success,
+                                  )
+                                : VeayosButton(
+                                    label: 'Add to Queue',
+                                    size: VeayosButtonSize.sm,
+                                    variant: VeayosButtonVariant.secondary,
+                                    onPressed:
+                                        conn == VeayosConnectionState.offline
+                                        ? null
+                                        : () => _addPatientToQueue(p),
+                                  ),
                           if (isClinical)
                             VeayosButton(
                               label: 'Consult',
@@ -285,70 +359,102 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
               ],
             ),
             if (isClinical) ...[
-              const SizedBox(height: VeayosSpace.s4),
-              PatientHistoryPanel(
-                history: _history,
-                isLoading: _historyLoading,
-                onAddAllergy: (allergen) async {
-                  await ref
-                      .read(patientRepositoryProvider)
-                      .addAllergy(
-                        patientId: _selected!.id,
-                        allergen: allergen,
-                        type: 'Drug',
-                        severity: 'Severe',
-                      );
-                  await _selectPatient(_selected!, role);
-                },
-                onAddCondition: (cond) async {
-                  await ref
-                      .read(patientRepositoryProvider)
-                      .addChronicCondition(
-                        patientId: _selected!.id,
-                        conditionName: cond,
-                        status: 'Active',
-                      );
-                  await _selectPatient(_selected!, role);
-                },
-                onAddFamilyHistory: (rel, cond) async {
-                  await ref
-                      .read(patientRepositoryProvider)
-                      .addFamilyHistory(
-                        patientId: _selected!.id,
-                        relation: rel,
-                        condition: cond,
-                      );
-                  await _selectPatient(_selected!, role);
-                },
-                onAddCurrentMedicine: (med, dose) async {
-                  await ref
-                      .read(patientRepositoryProvider)
-                      .addCurrentMedicine(
-                        patientId: _selected!.id,
-                        medicineName: med,
-                        dose: dose,
-                        frequency: '1-0-1',
-                      );
-                  await _selectPatient(_selected!, role);
-                },
-                onAddPastHistory: (category, desc, yr) async {
-                  await ref
-                      .read(patientRepositoryProvider)
-                      .addPastHistory(
-                        patientId: _selected!.id,
-                        category: category,
-                        description: desc,
-                        yearOrDate: yr,
-                      );
-                  await _selectPatient(_selected!, role);
-                },
-                onInspectVisit: (v) => showVisitDetailDialog(
-                  context,
-                  ref,
-                  visitId: v.id,
-                  headerLabel: 'Visit v${v.version} (${v.status})',
-                ),
+              const SizedBox(height: VeayosSpace.s3),
+              Wrap(
+                spacing: VeayosSpace.s2,
+                children: [
+                  ChoiceChip(
+                    label: const Text('History & Allergies'),
+                    selected: _detailTab == 0,
+                    onSelected: (_) => setState(() => _detailTab = 0),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Vitals'),
+                    selected: _detailTab == 1,
+                    onSelected: (_) => setState(() => _detailTab = 1),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Care (Diabetes/BP & Vaccines)'),
+                    selected: _detailTab == 2,
+                    onSelected: (_) => setState(() => _detailTab = 2),
+                  ),
+                ],
               ),
+              const SizedBox(height: VeayosSpace.s3),
+              if (_detailTab == 0)
+                PatientHistoryPanel(
+                  history: _history,
+                  isLoading: _historyLoading,
+                  onAddAllergy: (allergen) async {
+                    await ref
+                        .read(patientRepositoryProvider)
+                        .addAllergy(
+                          patientId: _selected!.id,
+                          allergen: allergen,
+                          type: 'Drug',
+                          severity: 'Severe',
+                        );
+                    await _selectPatient(_selected!, role);
+                  },
+                  onAddCondition: (cond) async {
+                    await ref
+                        .read(patientRepositoryProvider)
+                        .addChronicCondition(
+                          patientId: _selected!.id,
+                          conditionName: cond,
+                          status: 'Active',
+                        );
+                    await _selectPatient(_selected!, role);
+                  },
+                  onAddFamilyHistory: (rel, cond) async {
+                    await ref
+                        .read(patientRepositoryProvider)
+                        .addFamilyHistory(
+                          patientId: _selected!.id,
+                          relation: rel,
+                          condition: cond,
+                        );
+                    await _selectPatient(_selected!, role);
+                  },
+                  onAddCurrentMedicine: (med, dose) async {
+                    await ref
+                        .read(patientRepositoryProvider)
+                        .addCurrentMedicine(
+                          patientId: _selected!.id,
+                          medicineName: med,
+                          dose: dose,
+                          frequency: '1-0-1',
+                        );
+                    await _selectPatient(_selected!, role);
+                  },
+                  onAddPastHistory: (category, desc, yr) async {
+                    await ref
+                        .read(patientRepositoryProvider)
+                        .addPastHistory(
+                          patientId: _selected!.id,
+                          category: category,
+                          description: desc,
+                          yearOrDate: yr,
+                        );
+                    await _selectPatient(_selected!, role);
+                  },
+                  onInspectVisit: (v) => showVisitDetailDialog(
+                    context,
+                    ref,
+                    visitId: v.id,
+                    headerLabel: 'Visit v${v.version} (${v.status})',
+                  ),
+                )
+              else if (_detailTab == 1)
+                SizedBox(
+                  height: 520,
+                  child: VitalsScreen(initialPatientId: _selected!.id),
+                )
+              else
+                SizedBox(
+                  height: 560,
+                  child: PreventiveScreen(initialPatientId: _selected!.id),
+                ),
             ],
           ],
         ],

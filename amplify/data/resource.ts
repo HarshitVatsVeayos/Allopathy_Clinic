@@ -852,6 +852,30 @@ const schema = a
         allow.groups(['Doctor', 'Receptionist', 'Pharmacist']),
       ])
       .handler(sharedLambdaResolver),
+
+    setClinicInventoryAccess: a
+      .mutation()
+      .arguments({
+        clinicId: a.string().required(),
+        inventoryEnabled: a.boolean().required(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('PlatformAdmin')])
+      .handler(sharedLambdaResolver),
+
+    manageClinicPermit: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    saveDoctorProfileAndClinic: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

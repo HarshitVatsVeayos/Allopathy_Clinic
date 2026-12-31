@@ -17,8 +17,10 @@ import '../domain/vitals_models.dart';
 
 /// Vitals entry and trend charts screen (`S4`, Doctor & Receptionist only).
 class VitalsScreen extends ConsumerStatefulWidget {
-  /// Creates a [VitalsScreen].
-  const VitalsScreen({super.key});
+  /// Creates a [VitalsScreen], optionally pre-selecting [initialPatientId].
+  const VitalsScreen({super.key, this.initialPatientId});
+
+  final String? initialPatientId;
 
   @override
   ConsumerState<VitalsScreen> createState() => _VitalsScreenState();
@@ -26,6 +28,19 @@ class VitalsScreen extends ConsumerStatefulWidget {
 
 class _VitalsScreenState extends ConsumerState<VitalsScreen> {
   String _patientId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialPatientId ?? '';
+    if (initial.isNotEmpty) {
+      _patientId = initial;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadHistory(initial);
+      });
+    }
+  }
+
   String _sys = '';
   String _dia = '';
   String _pulse = '';

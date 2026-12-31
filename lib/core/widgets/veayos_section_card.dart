@@ -62,54 +62,72 @@ class VeayosSectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              if (trailing == null && onToggleCollapse == null) ...[
-                Flexible(
-                  child: Text(
-                    title.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: VeayosTypography.labelAllcaps.copyWith(
-                      color: isOffline ? c.textDisabled : c.textAccent,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (trailing == null && onToggleCollapse == null) {
+                return Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VeayosTypography.labelAllcaps.copyWith(
+                          color: isOffline ? c.textDisabled : c.textAccent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: VeayosSpace.s3),
+                    Expanded(
+                      child: Divider(
+                        height: VeayosStroke.hairline,
+                        color: c.borderDefault,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              final titleRow = Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VeayosTypography.labelAllcaps.copyWith(
+                        color: isOffline ? c.textDisabled : c.textAccent,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: VeayosSpace.s3),
-                Expanded(
-                  child: Divider(
-                    height: VeayosStroke.hairline,
-                    color: c.borderDefault,
-                  ),
-                ),
-              ] else ...[
-                Expanded(
-                  child: Text(
-                    title.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: VeayosTypography.labelAllcaps.copyWith(
-                      color: isOffline ? c.textDisabled : c.textAccent,
+                  if (constraints.maxWidth >= 500 && trailing != null) ...[
+                    const SizedBox(width: VeayosSpace.s2),
+                    Flexible(child: trailing!),
+                  ],
+                  if (onToggleCollapse != null)
+                    IconButton(
+                      onPressed: onToggleCollapse,
+                      iconSize: VeayosSize.iconSm,
+                      color: c.textSecondary,
+                      icon: Icon(
+                        state == VeayosSectionState.collapsed
+                            ? Icons.expand_more
+                            : Icons.expand_less,
+                      ),
                     ),
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: VeayosSpace.s2),
-                  trailing!,
                 ],
-                if (onToggleCollapse != null)
-                  IconButton(
-                    onPressed: onToggleCollapse,
-                    iconSize: VeayosSize.iconSm,
-                    color: c.textSecondary,
-                    icon: Icon(
-                      state == VeayosSectionState.collapsed
-                          ? Icons.expand_more
-                          : Icons.expand_less,
-                    ),
-                  ),
-              ],
-            ],
+              );
+              if (constraints.maxWidth < 500 && trailing != null) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    titleRow,
+                    const SizedBox(height: VeayosSpace.s2),
+                    trailing!,
+                  ],
+                );
+              }
+              return titleRow;
+            },
           ),
           if (state == VeayosSectionState.normal && child != null) ...[
             const SizedBox(height: VeayosSpace.s3),

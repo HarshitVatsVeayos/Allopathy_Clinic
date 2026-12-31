@@ -1,6 +1,98 @@
 // File: lib/features/admin/domain/admin_models.dart
 // Purpose: Domain models for Clinic onboarding, Staff directory, AuditLog, and zero-PII Analytics.
 
+import 'dart:convert';
+
+/// Clinic regulatory permit item with soft-delete metadata.
+class ClinicPermitModel {
+  /// Creates a [ClinicPermitModel].
+  const ClinicPermitModel({
+    required this.id,
+    required this.permitName,
+    required this.permitNumber,
+    this.expiresOn,
+    this.status = 'active',
+    this.createdAt = '',
+    this.removedAt,
+  });
+
+  /// Parses JSON map into [ClinicPermitModel].
+  factory ClinicPermitModel.fromJson(Map<String, dynamic> j) =>
+      ClinicPermitModel(
+        id: j['id'] as String? ?? '',
+        permitName: j['permitName'] as String? ?? '',
+        permitNumber: j['permitNumber'] as String? ?? '',
+        expiresOn: j['expiresOn'] as String?,
+        status: j['status'] as String? ?? 'active',
+        createdAt: j['createdAt'] as String? ?? '',
+        removedAt: j['removedAt'] as String?,
+      );
+
+  final String id;
+  final String permitName;
+  final String permitNumber;
+  final String? expiresOn;
+  final String status;
+  final String createdAt;
+  final String? removedAt;
+}
+
+/// Permit change log / profile diff item.
+class ClinicChangeHistoryItem {
+  /// Creates a [ClinicChangeHistoryItem].
+  const ClinicChangeHistoryItem({
+    required this.action,
+    required this.timestamp,
+    this.category = 'profile',
+  });
+
+  /// Parses JSON map into [ClinicChangeHistoryItem].
+  factory ClinicChangeHistoryItem.fromJson(Map<String, dynamic> j) =>
+      ClinicChangeHistoryItem(
+        action: (j['action'] ?? j['summary'] ?? '').toString(),
+        timestamp: (j['timestamp'] ?? '').toString(),
+        category: (j['category'] ?? 'profile').toString(),
+      );
+
+  final String action;
+  final String timestamp;
+  final String category;
+}
+
+/// Parsed regulatory permits state + change history stored cost-effectively on Clinic.
+class ClinicPermitsState {
+  /// Creates a [ClinicPermitsState].
+  const ClinicPermitsState({this.permits = const [], this.history = const []});
+
+  /// Decodes raw string or Map JSON into [ClinicPermitsState].
+  factory ClinicPermitsState.fromRaw(dynamic raw) {
+    if (raw == null) return const ClinicPermitsState();
+    final decoded = raw is String ? jsonDecode(raw) : raw;
+    if (decoded is! Map) return const ClinicPermitsState();
+    final map = Map<String, dynamic>.from(decoded);
+    return ClinicPermitsState(
+      permits: (map['permits'] as List<dynamic>? ?? [])
+          .map((e) => ClinicPermitModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      history: (map['history'] as List<dynamic>? ?? [])
+          .map(
+            (e) =>
+                ClinicChangeHistoryItem.fromJson(Map<String, dynamic>.from(e)),
+          )
+          .toList(),
+    );
+  }
+
+  final List<ClinicPermitModel> permits;
+  final List<ClinicChangeHistoryItem> history;
+
+  List<ClinicPermitModel> get activePermits =>
+      permits.where((p) => p.status != 'removed').toList();
+
+  List<ClinicPermitModel> get removedPermits =>
+      permits.where((p) => p.status == 'removed').toList();
+}
+
 /// Clinic configuration (consultation fee in integer paise, GSTIN & GST rate, letterhead metadata).
 class ClinicSettingsModel {
   /// Creates a [ClinicSettingsModel].
@@ -10,48 +102,82 @@ class ClinicSettingsModel {
     required this.defaultConsultFeePaise,
     this.gstRatePct = 0,
     this.address,
+    this.city,
+    this.state,
+    this.pincode,
     this.gstin,
     this.phone,
+    this.whatsapp,
     this.letterheadText,
     this.opdTimings,
     this.doctorName,
     this.doctorRegNumber,
+    this.doctorQualification,
     this.queueOwnershipMode = 'ReceptionLed',
+    this.inventoryEnabled = true,
+    this.permitsState = const ClinicPermitsState(),
+    this.profileChangeLog = const [],
     this.isActive = true,
   });
 
   /// Parses a JSON map returned by the server.
-  factory ClinicSettingsModel.fromJson(Map<String, dynamic> json) =>
-      ClinicSettingsModel(
-        clinicId: json['clinicId'] as String? ?? '',
-        name: json['name'] as String? ?? 'VEAYOS Clinic',
-        defaultConsultFeePaise:
-            (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
-        gstRatePct: (json['gstRatePct'] as num?)?.toInt() ?? 0,
-        address: json['address'] as String?,
-        gstin: json['gstin'] as String?,
-        phone: json['phone'] as String?,
-        letterheadText: json['letterheadText'] as String?,
-        opdTimings: json['opdTimings'] as String?,
-        doctorName: json['doctorName'] as String?,
-        doctorRegNumber: json['doctorRegNumber'] as String?,
-        queueOwnershipMode:
-            json['queueOwnershipMode'] as String? ?? 'ReceptionLed',
-        isActive: json['isActive'] as bool? ?? true,
-      );
+  factory ClinicSettingsModel.fromJson(Map<String, dynamic> json) {
+    final rawCl = json['profileChangeLogJson'];
+    final decodedCl = rawCl is String ? jsonDecode(rawCl) : rawCl;
+    final changeLog = (decodedCl is List ? decodedCl : const [])
+        .map(
+          (e) => ClinicChangeHistoryItem.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList();
+    return ClinicSettingsModel(
+      clinicId: json['clinicId'] as String? ?? '',
+      name: json['name'] as String? ?? 'VEAYOS Clinic',
+      defaultConsultFeePaise:
+          (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
+      gstRatePct: (json['gstRatePct'] as num?)?.toInt() ?? 0,
+      address: json['address'] as String?,
+      city: json['city'] as String?,
+      state: json['state'] as String?,
+      pincode: json['pincode'] as String?,
+      gstin: json['gstin'] as String?,
+      phone: json['phone'] as String?,
+      whatsapp: json['whatsapp'] as String?,
+      letterheadText: json['letterheadText'] as String?,
+      opdTimings: json['opdTimings'] as String?,
+      doctorName: json['doctorName'] as String?,
+      doctorRegNumber: json['doctorRegNumber'] as String?,
+      doctorQualification: json['doctorQualification'] as String?,
+      queueOwnershipMode:
+          json['queueOwnershipMode'] as String? ?? 'ReceptionLed',
+      inventoryEnabled: json['inventoryEnabled'] as bool? ?? true,
+      permitsState: ClinicPermitsState.fromRaw(json['permitsJson']),
+      profileChangeLog: changeLog,
+      isActive: json['isActive'] as bool? ?? true,
+    );
+  }
 
   final String clinicId;
   final String name;
   final int defaultConsultFeePaise;
   final int gstRatePct;
   final String? address;
+  final String? city;
+  final String? state;
+  final String? pincode;
   final String? gstin;
   final String? phone;
+  final String? whatsapp;
   final String? letterheadText;
   final String? opdTimings;
   final String? doctorName;
   final String? doctorRegNumber;
+  final String? doctorQualification;
   final String queueOwnershipMode;
+  final bool inventoryEnabled;
+  final ClinicPermitsState permitsState;
+  final List<ClinicChangeHistoryItem> profileChangeLog;
   final bool isActive;
 }
 

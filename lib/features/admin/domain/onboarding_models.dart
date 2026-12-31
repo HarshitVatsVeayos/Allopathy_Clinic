@@ -20,6 +20,7 @@ class ProvisionedWorkspaceModel {
     this.queueOwnershipMode = 'ReceptionLed',
     this.billingStatus = 'Paid',
     this.suspensionReason,
+    this.inventoryEnabled = false,
     this.isActive = true,
     this.cognitoStatus,
     this.createdAt = '',
@@ -42,6 +43,7 @@ class ProvisionedWorkspaceModel {
             json['queueOwnershipMode'] as String? ?? 'ReceptionLed',
         billingStatus: json['billingStatus'] as String? ?? 'Paid',
         suspensionReason: json['suspensionReason'] as String?,
+        inventoryEnabled: json['inventoryEnabled'] as bool? ?? true,
         isActive: json['isActive'] as bool? ?? true,
         cognitoStatus: json['cognitoStatus'] as String?,
         createdAt: json['createdAt'] as String? ?? '',
@@ -60,6 +62,7 @@ class ProvisionedWorkspaceModel {
   final String queueOwnershipMode;
   final String billingStatus;
   final String? suspensionReason;
+  final bool inventoryEnabled;
   final bool isActive;
   final String? cognitoStatus;
   final String createdAt;
@@ -231,6 +234,7 @@ class PrintableFinalisedRxModel {
   /// Creates a [PrintableFinalisedRxModel].
   const PrintableFinalisedRxModel({
     required this.prescriptionId,
+    this.resourceType = 'Prescription',
     required this.visitId,
     required this.patientId,
     required this.patientName,
@@ -259,6 +263,7 @@ class PrintableFinalisedRxModel {
   factory PrintableFinalisedRxModel.fromJson(Map<String, dynamic> json) =>
       PrintableFinalisedRxModel(
         prescriptionId: json['prescriptionId'] as String? ?? '',
+        resourceType: json['resourceType'] as String? ?? 'Prescription',
         visitId: json['visitId'] as String? ?? '',
         patientId: json['patientId'] as String? ?? '',
         patientName: json['patientName'] as String? ?? '',
@@ -290,6 +295,7 @@ class PrintableFinalisedRxModel {
       );
 
   final String prescriptionId;
+  final String resourceType;
   final String visitId;
   final String patientId;
   final String patientName;

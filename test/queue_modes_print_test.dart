@@ -1,7 +1,6 @@
 // File: test/queue_modes_print_test.dart
-// Purpose: Widget tests for queue-01/02/03, Doctor/PlatformAdmin mode toggle vs Reception disabled switch, Reception 7-item menu, and Print Rx/Records isolation.
+// Purpose: Widget tests for simplified Queue access, Reception 5-item menu, and Print Rx/Records isolation.
 
-import 'package:allopathy_veayos/core/widgets/veayos_button.dart';
 import 'package:allopathy_veayos/features/admin/data/admin_repository.dart';
 import 'package:allopathy_veayos/features/admin/data/onboarding_repository.dart';
 import 'package:allopathy_veayos/features/admin/domain/admin_models.dart';
@@ -55,6 +54,7 @@ class _ModeOnboardingRepo implements OnboardingRepository {
     required String address,
     required String queueOwnershipMode,
     required String onboardingKey,
+    bool inventoryEnabled = false,
   }) async => throw UnimplementedError();
   @override
   Future<void> resendStaffInvitation(String staffId) async {}
@@ -175,6 +175,11 @@ class _ModeOnboardingRepo implements OnboardingRepository {
     String? dashboardLayout,
     String? dashboardPeriod,
   }) async {}
+  @override
+  Future<bool> setClinicInventoryAccess({
+    required String clinicId,
+    required bool inventoryEnabled,
+  }) async => inventoryEnabled;
 }
 
 class _ModeAdminRepo implements AdminRepository {
@@ -235,6 +240,27 @@ class _ModeAdminRepo implements AdminRepository {
   @override
   Future<BackupStatusModel> getBackupStatus() async =>
       const BackupStatusModel();
+  @override
+  Future<ClinicPermitsState> manageClinicPermit({
+    required String action,
+    String? permitId,
+    String? permitName,
+    String? permitNumber,
+    String? expiresOn,
+  }) async => const ClinicPermitsState();
+  @override
+  Future<void> saveDoctorProfileAndClinic({
+    required String doctorName,
+    required String clinicName,
+    String? qualification,
+    String? regNumber,
+    String? address,
+    String? city,
+    String? state,
+    String? pincode,
+    String? phone,
+    String? whatsapp,
+  }) async {}
 }
 
 class _PatientRepo implements PatientRepository {
@@ -384,7 +410,7 @@ class _BillingRepo implements BillingRepository {
 
 void main() {
   testWidgets(
-    'Receptionist sees exact 7-item menu, opens Queue in DoctorLed without error, sees disabled mode switch, and sees Print Rx without diagnosis',
+    'Receptionist sees exact 5-item menu (without Vitals/Billing), opens Queue, and sees Print Rx without diagnosis',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1440, 960);
       tester.view.devicePixelRatio = 1.0;
@@ -428,26 +454,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Exact Reception nav labels: Queue, Patients, Records, Print Rx, Vitals, Billing, Lab slip
+      // Exact 5-item Reception nav labels: Queue, Patients, Records, Print Rx, Lab slip
       for (final label in const [
         'Queue',
         'Patients',
         'Records',
         'Print Rx',
-        'Vitals',
-        'Billing',
         'Lab slip',
       ]) {
         expect(find.text(label), findsWidgets);
       }
+      expect(find.text('Vitals'), findsNothing);
+      expect(find.text('Pharmacy'), findsNothing);
+      expect(find.text('Reception-led'), findsNothing);
+      expect(find.text('Doctor-led'), findsNothing);
 
-      // Queue opens cleanly in DoctorLed mode, preserving T-001, with mode switch disabled
+      // Queue opens cleanly, preserving T-001
       expect(find.text("Today's visit queue"), findsOneWidget);
       expect(find.text('Pat One'), findsOneWidget);
-      final switchBtn = tester.widget<VeayosButton>(
-        find.widgetWithText(VeayosButton, 'Reception-led'),
-      );
-      expect(switchBtn.onPressed, isNull);
 
       // Open Print Rx -> finalised Rx visible, diagnosis withheld for Receptionist
       await tester.tap(find.text('Print Rx').first);
@@ -458,16 +482,20 @@ void main() {
         findsOneWidget,
       );
 
-      // Open Records -> finalised prescription + signed certificate + bills shown
+      // Open Records -> merged Add a bill + finalised prescription + signed certificate shown
       await tester.tap(find.text('Records').first);
       await tester.pumpAndSettle();
       expect(find.text('Records (Finalised & Billing)'), findsOneWidget);
+      expect(
+        find.text('ADD A BILL (SERVER CALCULATES GST & TOTALS)'),
+        findsOneWidget,
+      );
       expect(find.text('Open Print Rx'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Doctor toggles ReceptionLed <-> DoctorLed on Queue, preserves T-001, and sees Start consultation CTA',
+    'Doctor opens simplified Queue without mode switch, preserves T-001, and sees Start consultation CTA',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1440, 960);
       tester.view.devicePixelRatio = 1.0;
@@ -516,11 +544,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Start consultation'), findsOneWidget);
-      await tester.tap(find.text('Doctor-led'));
-      await tester.pumpAndSettle();
-
-      expect(onbRepo.modeCalls, 1);
-      expect(onbRepo.mode, 'DoctorLed');
+      expect(find.text('Doctor-led'), findsNothing);
       expect(find.text('Pat One'), findsOneWidget);
     },
   );

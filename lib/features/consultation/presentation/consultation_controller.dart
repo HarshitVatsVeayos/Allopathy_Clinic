@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/widgets/veayos_connection_bar.dart';
+import '../../admin/data/onboarding_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../patients/data/patient_repository.dart';
 import '../../patients/domain/patient_models.dart';
@@ -162,9 +163,9 @@ class ConsultationController extends StateNotifier<ConsultationState> {
   /// Reloads patient context and vitals.
   Future<void> reload() => _load();
 
-  /// Switches tab (0..4) via click or keyboard shortcut.
+  /// Switches active consultation section (0..6) via click, scroll, or shortcut.
   void selectTab(int index) =>
-      state = state.copyWith(selectedTab: index.clamp(0, 4));
+      state = state.copyWith(selectedTab: index.clamp(0, 6));
 
   /// Toggles Medicine AI rail on or off.
   void toggleAiEnabled(bool enabled) =>
@@ -250,8 +251,17 @@ class ConsultationController extends StateNotifier<ConsultationState> {
           .read(consultationRepositoryProvider)
           .saveDraftRemote(state.draft);
       await _ref.read(encryptedDraftStoreProvider).saveDraft(_clinicId, synced);
+      List<MedicineMasterItem> meds = state.medicines;
+      if (state.draft.rxLines.isNotEmpty) {
+        try {
+          meds = await _ref
+              .read(consultationRepositoryProvider)
+              .listMedicines();
+        } catch (_) {}
+      }
       state = state.copyWith(
         draft: synced,
+        medicines: meds,
         syncStatus: ConsultationSyncStatus.synced,
       );
     } catch (e) {
@@ -366,7 +376,7 @@ class ConsultationController extends StateNotifier<ConsultationState> {
     }
     try {
       final repo = _ref.read(consultationRepositoryProvider);
-      if (state.draft.rxLines.isNotEmpty) {
+      if (!state.draft.noMedicines && state.draft.rxLines.isNotEmpty) {
         await repo.createAndSignPrescription(
           visitId: visitId,
           patientId: patientId,
@@ -380,11 +390,38 @@ class ConsultationController extends StateNotifier<ConsultationState> {
         queuedForSync: false,
       );
       await _ref.read(encryptedDraftStoreProvider).saveDraft(_clinicId, signed);
+      List<MedicineMasterItem> meds = state.medicines;
+      try {
+        meds = await repo.listMedicines();
+      } catch (_) {}
       state = state.copyWith(
         draft: signed,
+        medicines: meds,
         syncStatus: ConsultationSyncStatus.synced,
         clearError: true,
       );
+      // Why: Keep /print-rx and /records immediately populated for Signed visits (with or without Rx lines).
+      _ref.invalidate(printableFinalisedItemsProvider);
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+    }
+  }
+
+  /// Creates an amended v2+ Draft from the Signed visit so the Doctor can edit and re-sign.
+  Future<void> createAmendment() async {
+    if (state.draft.visitStatus != 'Signed') return;
+    try {
+      final repo = _ref.read(consultationRepositoryProvider);
+      final amended = await repo.createVisitCorrectionRemote(state.draft);
+      await _ref
+          .read(encryptedDraftStoreProvider)
+          .saveDraft(_clinicId, amended);
+      state = state.copyWith(
+        draft: amended,
+        syncStatus: ConsultationSyncStatus.synced,
+        clearError: true,
+      );
+      _ref.invalidate(printableFinalisedItemsProvider);
     } catch (e) {
       state = state.copyWith(errorMessage: e.toString());
     }

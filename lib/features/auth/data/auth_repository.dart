@@ -24,9 +24,27 @@ abstract interface class NewPasswordAuthRepository {
   Future<AuthSession> completeNewPassword({required String newPassword});
 }
 
+/// Optional capability for repositories supporting Cognito password update & TOTP MFA setup.
+abstract interface class SecurityAuthRepository {
+  /// Changes the signed-in user's password.
+  Future<void> updatePassword({
+    required String oldPassword,
+    required String newPassword,
+  });
+
+  /// Starts TOTP Authenticator setup.
+  Future<({String sharedSecret, String setupUri})> setupTotpMfa();
+
+  /// Verifies and activates TOTP Authenticator MFA.
+  Future<void> verifyTotpMfa(String totpCode);
+}
+
 /// Amplify Cognito implementation of [AuthRepository].
 class AmplifyAuthRepository
-    implements AuthRepository, NewPasswordAuthRepository {
+    implements
+        AuthRepository,
+        NewPasswordAuthRepository,
+        SecurityAuthRepository {
   /// Creates an [AmplifyAuthRepository].
   AmplifyAuthRepository(this._amplify);
 
@@ -69,6 +87,23 @@ class AmplifyAuthRepository
 
   @override
   Future<void> signOut() => _amplify.signOut();
+
+  @override
+  Future<void> updatePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) => _amplify.updatePassword(
+    oldPassword: oldPassword,
+    newPassword: newPassword,
+  );
+
+  @override
+  Future<({String sharedSecret, String setupUri})> setupTotpMfa() =>
+      _amplify.setupTotpMfa();
+
+  @override
+  Future<void> verifyTotpMfa(String totpCode) =>
+      _amplify.verifyTotpMfa(totpCode);
 }
 
 /// Shared [AmplifyService] provider.

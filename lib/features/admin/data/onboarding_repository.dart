@@ -30,6 +30,7 @@ abstract class OnboardingRepository {
     required String address,
     required String queueOwnershipMode,
     required String onboardingKey,
+    bool inventoryEnabled = false,
   });
 
   /// Resends Cognito invitation email when user status is `FORCE_CHANGE_PASSWORD`.
@@ -94,6 +95,12 @@ abstract class OnboardingRepository {
     String? dashboardLayout,
     String? dashboardPeriod,
   }) async {}
+
+  /// Enables or disables the paid Pharmacy & Inventory add-on for a clinic (`PlatformAdmin` only).
+  Future<bool> setClinicInventoryAccess({
+    required String clinicId,
+    required bool inventoryEnabled,
+  }) async => inventoryEnabled;
 }
 
 /// Amplify AppSync implementation of [OnboardingRepository].
@@ -140,6 +147,7 @@ class AmplifyOnboardingRepository implements OnboardingRepository {
     required String address,
     required String queueOwnershipMode,
     required String onboardingKey,
+    bool inventoryEnabled = false,
   }) async {
     final data = await _amplify.executeGraphQL(
       document:
@@ -157,6 +165,7 @@ class AmplifyOnboardingRepository implements OnboardingRepository {
           'address': address,
           'module': 'Allopathy',
           'queueOwnershipMode': queueOwnershipMode,
+          'inventoryEnabled': inventoryEnabled,
           'onboardingKey': onboardingKey,
         }),
       },
@@ -368,6 +377,22 @@ class AmplifyOnboardingRepository implements OnboardingRepository {
       },
       isMutation: true,
     );
+  }
+
+  @override
+  Future<bool> setClinicInventoryAccess({
+    required String clinicId,
+    required bool inventoryEnabled,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document:
+          r'mutation($c: String!, $e: Boolean!) { setClinicInventoryAccess(clinicId: $c, inventoryEnabled: $e) }',
+      fieldName: 'setClinicInventoryAccess',
+      variables: {'c': clinicId, 'e': inventoryEnabled},
+      isMutation: true,
+    );
+    final map = Map<String, dynamic>.from(data as Map);
+    return map['inventoryEnabled'] as bool? ?? inventoryEnabled;
   }
 }
 

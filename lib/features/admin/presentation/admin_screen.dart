@@ -321,6 +321,13 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               ownClinicId: ownClinicId,
               staff: _staff,
               isOffline: isOffline,
+              allowPharmacist:
+                  isPlatformAdmin ||
+                  (_clinics
+                          .where((c) => c.clinicId == ownClinicId)
+                          .firstOrNull
+                          ?.inventoryEnabled ??
+                      true),
               onSaveStaff:
                   ({
                     staffId,
