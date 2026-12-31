@@ -173,20 +173,36 @@ class _PlatformPresetsPanelState extends ConsumerState<PlatformPresetsPanel> {
                 runSpacing: VeayosSpace.s2,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DropdownButton<String>(
-                    value: _selectedClinicId.isEmpty ? null : _selectedClinicId,
-                    hint: const Text('Select target clinic'),
-                    items: [
-                      for (final w in widget.workspaces)
-                        DropdownMenuItem(
-                          value: w.clinicId,
-                          child: Text(
-                            '${w.clinicId} · ${w.clinicName} (${w.doctorName})',
-                          ),
+                  SizedBox(
+                    width: 340,
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      value: _selectedClinicId.isEmpty
+                          ? null
+                          : _selectedClinicId,
+                      decoration: InputDecoration(
+                        labelText: 'Target Clinic',
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: VeayosSpace.s3,
+                          vertical: VeayosSpace.s2,
                         ),
-                    ],
-                    onChanged: (v) =>
-                        setState(() => _selectedClinicId = v ?? ''),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(VeayosRadius.md),
+                        ),
+                      ),
+                      items: [
+                        for (final w in widget.workspaces)
+                          DropdownMenuItem(
+                            value: w.clinicId,
+                            child: Text(
+                              '${w.clinicId} · ${w.clinicName} (${w.doctorName})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => _selectedClinicId = v ?? ''),
+                    ),
                   ),
                   for (final tab in const [
                     'Diagnosis',

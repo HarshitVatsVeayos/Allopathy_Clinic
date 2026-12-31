@@ -100,8 +100,13 @@ class VeayosSectionCard extends StatelessWidget {
                     ),
                   ),
                   if (constraints.maxWidth >= 500 && trailing != null) ...[
-                    const SizedBox(width: VeayosSpace.s2),
-                    Flexible(child: trailing!),
+                    const SizedBox(width: VeayosSpace.s3),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * 0.48,
+                      ),
+                      child: trailing!,
+                    ),
                   ],
                   if (onToggleCollapse != null)
                     IconButton(

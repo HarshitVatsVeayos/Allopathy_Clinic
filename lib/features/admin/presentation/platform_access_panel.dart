@@ -230,22 +230,30 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                       : VeayosChipTone.critical,
                 ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: VeayosSpace.s3,
-                runSpacing: VeayosSpace.s3,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  DropdownButton<String>(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final clinicPicker = DropdownButtonFormField<String>(
+                    isExpanded: true,
                     value: _selectedClinicId.isEmpty ? null : _selectedClinicId,
-                    hint: const Text('Select clinic workspace'),
+                    decoration: InputDecoration(
+                      labelText: 'Select Clinic Workspace',
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: VeayosSpace.s3,
+                        vertical: VeayosSpace.s2,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(VeayosRadius.md),
+                      ),
+                    ),
                     items: [
                       for (final item in widget.workspaces)
                         DropdownMenuItem(
                           value: item.clinicId,
                           child: Text(
                             '${item.clinicId} · ${item.clinicName} (${item.doctorName})',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                     ],
@@ -259,9 +267,20 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                         _billingStatus = next.billingStatus;
                       });
                     },
-                  ),
-                  DropdownButton<String>(
+                  );
+                  final billingPicker = DropdownButtonFormField<String>(
+                    isExpanded: true,
                     value: _billingStatus,
+                    decoration: InputDecoration(
+                      labelText: 'Billing Status',
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: VeayosSpace.s3,
+                        vertical: VeayosSpace.s2,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(VeayosRadius.md),
+                      ),
+                    ),
                     items: const [
                       DropdownMenuItem(value: 'Paid', child: Text('Paid')),
                       DropdownMenuItem(value: 'Trial', child: Text('Trial')),
@@ -276,15 +295,44 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                     ],
                     onChanged: (v) =>
                         setState(() => _billingStatus = v ?? 'Paid'),
-                  ),
-                  SizedBox(
-                    width: 240,
-                    child: VeayosField(
-                      label: 'Reason / Invoice Ref',
-                      hint: 'e.g. Overdue invoice #204',
-                      controller: _reasonCtrl,
-                    ),
-                  ),
+                  );
+                  final reasonField = VeayosField(
+                    label: 'Reason / Invoice Ref',
+                    hint: 'e.g. Overdue invoice #204',
+                    controller: _reasonCtrl,
+                  );
+
+                  if (constraints.maxWidth < 760) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        clinicPicker,
+                        const SizedBox(height: VeayosSpace.s3),
+                        billingPicker,
+                        const SizedBox(height: VeayosSpace.s3),
+                        reasonField,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(flex: 3, child: clinicPicker),
+                      const SizedBox(width: VeayosSpace.s3),
+                      Expanded(flex: 1, child: billingPicker),
+                      const SizedBox(width: VeayosSpace.s3),
+                      Expanded(flex: 2, child: reasonField),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: VeayosSpace.s3),
+              Wrap(
+                spacing: VeayosSpace.s3,
+                runSpacing: VeayosSpace.s3,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   if (ws != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -316,100 +364,43 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                         ],
                       ),
                     ),
-                  VeayosButton(
-                    label: 'Save Billing Status',
-                    variant: VeayosButtonVariant.secondary,
-                    onPressed: (_saving || widget.isOffline)
-                        ? null
-                        : () => _runAccessAction(
-                            action: 'billing',
-                            billingStatus: _billingStatus,
-                          ),
-                  ),
-                  VeayosButton(
-                    label: 'Suspend & Sign Out All Sessions',
-                    variant: VeayosButtonVariant.critical,
-                    onPressed: (_saving || widget.isOffline)
-                        ? null
-                        : () => _runAccessAction(
-                            action: 'suspend',
-                            billingStatus: 'Suspended',
-                          ),
-                  ),
-                  VeayosButton(
-                    label: 'Reactivate',
-                    onPressed: (_saving || widget.isOffline)
-                        ? null
-                        : () => _runAccessAction(
-                            action: 'reactivate',
-                            billingStatus: 'Paid',
-                          ),
+                  Wrap(
+                    spacing: VeayosSpace.s2,
+                    runSpacing: VeayosSpace.s2,
+                    children: [
+                      VeayosButton(
+                        label: 'Save Billing Status',
+                        variant: VeayosButtonVariant.secondary,
+                        onPressed: (_saving || widget.isOffline)
+                            ? null
+                            : () => _runAccessAction(
+                                action: 'billing',
+                                billingStatus: _billingStatus,
+                              ),
+                      ),
+                      VeayosButton(
+                        label: 'Suspend & Sign Out All Sessions',
+                        variant: VeayosButtonVariant.critical,
+                        onPressed: (_saving || widget.isOffline)
+                            ? null
+                            : () => _runAccessAction(
+                                action: 'suspend',
+                                billingStatus: 'Suspended',
+                              ),
+                      ),
+                      VeayosButton(
+                        label: 'Reactivate',
+                        onPressed: (_saving || widget.isOffline)
+                            ? null
+                            : () => _runAccessAction(
+                                action: 'reactivate',
+                                billingStatus: 'Paid',
+                              ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              if (ws != null) ...[
-                const SizedBox(height: VeayosSpace.s3),
-                Wrap(
-                  spacing: VeayosSpace.s2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      'Queue Ownership Mode:',
-                      style: VeayosTypography.caption.copyWith(
-                        color: c.textSecondary,
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Reception-led'),
-                      selected: ws.queueOwnershipMode != 'DoctorLed',
-                      onSelected: (_saving || widget.isOffline)
-                          ? null
-                          : (_) async {
-                              setState(() => _saving = true);
-                              try {
-                                await ref
-                                    .read(onboardingRepositoryProvider)
-                                    .setClinicQueueMode(
-                                      'ReceptionLed',
-                                      clinicId: ws.clinicId,
-                                    );
-                                await widget.onChanged();
-                              } catch (e) {
-                                if (mounted) {
-                                  setState(() => _errorMessage = e.toString());
-                                }
-                              } finally {
-                                if (mounted) setState(() => _saving = false);
-                              }
-                            },
-                    ),
-                    ChoiceChip(
-                      label: const Text('Doctor-led'),
-                      selected: ws.queueOwnershipMode == 'DoctorLed',
-                      onSelected: (_saving || widget.isOffline)
-                          ? null
-                          : (_) async {
-                              setState(() => _saving = true);
-                              try {
-                                await ref
-                                    .read(onboardingRepositoryProvider)
-                                    .setClinicQueueMode(
-                                      'DoctorLed',
-                                      clinicId: ws.clinicId,
-                                    );
-                                await widget.onChanged();
-                              } catch (e) {
-                                if (mounted) {
-                                  setState(() => _errorMessage = e.toString());
-                                }
-                              } finally {
-                                if (mounted) setState(() => _saving = false);
-                              }
-                            },
-                    ),
-                  ],
-                ),
-              ],
               if (ws?.suspensionReason != null &&
                   ws!.suspensionReason!.isNotEmpty) ...[
                 const SizedBox(height: VeayosSpace.s2),

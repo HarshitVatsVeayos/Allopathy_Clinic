@@ -8,6 +8,7 @@ import 'package:allopathy_veayos/features/admin/data/admin_repository.dart';
 import 'package:allopathy_veayos/features/admin/data/onboarding_repository.dart';
 import 'package:allopathy_veayos/features/admin/domain/admin_models.dart';
 import 'package:allopathy_veayos/features/admin/domain/onboarding_models.dart';
+import 'package:allopathy_veayos/features/admin/presentation/platform_onboard_panel.dart';
 import 'package:allopathy_veayos/features/auth/data/auth_repository.dart';
 import 'package:allopathy_veayos/features/auth/domain/auth_models.dart';
 import 'package:allopathy_veayos/features/auth/presentation/login_screen.dart';
@@ -885,6 +886,82 @@ void main() {
       expect(find.text('Record Payment'), findsOneWidget);
       expect(find.text('Receipt PDF'), findsOneWidget);
       expect(find.text('Open Print Rx'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'PlatformOnboardPanel renders aligned full-width workspaces and filters Live vs Synth test clinics',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1440, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      const workspaces = [
+        ProvisionedWorkspaceModel(
+          clinicId: 'D-0010',
+          clinicName: 'Sunil Labs',
+          doctorStaffId: 'st-10',
+          doctorName: 'Dr Sunil',
+          doctorEmail: 'sunil@clinic.in',
+          doctorRegNumber: 'HR-10',
+          doctorQualification: 'MBBS',
+          phone: '9800000001',
+          address: 'Rohtak',
+          module: 'Allopathy',
+          billingStatus: 'Paid',
+          isActive: true,
+          cognitoStatus: 'CONFIRMED',
+        ),
+        ProvisionedWorkspaceModel(
+          clinicId: 'D-0014',
+          clinicName: 'Beta Synth Clinic',
+          doctorStaffId: 'st-14',
+          doctorName: 'Dr Synth',
+          doctorEmail: 'synth@veayos-synth.test',
+          doctorRegNumber: 'DL-14',
+          doctorQualification: 'MBBS',
+          phone: '9800000002',
+          address: 'Test',
+          module: 'Allopathy',
+          billingStatus: 'Suspended',
+          isActive: false,
+          cognitoStatus: 'FORCE_CHANGE_PASSWORD',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            onboardingRepositoryProvider.overrideWithValue(_C5OnboardingRepo()),
+          ],
+          child: MaterialApp(
+            theme: VeayosTheme.light(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: PlatformOnboardPanel(
+                  workspaces: workspaces,
+                  initialSuggestedClinicId: 'D-0015',
+                  isOffline: false,
+                  onChanged: () async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('PROVISIONED WORKSPACES (2 OF 2)'), findsOneWidget);
+      expect(find.text('Beta Synth Clinic · Dr Synth'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Live clinics'));
+      await tester.tap(find.text('Live clinics'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('PROVISIONED WORKSPACES (1 OF 2)'), findsOneWidget);
+      expect(find.text('Sunil Labs · Dr Sunil'), findsOneWidget);
+      expect(find.text('Beta Synth Clinic · Dr Synth'), findsNothing);
     },
   );
 }

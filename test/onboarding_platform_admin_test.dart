@@ -554,6 +554,7 @@ void main() {
       expect(find.text('Rao Care Clinic · Dr. Ananya Rao'), findsOneWidget);
       expect(find.text('Resend invitation'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Resend invitation'));
       await tester.tap(find.text('Resend invitation'));
       await tester.pumpAndSettle();
       expect(onbRepo.resendCalls, 1);
