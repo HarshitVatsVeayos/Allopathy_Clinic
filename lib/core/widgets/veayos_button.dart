@@ -117,9 +117,15 @@ class VeayosButton extends StatelessWidget {
                   Icon(icon, size: VeayosSize.iconSm, color: fg),
                   const SizedBox(width: VeayosSpace.s2),
                 ],
-                Text(
-                  label,
-                  style: VeayosTypography.bodyDefaultStrong.copyWith(color: fg),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: VeayosTypography.bodyDefaultStrong.copyWith(
+                      color: fg,
+                    ),
+                  ),
                 ),
                 if (shortcutHint != null) ...[
                   const SizedBox(width: VeayosSpace.s2),

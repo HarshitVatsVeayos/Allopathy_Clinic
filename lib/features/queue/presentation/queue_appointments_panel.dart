@@ -66,63 +66,105 @@ class QueueAppointmentsPanel extends StatelessWidget {
         child: Column(
           children: [
             for (final a in appointments)
-              ListTile(
-                leading: VeayosChip(
-                  label: a.status,
-                  tone: _statusTone(a.status),
-                ),
-                title: Text(
-                  patientMap[a.patientId]?.name ?? a.patientId,
-                  style: VeayosTypography.bodySmall.copyWith(
-                    color: c.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  '${a.scheduledAt} · ${a.reason ?? 'Consultation'}',
-                  style: VeayosTypography.caption.copyWith(
-                    color: c.textSecondary,
-                  ),
-                ),
-                trailing: a.status == 'Scheduled'
-                    ? Wrap(
-                        spacing: VeayosSpace.s1,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: VeayosSpace.s2),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final info = Row(
+                      children: [
+                        VeayosChip(
+                          label: a.status,
+                          tone: _statusTone(a.status),
+                        ),
+                        const SizedBox(width: VeayosSpace.s3),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                patientMap[a.patientId]?.name ?? a.patientId,
+                                style: VeayosTypography.bodySmall.copyWith(
+                                  color: c.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                '${a.scheduledAt} · ${a.reason ?? 'Consultation'}',
+                                style: VeayosTypography.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                    final actions = a.status == 'Scheduled'
+                        ? Wrap(
+                            spacing: VeayosSpace.s1,
+                            runSpacing: VeayosSpace.s1,
+                            children: [
+                              VeayosButton(
+                                label: 'Check In',
+                                size: VeayosButtonSize.sm,
+                                onPressed: isOffline
+                                    ? null
+                                    : () => onCheckIn(a),
+                              ),
+                              VeayosButton(
+                                label: 'Reschedule',
+                                size: VeayosButtonSize.sm,
+                                variant: VeayosButtonVariant.secondary,
+                                onPressed: isOffline
+                                    ? null
+                                    : () => showDialog<void>(
+                                        context: context,
+                                        builder: (_) => _RescheduleDialog(
+                                          appt: a,
+                                          onSave: onReschedule,
+                                        ),
+                                      ),
+                              ),
+                              VeayosButton(
+                                label: 'Cancel',
+                                size: VeayosButtonSize.sm,
+                                variant: VeayosButtonVariant.ghost,
+                                onPressed: isOffline
+                                    ? null
+                                    : () => showDialog<void>(
+                                        context: context,
+                                        builder: (_) => _CancelDialog(
+                                          appt: a,
+                                          onCancel: onCancel,
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          )
+                        : null;
+                    if (constraints.maxWidth < 600) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          VeayosButton(
-                            label: 'Check In',
-                            size: VeayosButtonSize.sm,
-                            onPressed: isOffline ? null : () => onCheckIn(a),
-                          ),
-                          VeayosButton(
-                            label: 'Reschedule',
-                            size: VeayosButtonSize.sm,
-                            variant: VeayosButtonVariant.secondary,
-                            onPressed: isOffline
-                                ? null
-                                : () => showDialog<void>(
-                                    context: context,
-                                    builder: (_) => _RescheduleDialog(
-                                      appt: a,
-                                      onSave: onReschedule,
-                                    ),
-                                  ),
-                          ),
-                          VeayosButton(
-                            label: 'Cancel',
-                            size: VeayosButtonSize.sm,
-                            variant: VeayosButtonVariant.ghost,
-                            onPressed: isOffline
-                                ? null
-                                : () => showDialog<void>(
-                                    context: context,
-                                    builder: (_) => _CancelDialog(
-                                      appt: a,
-                                      onCancel: onCancel,
-                                    ),
-                                  ),
-                          ),
+                          info,
+                          if (actions != null) ...[
+                            const SizedBox(height: VeayosSpace.s2),
+                            actions,
+                          ],
                         ],
-                      )
-                    : null,
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: info),
+                        if (actions != null) ...[
+                          const SizedBox(width: VeayosSpace.s2),
+                          actions,
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ),
           ],
         ),

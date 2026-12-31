@@ -138,32 +138,29 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pageTitle,
-                        style: VeayosTypography.headingH2.copyWith(
-                          color: c.textPrimary,
-                        ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final titleBlock = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pageTitle,
+                      style: VeayosTypography.headingH2.copyWith(
+                        color: c.textPrimary,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        pageSubtitle,
-                        style: VeayosTypography.bodySmall.copyWith(
-                          color: c.textSecondary,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pageSubtitle,
+                      style: VeayosTypography.bodySmall.copyWith(
+                        color: c.textSecondary,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: VeayosSpace.s3),
-                Wrap(
+                    ),
+                  ],
+                );
+                final rightActions = Wrap(
                   spacing: VeayosSpace.s2,
+                  runSpacing: VeayosSpace.s2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     const VeayosChip(
@@ -178,8 +175,26 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
                       onPressed: isOffline ? null : _load,
                     ),
                   ],
-                ),
-              ],
+                );
+                if (constraints.maxWidth < 560) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      titleBlock,
+                      const SizedBox(height: VeayosSpace.s3),
+                      rightActions,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: titleBlock),
+                    const SizedBox(width: VeayosSpace.s3),
+                    rightActions,
+                  ],
+                );
+              },
             ),
             if (isNarrow) ...[
               const SizedBox(height: VeayosSpace.s3),

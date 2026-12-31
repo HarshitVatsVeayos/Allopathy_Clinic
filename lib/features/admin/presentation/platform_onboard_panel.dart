@@ -463,24 +463,26 @@ class _PlatformOnboardPanelState extends ConsumerState<PlatformOnboardPanel> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Pharmacy & Inventory Add-on',
-                              style: VeayosTypography.label.copyWith(
-                                color: c.textPrimary,
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Pharmacy & Inventory Add-on',
+                                style: VeayosTypography.label.copyWith(
+                                  color: c.textPrimary,
+                                ),
                               ),
-                            ),
-                            Text(
-                              _inventoryEnabled
-                                  ? 'Paid add-on ON (Stock, Purchases & Pharmacist unlocked)'
-                                  : 'Standard OPD plan (No Pharmacy tab)',
-                              style: VeayosTypography.caption.copyWith(
-                                color: c.textSecondary,
+                              Text(
+                                _inventoryEnabled
+                                    ? 'Paid add-on ON (Stock, Purchases & Pharmacist unlocked)'
+                                    : 'Standard OPD plan (No Pharmacy tab)',
+                                style: VeayosTypography.caption.copyWith(
+                                  color: c.textSecondary,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(width: VeayosSpace.s2),
                         Switch(

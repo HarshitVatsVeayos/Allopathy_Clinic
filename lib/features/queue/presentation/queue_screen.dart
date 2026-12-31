@@ -297,66 +297,91 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                 : Column(
                     children: [
                       for (final q in items) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: VeayosTokenCard(
-                                tokenNumber: q.tokenNumber,
-                                patientName:
-                                    patientMap[q.patientId]?.name ??
-                                    q.patientId,
-                                uhid: patientMap[q.patientId]?.uhid ?? '—',
-                                status: q.tokenStatus,
-                                subtitle: 'IST ${q.queueDate}',
-                              ),
-                            ),
-                            const SizedBox(width: VeayosSpace.s2),
-                            if (q.status == 'Waiting') ...[
-                              if (role == ClinicRole.doctor)
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final card = VeayosTokenCard(
+                              tokenNumber: q.tokenNumber,
+                              patientName:
+                                  patientMap[q.patientId]?.name ?? q.patientId,
+                              uhid: patientMap[q.patientId]?.uhid ?? '—',
+                              status: q.tokenStatus,
+                              subtitle: 'IST ${q.queueDate}',
+                            );
+                            final actions = <Widget>[
+                              if (q.status == 'Waiting') ...[
+                                if (role == ClinicRole.doctor)
+                                  VeayosButton(
+                                    label: 'Start consultation',
+                                    size: VeayosButtonSize.sm,
+                                    onPressed: () =>
+                                        _startConsultation(q.id, q.patientId),
+                                  )
+                                else
+                                  VeayosButton(
+                                    label: 'In Consult',
+                                    size: VeayosButtonSize.sm,
+                                    variant: VeayosButtonVariant.secondary,
+                                    onPressed: () =>
+                                        _updateStatus(q.id, 'InConsult'),
+                                  ),
                                 VeayosButton(
-                                  label: 'Start consultation',
+                                  label: 'No-Show',
                                   size: VeayosButtonSize.sm,
+                                  variant: VeayosButtonVariant.ghost,
                                   onPressed: () =>
-                                      _startConsultation(q.id, q.patientId),
-                                )
-                              else
+                                      _updateStatus(q.id, 'NoShow'),
+                                ),
+                              ],
+                              if (q.status == 'InConsult') ...[
+                                if (role == ClinicRole.doctor)
+                                  VeayosButton(
+                                    label: 'Open Consult',
+                                    size: VeayosButtonSize.sm,
+                                    onPressed: () {
+                                      final router = GoRouter.maybeOf(context);
+                                      if (router != null) {
+                                        router.go('/consult/${q.patientId}');
+                                      }
+                                    },
+                                  ),
                                 VeayosButton(
-                                  label: 'In Consult',
+                                  label: 'Done',
                                   size: VeayosButtonSize.sm,
                                   variant: VeayosButtonVariant.secondary,
-                                  onPressed: () =>
-                                      _updateStatus(q.id, 'InConsult'),
+                                  onPressed: () => _updateStatus(q.id, 'Done'),
                                 ),
-                              const SizedBox(width: VeayosSpace.s1),
-                              VeayosButton(
-                                label: 'No-Show',
-                                size: VeayosButtonSize.sm,
-                                variant: VeayosButtonVariant.ghost,
-                                onPressed: () => _updateStatus(q.id, 'NoShow'),
-                              ),
-                            ],
-                            if (q.status == 'InConsult') ...[
-                              if (role == ClinicRole.doctor) ...[
-                                VeayosButton(
-                                  label: 'Open Consult',
-                                  size: VeayosButtonSize.sm,
-                                  onPressed: () {
-                                    final router = GoRouter.maybeOf(context);
-                                    if (router != null) {
-                                      router.go('/consult/${q.patientId}');
-                                    }
-                                  },
-                                ),
-                                const SizedBox(width: VeayosSpace.s1),
                               ],
-                              VeayosButton(
-                                label: 'Done',
-                                size: VeayosButtonSize.sm,
-                                variant: VeayosButtonVariant.secondary,
-                                onPressed: () => _updateStatus(q.id, 'Done'),
-                              ),
-                            ],
-                          ],
+                            ];
+                            if (constraints.maxWidth < 600) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  card,
+                                  if (actions.isNotEmpty) ...[
+                                    const SizedBox(height: VeayosSpace.s2),
+                                    Wrap(
+                                      spacing: VeayosSpace.s2,
+                                      runSpacing: VeayosSpace.s2,
+                                      children: actions,
+                                    ),
+                                  ],
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: card),
+                                if (actions.isNotEmpty) ...[
+                                  const SizedBox(width: VeayosSpace.s2),
+                                  Wrap(
+                                    spacing: VeayosSpace.s1,
+                                    runSpacing: VeayosSpace.s1,
+                                    children: actions,
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: VeayosSpace.s2),
                       ],
