@@ -553,10 +553,11 @@ class _RegulatoryPermitsScreenState
                     ),
                   ),
                   SizedBox(
-                    width: 170,
-                    child: VeayosField(
+                    width: 195,
+                    child: VeayosDateField(
                       label: 'Expiry (YYYY-MM-DD)',
                       hint: '2028-12-31',
+                      allowClear: true,
                       controller: _expCtrl,
                     ),
                   ),

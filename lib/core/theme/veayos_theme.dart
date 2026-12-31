@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import 'veayos_colors.dart';
+import 'veayos_tokens.dart';
 import 'veayos_typography.dart';
 
 /// Builds Material [ThemeData] configured with VEAYOS light and dark tokens.
@@ -34,6 +35,29 @@ abstract final class VeayosTheme {
       ),
       dividerColor: colors.borderDefault,
       cardColor: colors.surfaceDefault,
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: colors.surfaceDefault,
+        surfaceTintColor: Colors.transparent,
+        headerBackgroundColor: colors.surfaceBrand,
+        headerForegroundColor: colors.textOnBrand,
+        todayBorder: BorderSide(color: colors.actionPrimary, width: 1.5),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(VeayosRadius.xl),
+          side: BorderSide(color: colors.borderDefault),
+        ),
+        dayShape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(VeayosRadius.md),
+          ),
+        ),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: colors.surfaceDefault,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(VeayosRadius.xl),
+          side: BorderSide(color: colors.borderDefault),
+        ),
+      ),
       textTheme: TextTheme(
         displaySmall: VeayosTypography.displayH1.copyWith(
           color: colors.textPrimary,

@@ -377,8 +377,8 @@ class _PharmacyInventoryPanelState extends State<PharmacyInventoryPanel> {
                       ),
                     ),
                     SizedBox(
-                      width: 135,
-                      child: VeayosField(
+                      width: 170,
+                      child: VeayosDateField(
                         label: 'Expiry (YYYY-MM-DD)',
                         controller: _expiryCtrl,
                       ),

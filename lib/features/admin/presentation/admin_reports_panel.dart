@@ -155,20 +155,20 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                       ),
                     ),
                   SizedBox(
-                    width: 140,
-                    child: VeayosField(
+                    width: 175,
+                    child: VeayosDateField(
                       label: 'From (IST)',
                       hint: 'YYYY-MM-DD',
-                      isNumeric: true,
+                      allowClear: true,
                       controller: _fromCtrl,
                     ),
                   ),
                   SizedBox(
-                    width: 140,
-                    child: VeayosField(
+                    width: 175,
+                    child: VeayosDateField(
                       label: 'To (IST)',
                       hint: 'YYYY-MM-DD',
-                      isNumeric: true,
+                      allowClear: true,
                       controller: _toCtrl,
                     ),
                   ),

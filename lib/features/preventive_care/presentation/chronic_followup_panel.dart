@@ -254,11 +254,11 @@ class _ChronicFollowUpPanelState extends State<ChronicFollowUpPanel> {
                     ),
                   ),
                   SizedBox(
-                    width: 155,
-                    child: VeayosField(
+                    width: 185,
+                    child: VeayosDateField(
                       label: 'Next Review Date',
                       hint: 'YYYY-MM-DD',
-                      isNumeric: true,
+                      allowClear: true,
                       controller: _nextDateCtrl,
                     ),
                   ),

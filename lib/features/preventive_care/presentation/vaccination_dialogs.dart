@@ -300,15 +300,14 @@ class _PatientVaxDialogState extends State<_PatientVaxDialog> {
                   onChanged: (v) => setState(() => _scheduleId = v ?? ''),
                 ),
               const SizedBox(height: VeayosSpace.s2),
-              VeayosField(
+              VeayosDateField(
                 label: 'Due Date (YYYY-MM-DD)',
-                isNumeric: true,
                 controller: _dueCtrl,
               ),
               const SizedBox(height: VeayosSpace.s2),
-              VeayosField(
+              VeayosDateField(
                 label: 'Given Date (Optional YYYY-MM-DD)',
-                isNumeric: true,
+                allowClear: true,
                 controller: _givenCtrl,
               ),
               const SizedBox(height: VeayosSpace.s2),

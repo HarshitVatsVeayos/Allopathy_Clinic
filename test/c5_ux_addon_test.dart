@@ -4,6 +4,7 @@
 import 'package:allopathy_veayos/core/network/connectivity_provider.dart';
 import 'package:allopathy_veayos/core/theme/veayos_theme.dart';
 import 'package:allopathy_veayos/core/widgets/veayos_connection_bar.dart';
+import 'package:allopathy_veayos/core/widgets/veayos_date_field.dart';
 import 'package:allopathy_veayos/features/admin/data/admin_repository.dart';
 import 'package:allopathy_veayos/features/admin/data/onboarding_repository.dart';
 import 'package:allopathy_veayos/features/admin/domain/admin_models.dart';
@@ -962,6 +963,50 @@ void main() {
       expect(find.text('PROVISIONED WORKSPACES (1 OF 2)'), findsOneWidget);
       expect(find.text('Sunil Labs · Dr Sunil'), findsOneWidget);
       expect(find.text('Beta Synth Clinic · Dr Synth'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'VeayosDateField opens themed Calendar picker, writes YYYY-MM-DD, and clears cleanly',
+    (WidgetTester tester) async {
+      final ctrl = TextEditingController(text: '2026-12-10');
+      addTearDown(ctrl.dispose);
+      String pickedValue = '';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: VeayosTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: VeayosDateField(
+                  label: 'Follow-up Date',
+                  controller: ctrl,
+                  allowClear: true,
+                  onChanged: (v) => pickedValue = v,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('15'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(ctrl.text, '2026-12-15');
+      expect(pickedValue, '2026-12-15');
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(ctrl.text, '');
+      expect(pickedValue, '');
     },
   );
 }

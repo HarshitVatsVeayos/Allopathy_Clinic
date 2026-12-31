@@ -391,12 +391,13 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                       : () => _issueToken(),
                 ),
                 SizedBox(
-                  width: 190,
-                  child: VeayosField(
+                  width: 235,
+                  child: VeayosDateField(
                     label: 'Slot (ISO)',
+                    hint: 'YYYY-MM-DDTHH:MM:00Z',
                     value: _apptDate,
-                    isNumeric: true,
-                    onChanged: (v) => _apptDate = v,
+                    includeTime: true,
+                    onChanged: (v) => setState(() => _apptDate = v),
                   ),
                 ),
                 SizedBox(

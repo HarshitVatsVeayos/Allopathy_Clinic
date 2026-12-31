@@ -173,7 +173,12 @@ class _RescheduleDialogState extends State<_RescheduleDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            VeayosField(label: 'New Slot (ISO)', controller: _slotCtrl),
+            VeayosDateField(
+              label: 'New Slot (ISO)',
+              hint: 'YYYY-MM-DDTHH:MM:00Z',
+              includeTime: true,
+              controller: _slotCtrl,
+            ),
             const SizedBox(height: VeayosSpace.s3),
             VeayosField(
               label: 'Reason (Optional)',

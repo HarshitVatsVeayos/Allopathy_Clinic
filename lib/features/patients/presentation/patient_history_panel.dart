@@ -234,11 +234,12 @@ class _PatientHistoryPanelState extends State<PatientHistoryPanel> {
                       ),
                     ),
                     SizedBox(
-                      width: 100,
-                      child: VeayosField(
+                      width: 155,
+                      child: VeayosDateField(
                         label: 'Year/Date',
-                        hint: '2021',
-                        isNumeric: true,
+                        hint: '2021 or Date',
+                        value: _pastYear,
+                        allowClear: true,
                         onChanged: (v) => _pastYear = v,
                       ),
                     ),

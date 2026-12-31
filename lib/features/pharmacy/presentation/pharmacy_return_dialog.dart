@@ -218,10 +218,9 @@ class _PurchaseReturnDialogState extends State<_PurchaseReturnDialog> {
                   ),
                   const SizedBox(width: VeayosSpace.s2),
                   SizedBox(
-                    width: 130,
-                    child: VeayosField(
+                    width: 165,
+                    child: VeayosDateField(
                       label: 'Return Date',
-                      isNumeric: true,
                       controller: _dateCtrl,
                     ),
                   ),

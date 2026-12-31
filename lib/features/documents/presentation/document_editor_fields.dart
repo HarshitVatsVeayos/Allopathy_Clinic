@@ -52,23 +52,21 @@ class DocumentTypeSpecificFields extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: _cap(165),
-            child: TextFormField(
+            width: _cap(190),
+            child: VeayosDateField(
+              label: 'Unfit From (YYYY-MM-DD)',
               controller: unfitFromCtrl,
               readOnly: readOnly,
-              decoration: const InputDecoration(
-                labelText: 'Unfit From (YYYY-MM-DD)',
-              ),
+              allowClear: true,
             ),
           ),
           SizedBox(
-            width: _cap(165),
-            child: TextFormField(
+            width: _cap(190),
+            child: VeayosDateField(
+              label: 'Unfit To (YYYY-MM-DD)',
               controller: unfitToCtrl,
               readOnly: readOnly,
-              decoration: const InputDecoration(
-                labelText: 'Unfit To (YYYY-MM-DD)',
-              ),
+              allowClear: true,
             ),
           ),
         ],
@@ -76,11 +74,12 @@ class DocumentTypeSpecificFields extends StatelessWidget {
     }
     if (docType == ClinicalDocType.fitnessCertificate) {
       return SizedBox(
-        width: _cap(220),
-        child: TextFormField(
+        width: _cap(225),
+        child: VeayosDateField(
+          label: 'Fit From (YYYY-MM-DD)',
           controller: fitFromCtrl,
           readOnly: readOnly,
-          decoration: const InputDecoration(labelText: 'Fit From (YYYY-MM-DD)'),
+          allowClear: true,
         ),
       );
     }

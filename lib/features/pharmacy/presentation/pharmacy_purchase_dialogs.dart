@@ -209,10 +209,9 @@ class _PurchaseEntryDialogState extends State<_PurchaseEntryDialog> {
                   ),
                   const SizedBox(width: VeayosSpace.s2),
                   SizedBox(
-                    width: 140,
-                    child: VeayosField(
+                    width: 170,
+                    child: VeayosDateField(
                       label: 'Invoice Date',
-                      isNumeric: true,
                       controller: _dateCtrl,
                     ),
                   ),
@@ -254,10 +253,9 @@ class _PurchaseEntryDialogState extends State<_PurchaseEntryDialog> {
                     ),
                   ),
                   SizedBox(
-                    width: 120,
-                    child: VeayosField(
+                    width: 165,
+                    child: VeayosDateField(
                       label: 'Expiry',
-                      isNumeric: true,
                       controller: _expCtrl,
                     ),
                   ),

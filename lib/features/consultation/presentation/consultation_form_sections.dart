@@ -545,13 +545,12 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 SizedBox(
-                  width: 190,
-                  child: VeayosField(
+                  width: 210,
+                  child: VeayosDateField(
                     key: ValueKey('followup-${d.patientId}-$_followUpRev'),
                     label: 'Follow-up date',
                     value: d.followUpDate,
-                    hint: 'YYYY-MM-DD',
-                    isNumeric: true,
+                    allowClear: true,
                     onChanged: (v) =>
                         widget.onDraftChanged(d.copyWith(followUpDate: v)),
                   ),
