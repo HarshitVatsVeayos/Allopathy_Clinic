@@ -68,8 +68,21 @@ abstract class OnboardingRepository {
     String dashboardLayout,
   );
 
-  /// Toggles clinic queue ownership mode (`ReceptionLed` or `DoctorLed`, Doctor only).
-  Future<String> setClinicQueueMode(String queueOwnershipMode);
+  /// Toggles clinic queue ownership mode (`ReceptionLed` or `DoctorLed`, Doctor or PlatformAdmin only).
+  Future<String> setClinicQueueMode(
+    String queueOwnershipMode, {
+    String? clinicId,
+  });
+
+  /// Lists finalised non-superseded prescriptions and signed clinical documents for printing.
+  Future<PrintableFinalisedBundleModel> listPrintableFinalisedItems();
+
+  /// Records a finalised print audit event on the server (blocks Draft/Superseded).
+  Future<void> recordPrintAuditEvent({
+    required String resourceType,
+    required String resourceId,
+    String? actionDetail,
+  });
 }
 
 /// Amplify AppSync implementation of [OnboardingRepository].
@@ -265,16 +278,52 @@ class AmplifyOnboardingRepository implements OnboardingRepository {
   }
 
   @override
-  Future<String> setClinicQueueMode(String queueOwnershipMode) async {
+  Future<String> setClinicQueueMode(
+    String queueOwnershipMode, {
+    String? clinicId,
+  }) async {
     final data = await _amplify.executeGraphQL(
       document:
-          r'mutation($m: String!) { setClinicQueueMode(queueOwnershipMode: $m) }',
+          r'mutation($m: String!, $c: String) { setClinicQueueMode(queueOwnershipMode: $m, clinicId: $c) }',
       fieldName: 'setClinicQueueMode',
-      variables: {'m': queueOwnershipMode},
+      variables: {
+        'm': queueOwnershipMode,
+        if (clinicId != null && clinicId.isNotEmpty) 'c': clinicId,
+      },
       isMutation: true,
     );
     final map = Map<String, dynamic>.from(data as Map);
     return map['queueOwnershipMode'] as String? ?? queueOwnershipMode;
+  }
+
+  @override
+  Future<PrintableFinalisedBundleModel> listPrintableFinalisedItems() async {
+    final data = await _amplify.executeGraphQL(
+      document: 'query { listPrintableFinalisedItems }',
+      fieldName: 'listPrintableFinalisedItems',
+    );
+    return PrintableFinalisedBundleModel.fromJson(
+      Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  @override
+  Future<void> recordPrintAuditEvent({
+    required String resourceType,
+    required String resourceId,
+    String? actionDetail,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($t: String!, $id: ID!, $d: String) { recordPrintAuditEvent(resourceType: $t, resourceId: $id, actionDetail: $d) }',
+      fieldName: 'recordPrintAuditEvent',
+      variables: {
+        't': resourceType,
+        'id': resourceId,
+        if (actionDetail != null && actionDetail.isNotEmpty) 'd': actionDetail,
+      },
+      isMutation: true,
+    );
   }
 }
 
@@ -301,3 +350,17 @@ final clinicPresetsProvider = FutureProvider<ClinicPresetsModel>((ref) async {
   }
   return ref.read(onboardingRepositoryProvider).getClinicPresets();
 });
+
+/// Loads finalised printable prescriptions & documents for Doctor and Receptionist.
+final printableFinalisedItemsProvider =
+    FutureProvider.autoDispose<PrintableFinalisedBundleModel>((ref) async {
+      final session = ref.watch(authControllerProvider).valueOrNull;
+      if (session == null ||
+          (session.role != ClinicRole.doctor &&
+              session.role != ClinicRole.receptionist)) {
+        return const PrintableFinalisedBundleModel();
+      }
+      return ref
+          .read(onboardingRepositoryProvider)
+          .listPrintableFinalisedItems();
+    });

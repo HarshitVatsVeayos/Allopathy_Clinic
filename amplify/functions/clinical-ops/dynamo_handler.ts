@@ -24,6 +24,7 @@ import { handleLabOperation } from './dynamo_lab.ts';
 import { handleLabImportOperation } from './dynamo_lab_import.ts';
 import { handleOnboardingOperation } from './dynamo_onboarding.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
+import { handlePrintOperation } from './dynamo_print.ts';
 import { handlePurchaseOperation } from './dynamo_purchases.ts';
 import { handleRecordOperation } from './dynamo_records.ts';
 import { handleReportsOperation } from './dynamo_reports.ts';
@@ -99,7 +100,10 @@ export async function handleDynamoMutation(
       field !== 'suggestClinicId' &&
       field !== 'listProvisionedWorkspaces' &&
       field !== 'getClinicPresets' &&
-      field !== 'getDoctorOnboardingState'
+      field !== 'getDoctorOnboardingState' &&
+      field !== 'setClinicQueueMode' &&
+      field !== 'listPrintableFinalisedItems' &&
+      field !== 'recordPrintAuditEvent'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -235,6 +239,9 @@ async function executeField(
     case 'completeDoctorWelcomeFlow':
     case 'setClinicQueueMode':
       return handleOnboardingOperation(caller, field, args);
+    case 'listPrintableFinalisedItems':
+    case 'recordPrintAuditEvent':
+      return handlePrintOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }

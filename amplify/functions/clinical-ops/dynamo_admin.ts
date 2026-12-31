@@ -10,6 +10,7 @@ import {
   AdminEnableUserCommand,
   AdminRemoveUserFromGroupCommand,
   AdminSetUserPasswordCommand,
+  AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -322,7 +323,7 @@ export async function handleAdminOperation(
       }
 
       const userPoolId = process.env.USER_POOL_ID;
-      const username = String(existing.email ?? '');
+      const username = String(existing.authUserId || existing.email || '');
       if (nextClinic !== existing.clinicId && userPoolId && username && p.syncCognito !== false) {
         // Why: custom:clinicId is marked mutable: false in Cognito and cannot be moved across clinics in place.
         throw new ValidationError('Clinic ID cannot be changed for an existing Cognito staff user.');
@@ -350,6 +351,11 @@ export async function handleAdminOperation(
             );
           }
           if (nextActive !== existing.isActive) {
+            if (!nextActive) {
+              await cognito.send(
+                new AdminUserGlobalSignOutCommand({ UserPoolId: userPoolId, Username: username }),
+              );
+            }
             await cognito.send(
               nextActive
                 ? new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username })

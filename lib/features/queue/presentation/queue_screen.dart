@@ -6,9 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
+import '../../../core/theme/veayos_theme.dart';
 import '../../../core/theme/veayos_tokens.dart';
+import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/admin_repository.dart';
 import '../../admin/data/onboarding_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
@@ -127,8 +130,30 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
   }
 
+  Future<void> _switchMode(String nextMode) async {
+    setState(() => _errorText = null);
+    try {
+      await ref.read(onboardingRepositoryProvider).setClinicQueueMode(nextMode);
+      ref.invalidate(doctorOnboardingStateProvider);
+      ref.invalidate(clinicSettingsProvider);
+    } catch (e) {
+      if (mounted) setState(() => _errorText = e.toString());
+    }
+  }
+
+  Future<void> _startConsultation(String queueId, String patientId) async {
+    await _updateStatus(queueId, 'InConsult');
+    if (mounted && _errorText == null) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        router.go('/consult/$patientId');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.veayosColors;
     final conn = ref.watch(connectivityProvider);
     final role =
         ref.watch(authControllerProvider).valueOrNull?.role ??
@@ -136,9 +161,22 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     final patients = ref.watch(patientListProvider).valueOrNull ?? [];
     final queueAsync = ref.watch(queueListProvider);
     final apptsAsync = ref.watch(appointmentListProvider);
-    final onboardingState = ref
-        .watch(doctorOnboardingStateProvider)
-        .valueOrNull;
+    final onboardingState = role == ClinicRole.doctor
+        ? ref.watch(doctorOnboardingStateProvider).valueOrNull
+        : null;
+    final clinicSettings = ref.watch(clinicSettingsProvider).valueOrNull;
+    final activeMode =
+        onboardingState?.queueOwnershipMode ??
+        clinicSettings?.queueOwnershipMode ??
+        'ReceptionLed';
+    final isDoctorLed = activeMode == 'DoctorLed';
+    final canToggleMode =
+        role == ClinicRole.doctor || role == ClinicRole.platformAdmin;
+    final istNow = DateTime.now().toUtc().add(
+      const Duration(hours: 5, minutes: 30),
+    );
+    final todayIst =
+        '${istNow.year.toString().padLeft(4, '0')}-${istNow.month.toString().padLeft(2, '0')}-${istNow.day.toString().padLeft(2, '0')}';
 
     final patientMap = {for (final p in patients) p.id: p};
     final items = (queueAsync.valueOrNull ?? []).where((q) {
@@ -161,7 +199,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(VeayosSpace.s5),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_errorText != null) ...[
             VeayosAlertBanner(
@@ -171,124 +209,99 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
-          if (role == ClinicRole.doctor && onboardingState != null) ...[
-            VeayosSectionCard(
-              title: 'Queue Mode & Layout (${onboardingState.clinicName})',
-              trailing: VeayosChip(
-                label: 'Layout: ${onboardingState.dashboardLayout}',
-                tone: VeayosChipTone.neutral,
+          // Header matching queue-01, queue-02, queue-03
+          Wrap(
+            spacing: VeayosSpace.s3,
+            runSpacing: VeayosSpace.s3,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Today's visit queue",
+                    style: VeayosTypography.headingH2.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: VeayosSpace.s2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '$todayIst (IST) · ${isDoctorLed ? 'Doctor-led' : 'Reception-led'} ownership',
+                        style: VeayosTypography.caption.copyWith(
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      if (onboardingState != null)
+                        VeayosChip(
+                          label: 'Layout: ${onboardingState.dashboardLayout}',
+                          tone: VeayosChipTone.neutral,
+                        ),
+                    ],
+                  ),
+                ],
               ),
-              child: Wrap(
-                spacing: VeayosSpace.s3,
+              Wrap(
+                spacing: VeayosSpace.s2,
                 runSpacing: VeayosSpace.s2,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  ChoiceChip(
-                    label: const Text('Reception-led'),
-                    selected: onboardingState.queueOwnershipMode != 'DoctorLed',
-                    onSelected: conn == VeayosConnectionState.offline
-                        ? null
-                        : (_) async {
-                            try {
-                              await ref
-                                  .read(onboardingRepositoryProvider)
-                                  .setClinicQueueMode('ReceptionLed');
-                              ref.invalidate(doctorOnboardingStateProvider);
-                            } catch (e) {
-                              if (mounted) {
-                                setState(() => _errorText = e.toString());
-                              }
-                            }
-                          },
-                  ),
-                  ChoiceChip(
-                    label: const Text('Doctor-led'),
-                    selected: onboardingState.queueOwnershipMode == 'DoctorLed',
-                    onSelected: conn == VeayosConnectionState.offline
-                        ? null
-                        : (_) async {
-                            try {
-                              await ref
-                                  .read(onboardingRepositoryProvider)
-                                  .setClinicQueueMode('DoctorLed');
-                              ref.invalidate(doctorOnboardingStateProvider);
-                            } catch (e) {
-                              if (mounted) {
-                                setState(() => _errorText = e.toString());
-                              }
-                            }
-                          },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: VeayosSpace.s3),
-          ],
-          if (role == ClinicRole.receptionist || role == ClinicRole.doctor) ...[
-            VeayosSectionCard(
-              title: 'Walk-in Token & Appointment Booking (Resets 00:00 IST)',
-              child: Wrap(
-                spacing: VeayosSpace.s3,
-                runSpacing: VeayosSpace.s3,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  DropdownButton<String>(
-                    value: _selectedPatientId.isEmpty
-                        ? null
-                        : _selectedPatientId,
-                    hint: const Text('Select patient'),
-                    items: [
-                      for (final p in patients)
-                        DropdownMenuItem(
-                          value: p.id,
-                          child: Text('${p.uhid} · ${p.name}'),
+                  Tooltip(
+                    message: canToggleMode
+                        ? "Switch queue ownership mode (preserves today's queue)"
+                        : 'Only Doctor or PlatformAdmin can change queue mode',
+                    child: Wrap(
+                      spacing: VeayosSpace.s1,
+                      children: [
+                        VeayosButton(
+                          label: !isDoctorLed
+                              ? '✓ Reception-led'
+                              : 'Reception-led',
+                          size: VeayosButtonSize.sm,
+                          variant: !isDoctorLed
+                              ? VeayosButtonVariant.primary
+                              : VeayosButtonVariant.secondary,
+                          onPressed:
+                              (canToggleMode &&
+                                  conn != VeayosConnectionState.offline)
+                              ? () => _switchMode('ReceptionLed')
+                              : null,
                         ),
-                    ],
-                    onChanged: (v) =>
-                        setState(() => _selectedPatientId = v ?? ''),
-                  ),
-                  VeayosButton(
-                    label: 'Walk-in Token',
-                    onPressed: conn == VeayosConnectionState.offline
-                        ? null
-                        : () => _issueToken(),
-                  ),
-                  SizedBox(
-                    width: 190,
-                    child: VeayosField(
-                      label: 'Slot (ISO)',
-                      value: _apptDate,
-                      isNumeric: true,
-                      onChanged: (v) => _apptDate = v,
+                        VeayosButton(
+                          label: isDoctorLed ? '✓ Doctor-led' : 'Doctor-led',
+                          size: VeayosButtonSize.sm,
+                          variant: isDoctorLed
+                              ? VeayosButtonVariant.primary
+                              : VeayosButtonVariant.secondary,
+                          onPressed:
+                              (canToggleMode &&
+                                  conn != VeayosConnectionState.offline)
+                              ? () => _switchMode('DoctorLed')
+                              : null,
+                        ),
+                      ],
                     ),
                   ),
-                  SizedBox(
-                    width: 170,
-                    child: VeayosField(
-                      label: 'Reason',
-                      hint: 'Fever / Review',
-                      onChanged: (v) => _apptReason = v,
-                    ),
-                  ),
-                  FilterChip(
-                    label: const Text('Follow-up'),
-                    selected: _isFollowUp,
-                    onSelected: (v) => setState(() => _isFollowUp = v),
-                  ),
                   VeayosButton(
-                    label: 'Book Appointment',
-                    variant: VeayosButtonVariant.secondary,
-                    onPressed: conn == VeayosConnectionState.offline
-                        ? null
-                        : _bookAppointment,
+                    label: '+ Add patient',
+                    size: VeayosButtonSize.sm,
+                    onPressed: () {
+                      final router = GoRouter.maybeOf(context);
+                      if (router != null) router.go('/patients');
+                    },
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: VeayosSpace.s4),
-          ],
+            ],
+          ),
+          const SizedBox(height: VeayosSpace.s4),
+          // Status filter + Live queue list (matches queue-01/02/03 empty & card states)
           VeayosSectionCard(
-            title: 'Live OPD Queue',
+            title: 'Live OPD Queue (${items.length})',
             trailing: Wrap(
               spacing: VeayosSpace.s2,
               children: [
@@ -306,70 +319,179 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                   ),
               ],
             ),
-            child: VeayosStateView(
-              isLoading: queueAsync.isLoading,
-              isEmpty: items.isEmpty,
-              connectionState: conn,
-              errorMessage: queueAsync.hasError
-                  ? queueAsync.error.toString()
-                  : null,
-              emptyTitle: 'Queue is empty',
-              emptyMessage: 'Issue a walk-in token or check in an appointment.',
-              onRetry: () => ref.invalidate(queueListProvider),
-              child: Column(
-                children: [
-                  for (final q in items) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: VeayosTokenCard(
-                            tokenNumber: q.tokenNumber,
-                            patientName:
-                                patientMap[q.patientId]?.name ?? q.patientId,
-                            uhid: patientMap[q.patientId]?.uhid ?? '—',
-                            status: q.tokenStatus,
-                            subtitle: q.queueDate,
+            child: queueAsync.hasError || queueAsync.isLoading
+                ? VeayosStateView(
+                    isLoading: queueAsync.isLoading,
+                    isEmpty: false,
+                    connectionState: conn,
+                    errorMessage: queueAsync.hasError
+                        ? queueAsync.error.toString()
+                        : null,
+                    emptyTitle: 'Queue unavailable',
+                    emptyMessage: "Retry to load today's IST queue.",
+                    onRetry: () => ref.invalidate(queueListProvider),
+                    child: const SizedBox.shrink(),
+                  )
+                : items.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: VeayosSpace.s6,
+                        horizontal: VeayosSpace.s4,
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.inbox_outlined,
+                            size: 32,
+                            color: c.textTertiary,
                           ),
-                        ),
-                        const SizedBox(width: VeayosSpace.s2),
-                        if (q.status == 'Waiting') ...[
-                          VeayosButton(
-                            label: 'In Consult',
-                            size: VeayosButtonSize.sm,
-                            variant: VeayosButtonVariant.secondary,
-                            onPressed: () => _updateStatus(q.id, 'InConsult'),
-                          ),
-                          const SizedBox(width: VeayosSpace.s1),
-                          VeayosButton(
-                            label: 'No-Show',
-                            size: VeayosButtonSize.sm,
-                            variant: VeayosButtonVariant.ghost,
-                            onPressed: () => _updateStatus(q.id, 'NoShow'),
-                          ),
-                        ],
-                        if (q.status == 'InConsult') ...[
-                          if (role == ClinicRole.doctor) ...[
-                            VeayosButton(
-                              label: 'Open Consult',
-                              size: VeayosButtonSize.sm,
-                              onPressed: () =>
-                                  context.go('/consult/${q.patientId}'),
+                          const SizedBox(height: VeayosSpace.s2),
+                          Text(
+                            "No patients in today's IST queue yet.",
+                            style: VeayosTypography.bodyDefault.copyWith(
+                              color: c.textPrimary,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(width: VeayosSpace.s1),
-                          ],
+                          ),
+                          const SizedBox(height: VeayosSpace.s3),
                           VeayosButton(
-                            label: 'Done',
-                            size: VeayosButtonSize.sm,
-                            variant: VeayosButtonVariant.secondary,
-                            onPressed: () => _updateStatus(q.id, 'Done'),
+                            label: 'Register a patient',
+                            onPressed: () {
+                              final router = GoRouter.maybeOf(context);
+                              if (router != null) router.go('/patients');
+                            },
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: VeayosSpace.s2),
+                  )
+                : Column(
+                    children: [
+                      for (final q in items) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: VeayosTokenCard(
+                                tokenNumber: q.tokenNumber,
+                                patientName:
+                                    patientMap[q.patientId]?.name ??
+                                    q.patientId,
+                                uhid: patientMap[q.patientId]?.uhid ?? '—',
+                                status: q.tokenStatus,
+                                subtitle: 'IST ${q.queueDate}',
+                              ),
+                            ),
+                            const SizedBox(width: VeayosSpace.s2),
+                            if (q.status == 'Waiting') ...[
+                              if (role == ClinicRole.doctor)
+                                VeayosButton(
+                                  label: 'Start consultation',
+                                  size: VeayosButtonSize.sm,
+                                  onPressed: () =>
+                                      _startConsultation(q.id, q.patientId),
+                                )
+                              else
+                                VeayosButton(
+                                  label: 'In Consult',
+                                  size: VeayosButtonSize.sm,
+                                  variant: VeayosButtonVariant.secondary,
+                                  onPressed: () =>
+                                      _updateStatus(q.id, 'InConsult'),
+                                ),
+                              const SizedBox(width: VeayosSpace.s1),
+                              VeayosButton(
+                                label: 'No-Show',
+                                size: VeayosButtonSize.sm,
+                                variant: VeayosButtonVariant.ghost,
+                                onPressed: () => _updateStatus(q.id, 'NoShow'),
+                              ),
+                            ],
+                            if (q.status == 'InConsult') ...[
+                              if (role == ClinicRole.doctor) ...[
+                                VeayosButton(
+                                  label: 'Open Consult',
+                                  size: VeayosButtonSize.sm,
+                                  onPressed: () {
+                                    final router = GoRouter.maybeOf(context);
+                                    if (router != null) {
+                                      router.go('/consult/${q.patientId}');
+                                    }
+                                  },
+                                ),
+                                const SizedBox(width: VeayosSpace.s1),
+                              ],
+                              VeayosButton(
+                                label: 'Done',
+                                size: VeayosButtonSize.sm,
+                                variant: VeayosButtonVariant.secondary,
+                                onPressed: () => _updateStatus(q.id, 'Done'),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: VeayosSpace.s2),
+                      ],
+                    ],
+                  ),
+          ),
+          const SizedBox(height: VeayosSpace.s4),
+          VeayosSectionCard(
+            title: 'Walk-in Token & Appointment Booking (Resets 00:00 IST)',
+            child: Wrap(
+              spacing: VeayosSpace.s3,
+              runSpacing: VeayosSpace.s3,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                DropdownButton<String>(
+                  value: _selectedPatientId.isEmpty ? null : _selectedPatientId,
+                  hint: const Text('Select patient'),
+                  items: [
+                    for (final p in patients)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text('${p.uhid} · ${p.name}'),
+                      ),
                   ],
-                ],
-              ),
+                  onChanged: (v) =>
+                      setState(() => _selectedPatientId = v ?? ''),
+                ),
+                VeayosButton(
+                  label: 'Walk-in Token',
+                  onPressed: conn == VeayosConnectionState.offline
+                      ? null
+                      : () => _issueToken(),
+                ),
+                SizedBox(
+                  width: 190,
+                  child: VeayosField(
+                    label: 'Slot (ISO)',
+                    value: _apptDate,
+                    isNumeric: true,
+                    onChanged: (v) => _apptDate = v,
+                  ),
+                ),
+                SizedBox(
+                  width: 170,
+                  child: VeayosField(
+                    label: 'Reason',
+                    hint: 'Fever / Review',
+                    onChanged: (v) => _apptReason = v,
+                  ),
+                ),
+                FilterChip(
+                  label: const Text('Follow-up'),
+                  selected: _isFollowUp,
+                  onSelected: (v) => setState(() => _isFollowUp = v),
+                ),
+                VeayosButton(
+                  label: 'Book Appointment',
+                  variant: VeayosButtonVariant.secondary,
+                  onPressed: conn == VeayosConnectionState.offline
+                      ? null
+                      : _bookAppointment,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: VeayosSpace.s4),

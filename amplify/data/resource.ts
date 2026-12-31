@@ -775,9 +775,29 @@ const schema = a
 
     setClinicQueueMode: a
       .mutation()
-      .arguments({ queueOwnershipMode: a.string().required() })
+      .arguments({
+        queueOwnershipMode: a.string().required(),
+        clinicId: a.string(),
+      })
       .returns(a.json())
-      .authorization((allow) => [allow.group('Doctor')])
+      .authorization((allow) => [allow.groups(['Doctor', 'PlatformAdmin'])])
+      .handler(sharedLambdaResolver),
+
+    listPrintableFinalisedItems: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
+      .handler(sharedLambdaResolver),
+
+    recordPrintAuditEvent: a
+      .mutation()
+      .arguments({
+        resourceType: a.string().required(),
+        resourceId: a.id().required(),
+        actionDetail: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
       .handler(sharedLambdaResolver),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);

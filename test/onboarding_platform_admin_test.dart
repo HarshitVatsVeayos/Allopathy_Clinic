@@ -206,10 +206,24 @@ class _FakeOnboardingRepo implements OnboardingRepository {
   }
 
   @override
-  Future<String> setClinicQueueMode(String queueOwnershipMode) async {
+  Future<String> setClinicQueueMode(
+    String queueOwnershipMode, {
+    String? clinicId,
+  }) async {
     doctorQueueMode = queueOwnershipMode;
     return queueOwnershipMode;
   }
+
+  @override
+  Future<PrintableFinalisedBundleModel> listPrintableFinalisedItems() async =>
+      const PrintableFinalisedBundleModel();
+
+  @override
+  Future<void> recordPrintAuditEvent({
+    required String resourceType,
+    required String resourceId,
+    String? actionDetail,
+  }) async {}
 }
 
 class _FakeAdminRepo implements AdminRepository {

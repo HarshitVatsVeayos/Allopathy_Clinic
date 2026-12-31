@@ -95,10 +95,13 @@ class AppShell extends ConsumerWidget {
           ? null
           : NavigationBar(
               backgroundColor: c.surfaceDefault,
-              selectedIndex: activeIndex < 0 ? 0 : activeIndex,
-              onDestinationSelected: (idx) => context.go(navItems[idx].route),
+              selectedIndex: activeIndex >= 0 && activeIndex < 5
+                  ? activeIndex
+                  : 0,
+              onDestinationSelected: (idx) =>
+                  context.go(navItems.take(5).elementAt(idx).route),
               destinations: [
-                for (final item in navItems)
+                for (final item in navItems.take(5))
                   NavigationDestination(
                     icon: Icon(item.icon),
                     label: item.label,
@@ -186,7 +189,27 @@ class AppShell extends ConsumerWidget {
     ClinicRole role,
   ) {
     final items = <({String route, String label, IconData icon})>[];
-    if (role == ClinicRole.receptionist || role == ClinicRole.doctor) {
+    if (role == ClinicRole.receptionist) {
+      return [
+        (route: '/queue', label: 'Queue', icon: Icons.format_list_numbered),
+        (route: '/patients', label: 'Patients', icon: Icons.people_outline),
+        (
+          route: '/records',
+          label: 'Records',
+          icon: Icons.folder_shared_outlined,
+        ),
+        (route: '/print-rx', label: 'Print Rx', icon: Icons.print_outlined),
+        (route: '/vitals', label: 'Vitals', icon: Icons.monitor_heart_outlined),
+        (
+          route: '/billing',
+          label: 'Billing',
+          icon: Icons.receipt_long_outlined,
+        ),
+        (route: '/lab', label: 'Lab slip', icon: Icons.biotech_outlined),
+        (route: '/preview', label: 'UI Kit', icon: Icons.palette_outlined),
+      ];
+    }
+    if (role == ClinicRole.doctor) {
       items.add((
         route: '/queue',
         label: 'Queue',
@@ -200,7 +223,7 @@ class AppShell extends ConsumerWidget {
         icon: Icons.people_outline,
       ));
     }
-    if (role == ClinicRole.doctor || role == ClinicRole.receptionist) {
+    if (role == ClinicRole.doctor) {
       items.add((
         route: '/vitals',
         label: 'Vitals',
@@ -214,7 +237,7 @@ class AppShell extends ConsumerWidget {
         icon: Icons.event_repeat_outlined,
       ));
     }
-    if (role == ClinicRole.doctor || role == ClinicRole.receptionist) {
+    if (role == ClinicRole.doctor) {
       items.add((route: '/lab', label: 'Lab', icon: Icons.biotech_outlined));
     }
     if (role == ClinicRole.pharmacist || role == ClinicRole.doctor) {
@@ -232,6 +255,16 @@ class AppShell extends ConsumerWidget {
       ));
     }
     if (role == ClinicRole.doctor) {
+      items.add((
+        route: '/records',
+        label: 'Records',
+        icon: Icons.folder_shared_outlined,
+      ));
+      items.add((
+        route: '/print-rx',
+        label: 'Print Rx',
+        icon: Icons.print_outlined,
+      ));
       items.add((
         route: '/documents',
         label: 'Docs',

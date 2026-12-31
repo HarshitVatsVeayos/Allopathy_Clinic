@@ -100,6 +100,53 @@ class PrintableRxDocument {
         : printedAtDate,
   );
 
+  /// Creates a [PrintableRxDocument] from a finalised server Rx summary (never includes private notes).
+  factory PrintableRxDocument.fromFinalisedSummary({
+    required String clinicName,
+    required String clinicAddress,
+    required String clinicPhone,
+    required String clinicTimings,
+    required String clinicLetterhead,
+    required String doctorName,
+    required String doctorRegNumber,
+    required String patientName,
+    required int patientAgeYears,
+    required String patientSex,
+    required String patientUhid,
+    required String patientPhone,
+    required String diagnosis,
+    required String icd10Code,
+    required String advice,
+    required String followUpDate,
+    required List<DraftRxLine> rxLines,
+    required RxInstructionLanguage language,
+    String printedAtDate = '',
+  }) => PrintableRxDocument._(
+    clinicName: clinicName,
+    clinicAddress: clinicAddress,
+    clinicPhone: clinicPhone,
+    clinicTimings: clinicTimings,
+    clinicLetterhead: clinicLetterhead,
+    doctorName: doctorName,
+    doctorRegNumber: doctorRegNumber,
+    patientName: patientName,
+    patientAgeSex: '${patientAgeYears}y / $patientSex',
+    patientUhid: patientUhid,
+    patientPhone: patientPhone,
+    visitVersion: 1,
+    visitStatus: 'Signed',
+    chiefComplaint: '',
+    diagnosis: diagnosis,
+    icd10Code: icd10Code,
+    advice: advice,
+    followUpDate: followUpDate,
+    rxLines: List<DraftRxLine>.unmodifiable(rxLines),
+    language: language,
+    printedAtDate: printedAtDate.isEmpty
+        ? DateTime.now().toIso8601String().substring(0, 10)
+        : printedAtDate,
+  );
+
   const PrintableRxDocument._({
     required this.clinicName,
     required this.clinicAddress,

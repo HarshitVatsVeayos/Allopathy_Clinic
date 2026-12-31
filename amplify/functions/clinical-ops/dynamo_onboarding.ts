@@ -27,7 +27,7 @@ import { buildAuditEntry, maskEmail, maskPhone } from './audit.ts';
 import { requirePlatformAdmin, requireRole } from './authz.ts';
 import type { CareDocClient } from './dynamo_chronic.ts';
 import { parseCodeNamePresetsCsv, parseMedicinesPresetsCsv } from './preset_csv.ts';
-import { type CallerContext, ValidationError } from './types.ts';
+import { type CallerContext, ForbiddenError, ValidationError } from './types.ts';
 
 export interface CognitoAdminClient {
   send(cmd: unknown): Promise<Record<string, unknown>>;
@@ -761,16 +761,32 @@ export async function handleOnboardingOperation(
     }
 
     case 'setClinicQueueMode': {
-      requireRole(caller, ['Doctor'], 'change clinic queue ownership mode');
+      requireRole(caller, ['Doctor', 'PlatformAdmin'], 'change clinic queue ownership mode');
       const mode = String(args.queueOwnershipMode ?? '').trim();
       if (mode !== 'ReceptionLed' && mode !== 'DoctorLed') {
         throw new ValidationError('queueOwnershipMode must be ReceptionLed or DoctorLed.');
+      }
+      const requestedClinicId =
+        typeof args.clinicId === 'string' && args.clinicId.trim()
+          ? args.clinicId.trim()
+          : '';
+      const targetClinicId =
+        caller.role === 'PlatformAdmin' ? requestedClinicId : caller.clinicId;
+      if (!targetClinicId) {
+        throw new ValidationError('PlatformAdmin must specify clinicId to update queue mode.');
+      }
+      if (
+        caller.role === 'Doctor' &&
+        requestedClinicId &&
+        requestedClinicId !== caller.clinicId
+      ) {
+        throw new ForbiddenError('Doctor cannot change queue mode for another clinic.');
       }
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_CLINIC'),
           FilterExpression: 'clinicId = :c',
-          ExpressionAttributeValues: { ':c': caller.clinicId },
+          ExpressionAttributeValues: { ':c': targetClinicId },
         }),
       );
       const clinic = (res.Items ?? [])[0];
@@ -783,7 +799,22 @@ export async function handleOnboardingOperation(
           ExpressionAttributeValues: { ':m': mode, ':u': now },
         }),
       );
-      return { clinicId: caller.clinicId, queueOwnershipMode: mode, updatedAt: now };
+      await doc.send(
+        new PutCommand({
+          TableName: tbl('TABLE_AUDIT_LOG'),
+          Item: buildAuditEntry({
+            id: randomUUID(),
+            caller,
+            action: 'QueueModeUpdated',
+            resourceType: 'Clinic',
+            resourceId: targetClinicId,
+            outcome: 'Allowed',
+            summary: `${caller.role} switched ${targetClinicId} queue mode -> ${mode} (queue preserved)`,
+            timestamp: now,
+          }),
+        }),
+      );
+      return { clinicId: targetClinicId, queueOwnershipMode: mode, updatedAt: now };
     }
 
     default:

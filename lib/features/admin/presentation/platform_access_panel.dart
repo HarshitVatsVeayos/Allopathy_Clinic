@@ -289,6 +289,69 @@ class _PlatformAccessPanelState extends ConsumerState<PlatformAccessPanel> {
                   ),
                 ],
               ),
+              if (ws != null) ...[
+                const SizedBox(height: VeayosSpace.s3),
+                Wrap(
+                  spacing: VeayosSpace.s2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Queue Ownership Mode:',
+                      style: VeayosTypography.caption.copyWith(
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Reception-led'),
+                      selected: ws.queueOwnershipMode != 'DoctorLed',
+                      onSelected: (_saving || widget.isOffline)
+                          ? null
+                          : (_) async {
+                              setState(() => _saving = true);
+                              try {
+                                await ref
+                                    .read(onboardingRepositoryProvider)
+                                    .setClinicQueueMode(
+                                      'ReceptionLed',
+                                      clinicId: ws.clinicId,
+                                    );
+                                await widget.onChanged();
+                              } catch (e) {
+                                if (mounted) {
+                                  setState(() => _errorMessage = e.toString());
+                                }
+                              } finally {
+                                if (mounted) setState(() => _saving = false);
+                              }
+                            },
+                    ),
+                    ChoiceChip(
+                      label: const Text('Doctor-led'),
+                      selected: ws.queueOwnershipMode == 'DoctorLed',
+                      onSelected: (_saving || widget.isOffline)
+                          ? null
+                          : (_) async {
+                              setState(() => _saving = true);
+                              try {
+                                await ref
+                                    .read(onboardingRepositoryProvider)
+                                    .setClinicQueueMode(
+                                      'DoctorLed',
+                                      clinicId: ws.clinicId,
+                                    );
+                                await widget.onChanged();
+                              } catch (e) {
+                                if (mounted) {
+                                  setState(() => _errorMessage = e.toString());
+                                }
+                              } finally {
+                                if (mounted) setState(() => _saving = false);
+                              }
+                            },
+                    ),
+                  ],
+                ),
+              ],
               if (ws?.suspensionReason != null &&
                   ws!.suspensionReason!.isNotEmpty) ...[
                 const SizedBox(height: VeayosSpace.s2),

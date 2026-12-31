@@ -13,8 +13,10 @@ import '../../features/auth/domain/auth_models.dart';
 import '../../features/auth/presentation/doctor_welcome_flow.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/billing/presentation/billing_screen.dart';
+import '../../features/billing/presentation/records_screen.dart';
 import '../../features/consultation/presentation/consultation_review_screen.dart';
 import '../../features/consultation/presentation/consultation_screen.dart';
+import '../../features/consultation/presentation/print_rx_screen.dart';
 import '../../features/documents/presentation/documents_screen.dart';
 import '../../features/lab/presentation/lab_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
@@ -112,6 +114,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc.startsWith('/documents') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
+      if ((loc.startsWith('/print-rx') || loc.startsWith('/records')) &&
+          session.role != ClinicRole.doctor &&
+          session.role != ClinicRole.receptionist) {
+        return _homeForRole(session.role);
+      }
       return null;
     },
     routes: [
@@ -148,6 +155,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(path: '/billing', builder: (_, __) => const BillingScreen()),
+          GoRoute(
+            path: '/records',
+            builder: (_, __) => const ReceptionRecordsScreen(),
+          ),
+          GoRoute(
+            path: '/print-rx',
+            builder: (context, state) => PrintRxScreen(
+              initialVisitId: state.uri.queryParameters['visitId'],
+            ),
+          ),
           GoRoute(
             path: '/pharmacy',
             builder: (_, __) => const PharmacyScreen(),

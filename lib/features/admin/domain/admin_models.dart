@@ -16,6 +16,7 @@ class ClinicSettingsModel {
     this.opdTimings,
     this.doctorName,
     this.doctorRegNumber,
+    this.queueOwnershipMode = 'ReceptionLed',
     this.isActive = true,
   });
 
@@ -34,6 +35,8 @@ class ClinicSettingsModel {
         opdTimings: json['opdTimings'] as String?,
         doctorName: json['doctorName'] as String?,
         doctorRegNumber: json['doctorRegNumber'] as String?,
+        queueOwnershipMode:
+            json['queueOwnershipMode'] as String? ?? 'ReceptionLed',
         isActive: json['isActive'] as bool? ?? true,
       );
 
@@ -48,6 +51,7 @@ class ClinicSettingsModel {
   final String? opdTimings;
   final String? doctorName;
   final String? doctorRegNumber;
+  final String queueOwnershipMode;
   final bool isActive;
 }
 

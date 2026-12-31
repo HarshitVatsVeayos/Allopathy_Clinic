@@ -52,7 +52,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
   final _stNameCtrl = TextEditingController();
   final _stEmailCtrl = TextEditingController();
   final _stPhoneCtrl = TextEditingController();
-  String _stRole = 'Doctor';
+  String _stRole = 'Receptionist';
   final _stRegCtrl = TextEditingController();
   final _stPassCtrl = TextEditingController();
   String? _err;
@@ -62,6 +62,7 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
     super.initState();
     final initClinic = widget.isPlatformAdmin ? 'clinic-a' : widget.ownClinicId;
     _stClinicCtrl = TextEditingController(text: initClinic);
+    _stRole = widget.isPlatformAdmin ? 'Doctor' : 'Receptionist';
   }
 
   @override
@@ -242,9 +243,10 @@ class _AdminStaffPanelState extends State<AdminStaffPanel> {
                   ),
                   if (_editingStaffId == null)
                     SizedBox(
-                      width: 150,
+                      width: 170,
                       child: VeayosField(
                         label: 'Password',
+                        hint: 'Blank = email invite',
                         obscureText: true,
                         controller: _stPassCtrl,
                       ),

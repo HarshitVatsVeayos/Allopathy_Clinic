@@ -223,3 +223,176 @@ const kDashboardLayoutOptions = <DashboardLayoutOption>[
     highlight: 'Fast high-volume workflow',
   ),
 ];
+
+/// Finalised non-superseded prescription summary safe for Doctor & Reception `/print-rx`.
+class PrintableFinalisedRxModel {
+  /// Creates a [PrintableFinalisedRxModel].
+  const PrintableFinalisedRxModel({
+    required this.prescriptionId,
+    required this.visitId,
+    required this.patientId,
+    required this.patientName,
+    required this.patientUhid,
+    required this.patientAgeYears,
+    required this.patientSex,
+    required this.patientPhone,
+    required this.clinicName,
+    required this.clinicAddress,
+    required this.clinicPhone,
+    required this.clinicTimings,
+    required this.clinicLetterhead,
+    required this.doctorName,
+    required this.doctorRegNumber,
+    this.doctorQualification = '',
+    required this.signedAt,
+    this.followUpDate = '',
+    this.advice = '',
+    this.diagnosisText = '',
+    this.icd10Code = '',
+    this.rxLines = const [],
+  });
+
+  /// Parses JSON from `listPrintableFinalisedItems`.
+  factory PrintableFinalisedRxModel.fromJson(Map<String, dynamic> json) =>
+      PrintableFinalisedRxModel(
+        prescriptionId: json['prescriptionId'] as String? ?? '',
+        visitId: json['visitId'] as String? ?? '',
+        patientId: json['patientId'] as String? ?? '',
+        patientName: json['patientName'] as String? ?? '',
+        patientUhid: json['patientUhid'] as String? ?? '',
+        patientAgeYears: (json['patientAgeYears'] as num?)?.toInt() ?? 0,
+        patientSex: json['patientSex'] as String? ?? '',
+        patientPhone: json['patientPhone'] as String? ?? '',
+        clinicName: json['clinicName'] as String? ?? '',
+        clinicAddress: json['clinicAddress'] as String? ?? '',
+        clinicPhone: json['clinicPhone'] as String? ?? '',
+        clinicTimings: json['clinicTimings'] as String? ?? '',
+        clinicLetterhead: json['clinicLetterhead'] as String? ?? '',
+        doctorName: json['doctorName'] as String? ?? 'Doctor',
+        doctorRegNumber: json['doctorRegNumber'] as String? ?? '',
+        doctorQualification: json['doctorQualification'] as String? ?? '',
+        signedAt: json['signedAt'] as String? ?? '',
+        followUpDate: json['followUpDate'] as String? ?? '',
+        advice: json['advice'] as String? ?? '',
+        diagnosisText: json['diagnosisText'] as String? ?? '',
+        icd10Code: json['icd10Code'] as String? ?? '',
+        rxLines: (json['rxLines'] as List<dynamic>? ?? [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList(),
+      );
+
+  final String prescriptionId;
+  final String visitId;
+  final String patientId;
+  final String patientName;
+  final String patientUhid;
+  final int patientAgeYears;
+  final String patientSex;
+  final String patientPhone;
+  final String clinicName;
+  final String clinicAddress;
+  final String clinicPhone;
+  final String clinicTimings;
+  final String clinicLetterhead;
+  final String doctorName;
+  final String doctorRegNumber;
+  final String doctorQualification;
+  final String signedAt;
+  final String followUpDate;
+  final String advice;
+  final String diagnosisText;
+  final String icd10Code;
+  final List<Map<String, dynamic>> rxLines;
+}
+
+/// Finalised signed clinical document summary safe for `/records` & PDF printing.
+class PrintableFinalisedDocModel {
+  /// Creates a [PrintableFinalisedDocModel].
+  const PrintableFinalisedDocModel({
+    required this.id,
+    required this.visitId,
+    required this.patientId,
+    required this.patientName,
+    required this.patientUhid,
+    required this.docType,
+    required this.title,
+    required this.bodyText,
+    required this.doctorName,
+    required this.doctorRegNumber,
+    this.diagnosisSummary = '',
+    this.restDays,
+    this.unfitFrom,
+    this.unfitTo,
+    required this.signedAt,
+    this.version = 1,
+  });
+
+  /// Parses JSON from `listPrintableFinalisedItems`.
+  factory PrintableFinalisedDocModel.fromJson(Map<String, dynamic> json) =>
+      PrintableFinalisedDocModel(
+        id: json['id'] as String? ?? '',
+        visitId: json['visitId'] as String? ?? '',
+        patientId: json['patientId'] as String? ?? '',
+        patientName: json['patientName'] as String? ?? '',
+        patientUhid: json['patientUhid'] as String? ?? '',
+        docType: json['docType'] as String? ?? 'MedicalCertificate',
+        title: json['title'] as String? ?? '',
+        bodyText: json['bodyText'] as String? ?? '',
+        doctorName: json['doctorName'] as String? ?? 'Doctor',
+        doctorRegNumber: json['doctorRegNumber'] as String? ?? '',
+        diagnosisSummary: json['diagnosisSummary'] as String? ?? '',
+        restDays: (json['restDays'] as num?)?.toInt(),
+        unfitFrom: json['unfitFrom'] as String?,
+        unfitTo: json['unfitTo'] as String?,
+        signedAt: json['signedAt'] as String? ?? '',
+        version: (json['version'] as num?)?.toInt() ?? 1,
+      );
+
+  final String id;
+  final String visitId;
+  final String patientId;
+  final String patientName;
+  final String patientUhid;
+  final String docType;
+  final String title;
+  final String bodyText;
+  final String doctorName;
+  final String doctorRegNumber;
+  final String diagnosisSummary;
+  final int? restDays;
+  final String? unfitFrom;
+  final String? unfitTo;
+  final String signedAt;
+  final int version;
+}
+
+/// Combined server response of finalised signed prescriptions and certificates.
+class PrintableFinalisedBundleModel {
+  /// Creates a [PrintableFinalisedBundleModel].
+  const PrintableFinalisedBundleModel({
+    this.prescriptions = const [],
+    this.documents = const [],
+  });
+
+  /// Parses JSON into [PrintableFinalisedBundleModel].
+  factory PrintableFinalisedBundleModel.fromJson(Map<String, dynamic> json) =>
+      PrintableFinalisedBundleModel(
+        prescriptions: (json['prescriptions'] as List<dynamic>? ?? [])
+            .map(
+              (e) => PrintableFinalisedRxModel.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList(),
+        documents: (json['documents'] as List<dynamic>? ?? [])
+            .map(
+              (e) => PrintableFinalisedDocModel.fromJson(
+                Map<String, dynamic>.from(e as Map),
+              ),
+            )
+            .toList(),
+      );
+
+  final List<PrintableFinalisedRxModel> prescriptions;
+  final List<PrintableFinalisedDocModel> documents;
+}
