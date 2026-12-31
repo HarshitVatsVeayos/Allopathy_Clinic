@@ -47,11 +47,6 @@ abstract final class LabOrderSlipPdfBuilder {
               color: PdfColor.fromInt(0xFF04215A),
             ),
           ),
-          if ((clinic.branchName ?? '').isNotEmpty)
-            pw.Text(
-              clinic.branchName!,
-              style: pw.TextStyle(font: f.bodyBold, fontSize: 9.5),
-            ),
           if ((clinic.address ?? '').isNotEmpty ||
               (clinic.phone ?? '').isNotEmpty)
             pw.Text(

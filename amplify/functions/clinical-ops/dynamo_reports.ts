@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_reports.ts
-// Purpose: Server-enforced zero-PII clinic/branch analytics (Doctor-only diagnoses) and PlatformAdmin backups.
+// Purpose: Server-enforced zero-PII clinic analytics (Doctor-only diagnoses) and PlatformAdmin backups.
 
 import {
   DescribeContinuousBackupsCommand,
@@ -8,7 +8,6 @@ import {
 import { DynamoDBDocumentClient, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
 import {
-  callerAssignedBranches,
   requirePlatformAdmin,
   requireRole,
 } from './authz.ts';
@@ -35,9 +34,9 @@ function validateDateOpt(raw: unknown, label: string): string | null {
 }
 
 /**
- * Handles zero-PII clinic/branch analytics and PlatformAdmin-only PITR backup verification.
+ * Handles zero-PII clinic analytics and PlatformAdmin-only PITR backup verification.
  * Why: PlatformAdmin sees cross-clinic totals and AWS PITR (without commonDiagnoses);
- * clinic Doctors see assigned branches plus Doctor-only commonDiagnoses without patient identity.
+ * clinic Doctors see own clinic totals plus Doctor-only commonDiagnoses without patient identity.
  */
 export async function handleReportsOperation(
   caller: CallerContext,
@@ -52,10 +51,6 @@ export async function handleReportsOperation(
         typeof args.clinicId === 'string' && args.clinicId.trim()
           ? args.clinicId.trim()
           : null;
-      const requestedBranch =
-        typeof args.branchId === 'string' && args.branchId.trim()
-          ? args.branchId.trim()
-          : null;
 
       if (caller.role !== 'PlatformAdmin' && requestedClinic && requestedClinic !== caller.clinicId) {
         throw new ForbiddenError('Cross-clinic analytics access is forbidden.');
@@ -64,18 +59,6 @@ export async function handleReportsOperation(
       const filterClinicId =
         caller.role === 'PlatformAdmin' ? requestedClinic : caller.clinicId;
 
-      let allowedBranchIds: string[] | null = null;
-      if (caller.role === 'Doctor') {
-        const assigned = callerAssignedBranches(caller);
-        if (assigned.length === 0) {
-          throw new ForbiddenError('No active branch assigned to Doctor.');
-        }
-        if (requestedBranch && !assigned.includes(requestedBranch)) {
-          throw new ForbiddenError('Cross-branch analytics access is forbidden.');
-        }
-        allowedBranchIds = assigned;
-      }
-
       const fromDate = validateDateOpt(args.fromDate, 'fromDate');
       const toDate = validateDateOpt(args.toDate, 'toDate');
       if (fromDate && toDate && fromDate > toDate) {
@@ -83,40 +66,25 @@ export async function handleReportsOperation(
       }
 
       const includeDiagnoses = caller.role === 'Doctor';
-      const branchTable = process.env.TABLE_BRANCH;
-      const [clinics, branches, visits, queueEntries, bills, payments, diagnoses] =
+      const [clinics, visits, queueEntries, bills, payments, diagnoses] =
         await Promise.all([
           doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC') })),
-          branchTable
-            ? doc.send(new ScanCommand({ TableName: branchTable }))
-            : Promise.resolve({ Items: [] }),
           doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT') })),
           doc.send(new ScanCommand({ TableName: tbl('TABLE_QUEUE_ENTRY') })),
           doc.send(new ScanCommand({ TableName: tbl('TABLE_BILL') })),
           doc.send(new ScanCommand({ TableName: tbl('TABLE_PAYMENT') })),
-          // Why: Only Doctors may read aggregated diagnosis statistics; Admins receive empty commonDiagnoses.
+          // Why: Only Doctors may read aggregated diagnosis statistics; PlatformAdmin receives empty commonDiagnoses.
           includeDiagnoses
             ? doc.send(new ScanCommand({ TableName: tbl('TABLE_DIAGNOSIS') }))
             : Promise.resolve({ Items: [] }),
         ]);
 
-      if (requestedBranch && caller.role !== 'PlatformAdmin') {
-        const targetBranch = (branches.Items ?? []).find(
-          (b) => String(b.id ?? '') === requestedBranch,
-        );
-        if (targetBranch && String(targetBranch.clinicId ?? '') !== caller.clinicId) {
-          throw new ForbiddenError('Cross-clinic branch analytics access is forbidden.');
-        }
-      }
-
       return {
         fromDate,
         toDate,
         filterClinicId,
-        filterBranchId: requestedBranch,
         ...aggregateClinicReports({
           clinics: clinics.Items ?? [],
-          branches: branches.Items ?? [],
           visits: visits.Items ?? [],
           queueEntries: queueEntries.Items ?? [],
           bills: bills.Items ?? [],
@@ -124,8 +92,6 @@ export async function handleReportsOperation(
           diagnoses: diagnoses.Items ?? [],
           includeCommonDiagnoses: includeDiagnoses,
           filterClinicId,
-          allowedBranchIds,
-          filterBranchId: requestedBranch,
           fromDate,
           toDate,
         }),

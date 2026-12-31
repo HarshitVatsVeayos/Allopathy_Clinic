@@ -1,7 +1,5 @@
 // File: lib/features/admin/domain/admin_models.dart
-// Purpose: Domain models for Clinic onboarding, Staff directory, AuditLog, and Analytics entries.
-
-import 'branch_models.dart';
+// Purpose: Domain models for Clinic onboarding, Staff directory, AuditLog, and zero-PII Analytics.
 
 /// Clinic configuration (consultation fee in integer paise, GSTIN & GST rate, letterhead metadata).
 class ClinicSettingsModel {
@@ -11,8 +9,6 @@ class ClinicSettingsModel {
     required this.name,
     required this.defaultConsultFeePaise,
     this.gstRatePct = 0,
-    this.branchId,
-    this.branchName,
     this.address,
     this.gstin,
     this.phone,
@@ -31,8 +27,6 @@ class ClinicSettingsModel {
         defaultConsultFeePaise:
             (json['defaultConsultFeePaise'] as num?)?.toInt() ?? 50000,
         gstRatePct: (json['gstRatePct'] as num?)?.toInt() ?? 0,
-        branchId: json['branchId'] as String?,
-        branchName: json['branchName'] as String?,
         address: json['address'] as String?,
         gstin: json['gstin'] as String?,
         phone: json['phone'] as String?,
@@ -47,8 +41,6 @@ class ClinicSettingsModel {
   final String name;
   final int defaultConsultFeePaise;
   final int gstRatePct;
-  final String? branchId;
-  final String? branchName;
   final String? address;
   final String? gstin;
   final String? phone;
@@ -71,8 +63,6 @@ class StaffModel {
     required this.isActive,
     this.phone,
     this.regNumber,
-    this.assignedBranchIds = const [],
-    this.defaultBranchId,
   });
 
   /// Parses a JSON map returned by the server.
@@ -85,10 +75,6 @@ class StaffModel {
     isActive: json['isActive'] as bool? ?? true,
     phone: json['phone'] as String?,
     regNumber: json['regNumber'] as String?,
-    assignedBranchIds: (json['assignedBranchIds'] as List<dynamic>? ?? [])
-        .map((e) => e.toString())
-        .toList(),
-    defaultBranchId: json['defaultBranchId'] as String?,
   );
 
   final String id;
@@ -99,8 +85,6 @@ class StaffModel {
   final bool isActive;
   final String? phone;
   final String? regNumber;
-  final List<String> assignedBranchIds;
-  final String? defaultBranchId;
 }
 
 /// Server-written append-only audit log entry (never contains PII/PHI).
@@ -109,7 +93,6 @@ class AuditLogModel {
   const AuditLogModel({
     required this.id,
     required this.clinicId,
-    this.branchId,
     required this.actorRole,
     required this.action,
     required this.resourceType,
@@ -122,7 +105,6 @@ class AuditLogModel {
   factory AuditLogModel.fromJson(Map<String, dynamic> json) => AuditLogModel(
     id: json['id'] as String? ?? '',
     clinicId: json['clinicId'] as String? ?? '',
-    branchId: json['branchId'] as String?,
     actorRole: json['actorRole'] as String? ?? '',
     action: json['action'] as String? ?? '',
     resourceType: json['resourceType'] as String? ?? '',
@@ -133,7 +115,6 @@ class AuditLogModel {
 
   final String id;
   final String clinicId;
-  final String? branchId;
   final String actorRole;
   final String action;
   final String resourceType;
@@ -185,7 +166,7 @@ class ClinicReportBucketModel {
   final int duePaise;
 }
 
-/// Zero-PII operational visit, queue, branch/date, diagnoses (Doctor-only), and paise revenue report.
+/// Zero-PII operational visit, queue, IST date, diagnoses (Doctor-only), and paise revenue report.
 class ClinicReportModel {
   /// Creates a [ClinicReportModel].
   const ClinicReportModel({
@@ -205,7 +186,6 @@ class ClinicReportModel {
     this.cashCollectedPaise = 0,
     this.upiCollectedPaise = 0,
     this.byClinic = const [],
-    this.byBranch = const [],
     this.byDate = const [],
     this.commonDiagnoses = const [],
   });
@@ -232,13 +212,6 @@ class ClinicReportModel {
     byClinic: (json['byClinic'] as List<dynamic>? ?? [])
         .map(
           (e) => ClinicReportBucketModel.fromJson(
-            Map<String, dynamic>.from(e as Map),
-          ),
-        )
-        .toList(),
-    byBranch: (json['byBranch'] as List<dynamic>? ?? [])
-        .map(
-          (e) => AnalyticsBranchBucketModel.fromJson(
             Map<String, dynamic>.from(e as Map),
           ),
         )
@@ -275,12 +248,64 @@ class ClinicReportModel {
   final int cashCollectedPaise;
   final int upiCollectedPaise;
   final List<ClinicReportBucketModel> byClinic;
-  final List<AnalyticsBranchBucketModel> byBranch;
   final List<AnalyticsDateBucketModel> byDate;
   final List<CommonDiagnosisStatModel> commonDiagnoses;
 
   /// Net collected paise after deducting refunds (`collectedPaise - refundedPaise`).
   int get netCollectedPaise => collectedPaise - refundedPaise;
+}
+
+/// Daily IST aggregate operational & integer-paise metrics (no PII/PHI).
+class AnalyticsDateBucketModel {
+  /// Creates an [AnalyticsDateBucketModel].
+  const AnalyticsDateBucketModel({
+    required this.date,
+    required this.visitsTotal,
+    required this.visitsSigned,
+    required this.billedPaise,
+    required this.collectedPaise,
+    required this.duePaise,
+  });
+
+  /// Parses a JSON map into [AnalyticsDateBucketModel].
+  factory AnalyticsDateBucketModel.fromJson(Map<String, dynamic> json) =>
+      AnalyticsDateBucketModel(
+        date: json['date'] as String? ?? '',
+        visitsTotal: (json['visitsTotal'] as num?)?.toInt() ?? 0,
+        visitsSigned: (json['visitsSigned'] as num?)?.toInt() ?? 0,
+        billedPaise: (json['billedPaise'] as num?)?.toInt() ?? 0,
+        collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+        duePaise: (json['duePaise'] as num?)?.toInt() ?? 0,
+      );
+
+  final String date;
+  final int visitsTotal;
+  final int visitsSigned;
+  final int billedPaise;
+  final int collectedPaise;
+  final int duePaise;
+}
+
+/// Doctor-only aggregate diagnosis count (never includes patient identity or visitId).
+class CommonDiagnosisStatModel {
+  /// Creates a [CommonDiagnosisStatModel].
+  const CommonDiagnosisStatModel({
+    this.icd10Code,
+    required this.description,
+    required this.count,
+  });
+
+  /// Parses a JSON map into [CommonDiagnosisStatModel].
+  factory CommonDiagnosisStatModel.fromJson(Map<String, dynamic> json) =>
+      CommonDiagnosisStatModel(
+        icd10Code: json['icd10Code'] as String?,
+        description: json['description'] as String? ?? '',
+        count: (json['count'] as num?)?.toInt() ?? 0,
+      );
+
+  final String? icd10Code;
+  final String description;
+  final int count;
 }
 
 /// Live DynamoDB continuous backup (PITR) check per table.

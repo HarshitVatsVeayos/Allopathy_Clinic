@@ -33,24 +33,24 @@ const fn = fns.find((f) => String(f.FunctionName || '').includes('clinicalopshan
 if (!fn) throw new Error('Could not find clinicalOpsHandler Lambda');
 
 const staffTable = fn.Environment.Variables.TABLE_STAFF;
-const branchTable = fn.Environment.Variables.TABLE_BRANCH;
+const clinicTable = fn.Environment.Variables.TABLE_CLINIC;
 const userPoolId = fn.Environment.Variables.USER_POOL_ID;
 
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region }));
 const cognito = new CognitoIdentityProviderClient({ region });
 
-const [staffRes, branchRes] = await Promise.all([
+const [staffRes, clinicRes] = await Promise.all([
   doc.send(new ScanCommand({ TableName: staffTable })),
-  doc.send(new ScanCommand({ TableName: branchTable })),
+  doc.send(new ScanCommand({ TableName: clinicTable })),
 ]);
 
 const existingEmails = new Set((staffRes.Items ?? []).map((s) => String(s.email ?? '').toLowerCase()));
-const defaultBranchByClinic = new Map();
-for (const b of branchRes.Items ?? []) {
-  if (b.isActive !== false && (!defaultBranchByClinic.has(b.clinicId) || b.isDefault)) {
-    defaultBranchByClinic.set(String(b.clinicId), String(b.id));
-  }
-}
+const activeClinicIds = new Set(
+  (clinicRes.Items ?? [])
+    .filter((c) => c.isActive !== false)
+    .map((c) => String(c.clinicId ?? c.id ?? '').trim())
+    .filter(Boolean),
+);
 
 const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
 let created = 0;
@@ -66,9 +66,8 @@ for (const role of roles) {
     if (/-\d{10,}@/.test(email)) continue; // Skip synthetic timestamped test accounts
     if (existingEmails.has(email)) continue;
 
-    const defaultBranchId = defaultBranchByClinic.get(clinicId);
-    if (!defaultBranchId) {
-      console.log(`SKIP (no branch row yet for clinic=${clinicId}): ${email} (${role})`);
+    if (!activeClinicIds.has(clinicId)) {
+      console.log(`SKIP (no Clinic row yet for clinic=${clinicId}): ${email} (${role})`);
       continue;
     }
 
@@ -80,13 +79,11 @@ for (const role of roles) {
       email,
       role,
       ...(role === 'Doctor' ? { regNumber: `MP/2026/${clinicId.toUpperCase()}-DOC1` } : {}),
-      assignedBranchIds: [defaultBranchId],
-      defaultBranchId,
       isActive: u.Enabled !== false,
       createdAt: now,
       updatedAt: now,
     };
-    console.log(`${apply ? 'CREATE' : 'WOULD CREATE'}: ${clinicId} · ${role} · ${email} -> [${defaultBranchId}]`);
+    console.log(`${apply ? 'CREATE' : 'WOULD CREATE'}: ${clinicId} · ${role} · ${email}`);
     if (apply) {
       await doc.send(new PutCommand({ TableName: staffTable, Item: item }));
       created += 1;

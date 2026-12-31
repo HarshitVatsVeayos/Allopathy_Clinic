@@ -65,7 +65,6 @@ class LabImportRowModel {
   const LabImportRowModel({
     required this.id,
     required this.clinicId,
-    required this.branchId,
     required this.partnerCode,
     required this.importFormat,
     required this.externalResultId,
@@ -93,7 +92,6 @@ class LabImportRowModel {
       LabImportRowModel(
         id: (j['id'] ?? '').toString(),
         clinicId: (j['clinicId'] ?? '').toString(),
-        branchId: (j['branchId'] ?? '').toString(),
         partnerCode: (j['partnerCode'] ?? '').toString(),
         importFormat: (j['importFormat'] ?? '').toString(),
         externalResultId: (j['externalResultId'] ?? '').toString(),
@@ -118,7 +116,6 @@ class LabImportRowModel {
 
   final String id;
   final String clinicId;
-  final String branchId;
   final String partnerCode;
   final String importFormat;
   final String externalResultId;

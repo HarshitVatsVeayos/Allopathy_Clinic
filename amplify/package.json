@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/negative_security.test.ts tests/lab_security.test.ts tests/lab_partner_import_security.test.ts tests/pharmacy_security.test.ts tests/phase1_gaps_security.test.ts tests/purchase_security.test.ts tests/chronic_vaccine_security.test.ts tests/document_security.test.ts tests/branch_analytics_security.test.ts tests/migration_plan.test.ts"
+    "test": "node --test tests/negative_security.test.ts tests/lab_security.test.ts tests/lab_partner_import_security.test.ts tests/pharmacy_security.test.ts tests/phase1_gaps_security.test.ts tests/purchase_security.test.ts tests/chronic_vaccine_security.test.ts tests/document_security.test.ts tests/analytics_security.test.ts"
   },
   "dependencies": {
     "@aws-amplify/backend": "^1.14.0",

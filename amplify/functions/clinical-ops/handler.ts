@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/handler.ts
-// Purpose: AWS AppSync Lambda resolver resolving verified Cognito role, clinicId, and Staff branch assignments.
+// Purpose: AWS AppSync Lambda resolver resolving verified Cognito role, clinicId, and active Staff status.
 
 import {
   AdminGetUserCommand,
@@ -8,7 +8,6 @@ import {
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 
-import { defaultBranchIdForClinic } from './authz.ts';
 import { handleDynamoMutation } from './dynamo_handler.ts';
 import { ClinicalOpsService } from './service.ts';
 import { InMemoryClinicalStore } from './store.ts';
@@ -59,36 +58,23 @@ export function extractCallerFromIdentity(
   // Why: Only PlatformAdmin belongs to the global VEAYOS tenant; clinic staff must stay scoped to a clinic.
   if (group === 'PlatformAdmin' && clinicId !== 'VEAYOS') return null;
   if (group !== 'PlatformAdmin' && clinicId === 'VEAYOS') return null;
-  const rawBranches = identity.claims?.['custom:assignedBranchIds'];
-  const assignedBranchIds = Array.isArray(rawBranches)
-    ? rawBranches.map((b) => String(b))
-    : group === 'PlatformAdmin'
-      ? []
-      : [defaultBranchIdForClinic(clinicId)];
   return {
     userId: identity.sub,
     clinicId,
     role: group,
-    assignedBranchIds,
-    defaultBranchId: assignedBranchIds[0],
   };
 }
 
-async function resolveStaffBranches(
+async function resolveActiveStaffId(
   clinicId: string,
   role: Role,
   sub: string,
   staffIdAttr?: string,
   username?: string,
-): Promise<{ staffId?: string; assignedBranchIds: string[]; defaultBranchId?: string }> {
-  if (role === 'PlatformAdmin') {
-    return { staffId: staffIdAttr, assignedBranchIds: [] };
-  }
+): Promise<string | undefined> {
+  if (role === 'PlatformAdmin') return staffIdAttr;
   const staffTable = process.env.TABLE_STAFF;
-  if (!staffTable) {
-    const def = defaultBranchIdForClinic(clinicId);
-    return { staffId: staffIdAttr, assignedBranchIds: [def], defaultBranchId: def };
-  }
+  if (!staffTable) return staffIdAttr;
 
   let staff: StaffRecord | undefined;
   if (staffIdAttr) {
@@ -112,36 +98,16 @@ async function resolveStaffBranches(
     );
   }
 
-  if (staff) {
-    if (staff.isActive === false) {
-      throw new ForbiddenError('Staff account is disabled.');
-    }
-    const rawList = Array.isArray(staff.assignedBranchIds)
-      ? staff.assignedBranchIds.map((b) => String(b).trim()).filter(Boolean)
-      : [];
-    // Why: Explicitly honor Staff.assignedBranchIds once present; fallback only if Staff record predates migration.
-    const branchList = Array.isArray(staff.assignedBranchIds)
-      ? rawList
-      : [defaultBranchIdForClinic(clinicId)];
-    const defBranch =
-      staff.defaultBranchId && branchList.includes(staff.defaultBranchId)
-        ? staff.defaultBranchId
-        : branchList[0];
-    return {
-      staffId: staff.id,
-      assignedBranchIds: branchList,
-      defaultBranchId: defBranch,
-    };
+  if (staff && staff.isActive === false) {
+    throw new ForbiddenError('Staff account is disabled.');
   }
-
-  const def = defaultBranchIdForClinic(clinicId);
-  return { staffId: staffIdAttr, assignedBranchIds: [def], defaultBranchId: def };
+  return staff?.id ?? staffIdAttr;
 }
 
 /**
  * Resolves verified [CallerContext] from AppSync identity + Cognito + DynamoDB Staff.
- * Why: AccessTokens omit custom attributes and Staff.assignedBranchIds can change immediately,
- * so the server resolves both clinicId and branch assignments authoritatively on every call.
+ * Why: AccessTokens omit custom attributes and Staff active status can change immediately,
+ * so the server resolves both clinicId and active Staff status authoritatively on every call.
  */
 async function resolveCaller(
   identity?: AppSyncIdentity,
@@ -187,7 +153,7 @@ async function resolveCaller(
   if (group === 'PlatformAdmin' && clinicId !== 'VEAYOS') return null;
   if (group !== 'PlatformAdmin' && clinicId === 'VEAYOS') return null;
 
-  const staffBranches = await resolveStaffBranches(
+  const staffId = await resolveActiveStaffId(
     clinicId,
     group,
     identity.sub,
@@ -198,9 +164,7 @@ async function resolveCaller(
     userId: identity.sub,
     clinicId,
     role: group,
-    staffId: staffBranches.staffId,
-    assignedBranchIds: staffBranches.assignedBranchIds,
-    defaultBranchId: staffBranches.defaultBranchId,
+    staffId,
   };
 }
 
@@ -209,7 +173,7 @@ export const handler = async (event: AppSyncEvent): Promise<unknown> => {
   const caller = await resolveCaller(event.identity);
   if (!caller) {
     throw new ForbiddenError(
-      'Signed-in Cognito user with verified clinicId, role, and branch access is required.',
+      'Signed-in Cognito user with verified clinicId and role is required.',
     );
   }
 

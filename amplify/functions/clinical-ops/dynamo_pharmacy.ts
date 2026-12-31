@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_pharmacy.ts
-// Purpose: Branch-scoped Pharmacy StockBatch/Dispense ops + clinic-shared Medicine catalog and allergy alerts.
+// Purpose: Clinic-scoped Pharmacy StockBatch/Dispense ops, Medicine catalog, and allergy alerts.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -13,14 +13,9 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import {
-  callerAssignedBranches,
-  effectiveBranchId,
   maskPatientForRole,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
-  resolveWriteBranchId,
 } from './authz.ts';
 import {
   aggregateAndValidateDispense,
@@ -67,7 +62,7 @@ function parseJsonArray<T>(raw: unknown): T[] {
   return [];
 }
 
-/** Handles branch-level Pharmacy stock/dispense operations and clinic-shared Medicine catalog. */
+/** Handles clinic-level Pharmacy stock/dispense operations and Medicine catalog. */
 export async function handlePharmacyOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -76,7 +71,7 @@ export async function handlePharmacyOperation(
 ): Promise<unknown> {
   switch (field) {
     case 'listClinicStockBatches':
-      return listClinicStockBatches(docClient, caller, args.medicineId, args.branchId);
+      return listClinicStockBatches(docClient, caller, args.medicineId);
     case 'createStockBatchRecord':
       return createStockBatchRecord(docClient, caller, parseJsonObject(args.payloadJson));
     case 'adjustStockBatch':
@@ -84,9 +79,9 @@ export async function handlePharmacyOperation(
     case 'createClinicMedicine':
       return createClinicMedicine(docClient, caller, parseJsonObject(args.payloadJson));
     case 'listDispenseQueuePrescriptions':
-      return listDispenseQueuePrescriptions(docClient, caller, args.branchId);
+      return listDispenseQueuePrescriptions(docClient, caller);
     case 'listClinicDispenses':
-      return listClinicDispenses(docClient, caller, args.prescriptionId, args.branchId);
+      return listClinicDispenses(docClient, caller, args.prescriptionId);
     case 'dispensePrescription':
       return dispensePrescription(
         docClient,
@@ -103,10 +98,8 @@ async function listClinicStockBatches(
   doc: PharmacyDocClient,
   caller: CallerContext,
   rawMedicineId: unknown,
-  rawBranchId: unknown,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'list stock batches');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const medicineId = typeof rawMedicineId === 'string' ? rawMedicineId.trim() : '';
   const res = await doc.send(
     new ScanCommand({
@@ -120,7 +113,6 @@ async function listClinicStockBatches(
 
   const todayIst = formatIstDate();
   return ((res.Items ?? []) as unknown as StockBatchRecord[])
-    .filter((b) => branchIds.has(effectiveBranchId(b.branchId, caller.clinicId)))
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
     .map((batch) => ({ ...batch, ...computeBatchAlerts(batch, todayIst) }));
 }
@@ -131,13 +123,11 @@ async function createStockBatchRecord(
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Pharmacist'], 'create stock batch');
-  const branchId = resolveWriteBranchId(caller, payload.branchId);
   const input = validateStockBatchInput(payload);
   const now = new Date().toISOString();
   const batch: StockBatchRecord = {
     id: randomUUID(),
     clinicId: caller.clinicId,
-    branchId,
     ...input,
     createdAt: now,
     updatedAt: now,
@@ -164,7 +154,6 @@ async function adjustStockBatch(
   const batch = existingRes.Item as StockBatchRecord | undefined;
   if (!batch) throw new ValidationError('Stock batch not found.');
   requireSameClinic(caller, batch.clinicId);
-  requireAllowedBranch(caller, batch.branchId);
 
   const now = new Date().toISOString();
   const absDec = delta < 0 ? Math.abs(delta) : 0;
@@ -202,10 +191,6 @@ async function createClinicMedicine(
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'create clinic medicine');
-  if (callerAssignedBranches(caller).length === 0) {
-    throw new ForbiddenError('No active branch assigned to this staff account.');
-  }
-  // Why: Medicine catalog is shared across all branches of caller's clinic.
   const input = validateMedicineInput(payload);
   const now = new Date().toISOString();
   const med = {
@@ -223,10 +208,8 @@ async function createClinicMedicine(
 async function listDispenseQueuePrescriptions(
   doc: PharmacyDocClient,
   caller: CallerContext,
-  rawBranchId: unknown,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist'], 'view pharmacy dispense queue');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const [rxRes, patRes, algRes] = await Promise.all([
     doc.send(
       new ScanCommand({
@@ -264,7 +247,6 @@ async function listDispenseQueuePrescriptions(
   }
 
   return ((rxRes.Items ?? []) as Array<Record<string, unknown>>)
-    .filter((raw) => branchIds.has(effectiveBranchId(raw.branchId, caller.clinicId)))
     .sort((a, b) =>
       String(b.signedAt ?? b.createdAt ?? '').localeCompare(String(a.signedAt ?? a.createdAt ?? '')),
     )
@@ -273,7 +255,6 @@ async function listDispenseQueuePrescriptions(
       return {
         id: raw.id,
         clinicId: raw.clinicId,
-        branchId: effectiveBranchId(raw.branchId, caller.clinicId),
         visitId: raw.visitId,
         patientId: pid,
         doctorId: raw.doctorId,
@@ -292,10 +273,8 @@ async function listClinicDispenses(
   doc: PharmacyDocClient,
   caller: CallerContext,
   rawPrescriptionId: unknown,
-  rawBranchId: unknown,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'list pharmacy dispenses');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const prescriptionId = typeof rawPrescriptionId === 'string' ? rawPrescriptionId.trim() : '';
   const res = await doc.send(
     new ScanCommand({
@@ -308,7 +287,6 @@ async function listClinicDispenses(
   );
 
   return ((res.Items ?? []) as Array<Record<string, unknown>>)
-    .filter((d) => branchIds.has(effectiveBranchId(d.branchId, caller.clinicId)))
     .sort((a, b) => String(b.dispensedAt ?? '').localeCompare(String(a.dispensedAt ?? '')))
     .map((d) => ({ ...d, items: parseJsonArray<Record<string, unknown>>(d.itemsJson) }));
 }
@@ -328,7 +306,6 @@ async function dispensePrescription(
   const raw = rxRes.Item;
   if (!raw) throw new ValidationError('Prescription not found.');
   requireSameClinic(caller, String(raw.clinicId));
-  const rxBranch = requireAllowedBranch(caller, raw.branchId);
 
   const items = parseJsonArray<PrescriptionItem>(raw.itemsJson);
   const rx: PrescriptionRecord = { ...(raw as unknown as PrescriptionRecord), items };
@@ -344,10 +321,6 @@ async function dispensePrescription(
     const batch = bRes.Item as StockBatchRecord | undefined;
     if (!batch) throw new ValidationError('Stock batch not found.');
     requireSameClinic(caller, batch.clinicId);
-    const batchBranch = requireAllowedBranch(caller, batch.branchId);
-    if (batchBranch !== rxBranch) {
-      throw new ValidationError(`Batch ${batch.batchNumber} belongs to another clinic branch.`);
-    }
     batchesById.set(batch.id, batch);
   }
 
@@ -398,7 +371,6 @@ async function dispensePrescription(
   const dispense = {
     id: randomUUID(),
     clinicId: caller.clinicId,
-    branchId: rxBranch,
     prescriptionId,
     patientId: rx.patientId,
     pharmacistId: caller.userId,

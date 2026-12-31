@@ -12,7 +12,6 @@ export const opsModels = {
   Clinic: a.model({
     clinicId: a.string().required(),
     name: a.string().required(),
-    branchName: a.string(),
     address: a.string(),
     phone: a.string(),
     gstin: a.string(),
@@ -20,17 +19,6 @@ export const opsModels = {
     defaultConsultFeePaise: a.integer().required(),
     letterheadText: a.string(),
     opdTimings: a.string(),
-    isActive: a.boolean().required(),
-  }).authorization((allow) => [allow.group('__ServerOnly__')]),
-
-  Branch: a.model({
-    clinicId: a.string().required(),
-    name: a.string().required(),
-    code: a.string().required(),
-    address: a.string(),
-    phone: a.string(),
-    opdTimings: a.string(),
-    isDefault: a.boolean().required(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
@@ -47,8 +35,6 @@ export const opsModels = {
       'Pharmacist',
     ]),
     regNumber: a.string(),
-    assignedBranchIds: a.string().array(),
-    defaultBranchId: a.string(),
     isActive: a.boolean().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 

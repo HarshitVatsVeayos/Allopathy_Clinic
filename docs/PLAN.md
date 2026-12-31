@@ -44,7 +44,7 @@
 
 > **Global Chrome (all authenticated screens):**
 > - **Left Nav Rail (`76px`):** Logo (`V`), `Queue`, `Patients`, `Consult`, `Rx`, `Lab`, `Pharmacy`, `Billing`, `Admin/Audit`, `[Later] Reports`, `Settings` (theme toggle Light/Dark, sign out).
-> - **Top Bar (`64px`):** Clinic name + branch, active staff name + role badge, global search (`Search patient, UHID or phone` / `Cmd+K`), connectivity pill, theme toggle.
+> - **Top Bar (`64px`):** Clinic name, active staff name + role badge, global search (`Search patient, UHID or phone` / `Cmd+K`), connectivity pill, theme toggle.
 
 ### Phase 1 — First Build Screens
 
@@ -119,9 +119,9 @@
 - **Buttons:** `Create Bill`, `Add Custom Line Item`, `Record Payment`, `Issue Refund`, `Print Receipt / Invoice`, `Export Receipt PDF`, `Filter Pending Dues`.
 
 #### S11. Admin: VEAYOS Platform Admin & Clinic Admin (Doctor) (`lib/features/admin/presentation/`)
-- **Role Scope:** `PlatformAdmin` is a **VEAYOS employee** (`custom:clinicId = VEAYOS`) who onboards clinics, branches, Doctors/staff, reads platform Audit Logs & PITR backups — **never patient clinical data**. Clinic Admin powers (own clinic settings, branches, own clinic staff, own clinic audit log, billing) belong directly to **`Doctor`** (no separate clinic Admin login).
-- **Tab 1 — Clinics, Branches & Staff Management:**
-  - **Clinic Fields:** Clinic ID, Clinic name, Branch, Address, Phone, GSTIN, Default consultation fee (paise), Letterhead header/footer text, Active status.
+- **Role Scope:** `PlatformAdmin` is a **VEAYOS employee** (`custom:clinicId = VEAYOS`) who onboards clinics, Doctors/staff, reads platform Audit Logs & PITR backups — **never patient clinical data**. Clinic Admin powers (own clinic settings, own clinic staff, own clinic audit log, billing) belong directly to **`Doctor`** (no separate clinic Admin login).
+- **Tab 1 — Clinics & Staff Management:**
+  - **Clinic Fields:** Clinic ID, Clinic name, Address, Phone, GSTIN, Default consultation fee (paise), Letterhead header/footer text, Active status.
   - **Doctor / Staff Fields:** Target Clinic, Staff Name, Email, Mobile, Role (`Doctor`, `Receptionist`, `Pharmacist`, or `PlatformAdmin` for VEAYOS operators), Medical Registration Number (required for Doctors), Temporary Password, Active status.
   - **Buttons:** `Save Clinic`, `Register Doctor / Staff`, `Update Doctor / Staff`, `Enable / Disable Staff`.
 - **Tab 2 — Audit Log Viewer:**
@@ -135,7 +135,7 @@
 - **[Later]** Multilingual Hindi/Marathi translated Rx advice presets
 - **[Later]** Chronic & Preventive Care (Diabetes/HTN trackers, Vaccination schedules)
 - **[Later]** Certificates & Referrals (Medical, Fitness, Referral letters)
-- **[Later]** Reports & Multi-branch BI (Revenue, Common diagnoses, Consultant fee splits)
+- **[Later]** Clinic Reports & Analytics (Revenue, Common diagnoses, Consultant fee splits)
 - **[Later]** ABHA / ABDM live creation, linking & FHIR sharing
 - **[Later]** Telehealth video consultation
 - **[Later]** Patient Care App, Clinic QR booking, SMS/WhatsApp reminders
@@ -149,7 +149,7 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 
 | # | Entity | Key Fields | Notes / Clinical Safety |
 | --- | --- | --- | --- |
-| 1 | `Clinic` | `id`, `name`, `branchName`, `address`, `phone`, `gstin`, `defaultConsultFeePaise`, `letterheadText`, `isActive` | Single clinic + single doctor per clinic in First Build. |
+| 1 | `Clinic` | `id`, `name`, `address`, `phone`, `gstin`, `defaultConsultFeePaise`, `letterheadText`, `isActive` | One onboarding = one clinic with strict `clinicId` isolation. |
 | 2 | `Staff` | `id`, `clinicId`, `authUserId`, `name`, `email`, `phone`, `role` (`PlatformAdmin\|Doctor\|Receptionist\|Pharmacist`), `regNumber`, `isActive` | Email + password (Cognito) in First Build; `regNumber` required for `Doctor` Rx signing. |
 | 3 | `Patient` | `id`, `clinicId`, `uhid`, `name`, `dob`, `ageYears`, `sex`, `phone`, `address`, `emergencyContact`, `abhaNumber` (optional), `dpdpConsentAt` | `Pharmacist` sees full name, age, UHID; phone, address, ABHA are masked. |
 | 4 | `Allergy` | `id`, `clinicId`, `patientId`, `allergen`, `type` (`Drug\|Food\|Other`), `severity` (`Mild\|Moderate\|Severe`), `reaction`, `notedDate`, `recordedById` | Added by `Doctor` only; pinned in Consultation; drives Rx allergy warning. |

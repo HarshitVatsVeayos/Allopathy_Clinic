@@ -5,9 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/admin/data/admin_repository.dart';
-import '../../features/admin/data/branch_state.dart';
-import '../../features/admin/domain/branch_models.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
 import '../network/connectivity_provider.dart';
@@ -29,23 +26,10 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.veayosColors;
-    // Reset active branch cleanly when the signed-in user changes or signs out.
-    ref.listen<AsyncValue<AuthSession?>>(authControllerProvider, (prev, next) {
-      if (prev?.valueOrNull?.userId != next.valueOrNull?.userId) {
-        ref.read(activeBranchIdProvider.notifier).state = null;
-      }
-    });
     final session = ref.watch(authControllerProvider).valueOrNull;
     final role = session?.role ?? ClinicRole.receptionist;
     final isDark = ref.watch(isDarkModeProvider);
     final conn = ref.watch(connectivityProvider);
-    final branches =
-        ref.watch(myBranchesProvider).valueOrNull ?? const <BranchModel>[];
-    final activeBranchId = ref.watch(activeBranchIdProvider);
-    final effectiveBranchId =
-        (activeBranchId != null && branches.any((b) => b.id == activeBranchId))
-        ? activeBranchId
-        : (branches.isNotEmpty ? branches.first.id : null);
     final location = GoRouterState.of(context).matchedLocation;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
 
@@ -178,10 +162,6 @@ class AppShell extends ConsumerWidget {
                   isWide: isWide,
                   clinicId: session?.clinicId ?? '',
                   role: role,
-                  branches: branches,
-                  selectedBranchId: effectiveBranchId,
-                  onSelectBranch: (id) =>
-                      ref.read(activeBranchIdProvider.notifier).state = id,
                   isDark: isDark,
                   onToggleDark: (v) =>
                       ref.read(isDarkModeProvider.notifier).state = v,
@@ -289,9 +269,6 @@ class _TopBar extends StatelessWidget {
     required this.isWide,
     required this.clinicId,
     required this.role,
-    required this.branches,
-    required this.selectedBranchId,
-    required this.onSelectBranch,
     required this.isDark,
     required this.onToggleDark,
   });
@@ -299,9 +276,6 @@ class _TopBar extends StatelessWidget {
   final bool isWide;
   final String clinicId;
   final ClinicRole role;
-  final List<BranchModel> branches;
-  final String? selectedBranchId;
-  final ValueChanged<String?> onSelectBranch;
   final bool isDark;
   final ValueChanged<bool> onToggleDark;
 
@@ -336,29 +310,6 @@ class _TopBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (branches.length > 1) ...[
-            DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: selectedBranchId,
-                isDense: true,
-                items: [
-                  for (final b in branches)
-                    DropdownMenuItem(
-                      value: b.id,
-                      child: Text(b.name, style: VeayosTypography.bodySmall),
-                    ),
-                ],
-                onChanged: onSelectBranch,
-              ),
-            ),
-            const SizedBox(width: VeayosSpace.s2),
-          ] else if (branches.length == 1) ...[
-            VeayosChip(
-              label: branches.first.name,
-              tone: VeayosChipTone.neutral,
-            ),
-            const SizedBox(width: VeayosSpace.s2),
-          ],
           VeayosChip(
             label: role == ClinicRole.platformAdmin
                 ? 'Platform Admin'

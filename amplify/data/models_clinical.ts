@@ -273,7 +273,7 @@ export const clinicalModels = {
   // Replaceable partner lab imports; unmatched or ambiguous rows stay held until clinician review.
   LabImportRecord: a.model({
     clinicId: a.string().required(),
-    branchId: a.string().required(),
+    branchId: a.string(),
     partnerCode: a.string().required(),
     importFormat: a.string().required(),
     externalResultId: a.string().required(),

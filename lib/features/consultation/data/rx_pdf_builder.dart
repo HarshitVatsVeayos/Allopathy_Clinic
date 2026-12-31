@@ -74,7 +74,6 @@ class PrintableRxDocument {
     String printedAtDate = '',
   }) => PrintableRxDocument._(
     clinicName: clinic.name,
-    clinicBranch: clinic.branchName ?? '',
     clinicAddress: clinic.address ?? '',
     clinicPhone: clinic.phone ?? '',
     clinicTimings: clinic.opdTimings ?? '',
@@ -103,7 +102,6 @@ class PrintableRxDocument {
 
   const PrintableRxDocument._({
     required this.clinicName,
-    required this.clinicBranch,
     required this.clinicAddress,
     required this.clinicPhone,
     required this.clinicTimings,
@@ -127,7 +125,6 @@ class PrintableRxDocument {
   });
 
   final String clinicName;
-  final String clinicBranch;
   final String clinicAddress;
   final String clinicPhone;
   final String clinicTimings;
@@ -205,15 +202,9 @@ abstract final class RxPdfBuilder {
                           color: PdfColor.fromInt(0xFF04215A),
                         ),
                       ),
-                      if (docData.clinicBranch.isNotEmpty ||
-                          docData.clinicAddress.isNotEmpty)
+                      if (docData.clinicAddress.isNotEmpty)
                         pw.Text(
-                          [
-                            if (docData.clinicBranch.isNotEmpty)
-                              docData.clinicBranch,
-                            if (docData.clinicAddress.isNotEmpty)
-                              docData.clinicAddress,
-                          ].join(' · '),
+                          docData.clinicAddress,
                           style: pw.TextStyle(fontSize: 9 * compact),
                         ),
                       if (docData.clinicPhone.isNotEmpty)

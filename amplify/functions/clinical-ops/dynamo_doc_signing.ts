@@ -11,7 +11,6 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import {
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
 } from './authz.ts';
@@ -53,7 +52,6 @@ export async function signClinicalDocumentOp(
   const existing = dRes.Item as ClinicalDocumentRecord | undefined;
   if (!existing) throw new ValidationError('Document not found.');
   requireSameClinic(caller, existing.clinicId);
-  requireAllowedBranch(caller, existing.branchId);
   validateDocumentForSigning(existing);
 
   const now = new Date().toISOString();
@@ -115,7 +113,6 @@ export async function createClinicalDocumentCorrectionOp(
   const oldDoc = dRes.Item as ClinicalDocumentRecord | undefined;
   if (!oldDoc) throw new ValidationError('Document not found.');
   requireSameClinic(caller, oldDoc.clinicId);
-  const branchId = requireAllowedBranch(caller, oldDoc.branchId);
   if (oldDoc.status !== 'Signed') {
     throw new ValidationError(
       'Only Signed documents can be corrected into a new version.',
@@ -127,7 +124,6 @@ export async function createClinicalDocumentCorrectionOp(
   const newDoc: ClinicalDocumentRecord = {
     ...oldDoc,
     id: newId,
-    branchId,
     version: oldDoc.version + 1,
     parentDocumentId: oldDoc.id,
     status: 'Draft',
@@ -143,7 +139,6 @@ export async function createClinicalDocumentCorrectionOp(
   const auditEntry = buildAuditEntry({
     id: randomUUID(),
     caller,
-    branchId,
     action: 'createClinicalDocumentCorrection',
     resourceType: 'ClinicalDocument',
     resourceId: newId,
@@ -207,11 +202,9 @@ export async function getClinicalDocumentPrintBundleOp(
   const docItem = dRes.Item as ClinicalDocumentRecord | undefined;
   if (!docItem) throw new ValidationError('Document not found.');
   requireSameClinic(caller, docItem.clinicId);
-  const docBranch = requireAllowedBranch(caller, docItem.branchId);
 
-  // Why: Read clinic, patient, branch letterhead, and Staff regNumber only; never touch TABLE_PRIVATE_NOTE.
-  const branchTable = process.env.TABLE_BRANCH;
-  const [patRes, clinicRes, branchRes, staffIdentity] = await Promise.all([
+  // Why: Read clinic letterhead, patient, and Staff regNumber only; never touch TABLE_PRIVATE_NOTE.
+  const [patRes, clinicRes, staffIdentity] = await Promise.all([
     doc.send(
       new GetCommand({
         TableName: tbl('TABLE_PATIENT'),
@@ -225,14 +218,6 @@ export async function getClinicalDocumentPrintBundleOp(
         ExpressionAttributeValues: { ':c': caller.clinicId },
       }),
     ),
-    branchTable
-      ? doc.send(
-          new GetCommand({
-            TableName: branchTable,
-            Key: { id: docBranch },
-          }),
-        )
-      : Promise.resolve({ Item: undefined }),
     resolveDoctorIdentity(caller, doc),
   ]);
 
@@ -245,19 +230,8 @@ export async function getClinicalDocumentPrintBundleOp(
     name: 'VEAYOS Clinic',
     defaultConsultFeePaise: 50000,
   };
-  const branch = branchRes.Item as Record<string, unknown> | undefined;
-  const mergedClinic =
-    branch && branch.clinicId === caller.clinicId
-      ? {
-          ...clinic,
-          branchName: branch.name ?? (clinic as { branchName?: string }).branchName,
-          address: branch.address ?? (clinic as { address?: string }).address,
-          phone: branch.phone ?? (clinic as { phone?: string }).phone,
-          opdTimings: branch.opdTimings ?? (clinic as { opdTimings?: string }).opdTimings,
-        }
-      : clinic;
   return {
-    clinic: mergedClinic,
+    clinic,
     patient,
     document: {
       ...docItem,

@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_records.ts
-// Purpose: Server-enforced DynamoDB record operations (clinic-level shared Patient/Allergy, branch-level Visit/Rx).
+// Purpose: Server-enforced DynamoDB record operations with strict clinicId isolation.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -11,15 +11,10 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { recordCrossBranchDoctorReadAudit } from './audit.ts';
 import {
-  callerAssignedBranches,
-  effectiveBranchId,
   maskPatientForRole,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveWriteBranchId,
 } from './authz.ts';
 import { handleAdminOperation } from './dynamo_admin.ts';
 import { handleA4Operation } from './dynamo_a4.ts';
@@ -47,13 +42,7 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-function requireActiveClinicBranchStaff(caller: CallerContext): void {
-  if (callerAssignedBranches(caller).length === 0) {
-    throw new ForbiddenError('No active branch assigned to this staff account.');
-  }
-}
-
-/** Handles record-level queries/mutations with clinic-level sharing vs branch-level isolation. */
+/** Handles record-level queries/mutations with strict single-clinic isolation. */
 export async function handleRecordOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -62,7 +51,6 @@ export async function handleRecordOperation(
   switch (field) {
     case 'getPatientRecord': {
       requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'read patient');
-      requireActiveClinicBranchStaff(caller);
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: String(args.patientId ?? '') } }),
       );
@@ -74,7 +62,6 @@ export async function handleRecordOperation(
 
     case 'createPatientRecord': {
       requireRole(caller, ['Doctor', 'Receptionist'], 'create patient');
-      requireActiveClinicBranchStaff(caller);
       const payload = parseJson(args.payloadJson);
       const clinicPats = await doc.send(
         new ScanCommand({
@@ -107,7 +94,6 @@ export async function handleRecordOperation(
 
     case 'updatePatientRecord': {
       requireRole(caller, ['Doctor', 'Receptionist'], 'update patient');
-      requireActiveClinicBranchStaff(caller);
       const id = String(args.patientId ?? '');
       const res = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id } }));
       const existing = res.Item as PatientRecord | undefined;
@@ -149,7 +135,6 @@ export async function handleRecordOperation(
 
     case 'addAllergyRecord': {
       requireRole(caller, ['Doctor'], 'add allergy');
-      requireActiveClinicBranchStaff(caller);
       const payload = parseJson(args.payloadJson);
       const patientId = String(payload.patientId ?? '');
       const pRes = await doc.send(new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: patientId } }));
@@ -172,7 +157,6 @@ export async function handleRecordOperation(
     case 'createVisitRecord': {
       requireRole(caller, ['Doctor'], 'create visit');
       const payload = parseJson(args.payloadJson);
-      const branchId = resolveWriteBranchId(caller, payload.branchId);
       const patRes = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: String(payload.patientId ?? '') } }),
       );
@@ -184,7 +168,6 @@ export async function handleRecordOperation(
         ...payload,
         id: randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         doctorId: caller.userId,
         version: 1,
         status: payload.status === 'Signed' ? 'Signed' : 'Draft',
@@ -202,7 +185,6 @@ export async function handleRecordOperation(
       const visit = res.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
-      requireAllowedBranch(caller, visit.branchId);
       if (visit.status !== 'Draft') {
         throw new ValidationError('Signed visits cannot be edited; create a correction version.');
       }
@@ -231,10 +213,6 @@ export async function handleRecordOperation(
       const visit = res.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
-      const visitBranch = effectiveBranchId(visit.branchId, caller.clinicId);
-      if (!callerAssignedBranches(caller).includes(visitBranch)) {
-        await recordCrossBranchDoctorReadAudit(doc, caller, 'Visit', visit.id, [visitBranch]);
-      }
       return visit;
     }
 
@@ -245,12 +223,10 @@ export async function handleRecordOperation(
       const visit = vRes.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
-      const branchId = requireAllowedBranch(caller, visit.branchId);
       const now = new Date().toISOString();
       const item = {
         id: randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         visitId,
         doctorId: caller.userId,
         noteText: String(args.noteText ?? ''),
@@ -266,20 +242,15 @@ export async function handleRecordOperation(
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PRIVATE_NOTE'), Key: { id: String(args.noteId ?? '') } }),
       );
-      const note = res.Item as { id: string; clinicId: string; branchId?: string } | undefined;
+      const note = res.Item as { id: string; clinicId: string } | undefined;
       if (!note) throw new ValidationError('Private note not found.');
       requireSameClinic(caller, note.clinicId);
-      const noteBranch = effectiveBranchId(note.branchId, caller.clinicId);
-      if (!callerAssignedBranches(caller).includes(noteBranch)) {
-        await recordCrossBranchDoctorReadAudit(doc, caller, 'VisitPrivateNote', note.id, [noteBranch]);
-      }
       return note;
     }
 
     case 'createPrescriptionDraft': {
       requireRole(caller, ['Doctor'], 'create prescription');
       const payload = parseJson(args.payloadJson);
-      let branchId = resolveWriteBranchId(caller, payload.branchId);
       if (typeof payload.visitId === 'string' && payload.visitId) {
         const vRes = await doc.send(
           new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: payload.visitId } }),
@@ -287,14 +258,12 @@ export async function handleRecordOperation(
         const visit = vRes.Item as VisitRecord | undefined;
         if (!visit) throw new ValidationError('Visit not found.');
         requireSameClinic(caller, visit.clinicId);
-        branchId = requireAllowedBranch(caller, visit.branchId);
       }
       const now = new Date().toISOString();
       const item = {
         ...payload,
         id: randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         doctorId: caller.userId,
         status: 'Draft',
         dispenseStatus: 'Pending',
@@ -314,16 +283,9 @@ export async function handleRecordOperation(
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PRESCRIPTION'), Key: { id: String(args.prescriptionId ?? '') } }),
       );
-      const rx = res.Item as { id: string; clinicId: string; branchId?: string; status: string } | undefined;
+      const rx = res.Item as { id: string; clinicId: string; status: string } | undefined;
       if (!rx) throw new ValidationError('Prescription not found.');
       requireSameClinic(caller, rx.clinicId);
-      const rxBranch = effectiveBranchId(rx.branchId, caller.clinicId);
-      if (!callerAssignedBranches(caller).includes(rxBranch)) {
-        if (caller.role !== 'Doctor') {
-          throw new ForbiddenError('Cross-branch access is forbidden.');
-        }
-        await recordCrossBranchDoctorReadAudit(doc, caller, 'Prescription', rx.id, [rxBranch]);
-      }
       if (caller.role === 'Pharmacist' && rx.status !== 'Signed') {
         throw new ForbiddenError('Pharmacist can only view finalised (Signed) prescriptions.');
       }

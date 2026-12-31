@@ -12,10 +12,9 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/admin_repository.dart';
 import '../domain/admin_models.dart';
-import '../domain/branch_models.dart';
 import 'admin_audit_panel.dart';
-import 'admin_branches_staff_panel.dart';
 import 'admin_reports_panel.dart';
+import 'admin_staff_panel.dart';
 
 /// Admin workspace separated into VEAYOS [PlatformAdmin] vs clinic [ClinicRole.doctor].
 class AdminScreen extends ConsumerStatefulWidget {
@@ -31,7 +30,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   String? _loadError;
   String? _actionError;
   List<ClinicSettingsModel> _clinics = [];
-  List<BranchModel> _branches = [];
   List<StaffModel> _staff = [];
   List<AuditLogModel> _audits = [];
 
@@ -83,13 +81,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     try {
       final repo = ref.read(adminRepositoryProvider);
       final clinics = await repo.listAllClinics();
-      final branches = await repo.listClinicBranches();
       final staff = await repo.listStaff();
       final audits = await repo.listAuditLogs();
       if (!mounted) return;
       setState(() {
         _clinics = clinics;
-        _branches = branches;
         _staff = staff;
         _audits = audits;
         if (session?.role == ClinicRole.doctor && clinics.isNotEmpty) {
@@ -189,8 +185,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   ? 'VEAYOS Platform Admin (Cross-Clinic · Zero Patient Data)'
                   : 'Clinic Admin (Doctor) · $ownClinicId',
               message: isPlatformAdmin
-                  ? 'Manages clinics, branches, staff accounts, aggregate totals, and PITR backups across clinics.'
-                  : 'Manages $ownClinicId settings, branches, staff accounts, audit logs, and clinic analytics.',
+                  ? 'Manages clinics, staff accounts, aggregate totals, and PITR backups across clinics.'
+                  : 'Manages $ownClinicId settings, staff accounts, audit logs, and clinic analytics.',
             ),
             const SizedBox(height: VeayosSpace.s3),
             if (_actionError != null) ...[
@@ -310,40 +306,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               ),
             ),
             const SizedBox(height: VeayosSpace.s4),
-            AdminBranchesStaffPanel(
+            AdminStaffPanel(
               isPlatformAdmin: isPlatformAdmin,
               ownClinicId: ownClinicId,
-              branches: _branches,
               staff: _staff,
               isOffline: isOffline,
-              onSaveBranch:
-                  ({
-                    id,
-                    required clinicId,
-                    required name,
-                    required code,
-                    address,
-                    phone,
-                    opdTimings,
-                  }) async {
-                    try {
-                      await ref
-                          .read(adminRepositoryProvider)
-                          .saveBranch(
-                            id: id,
-                            clinicId: clinicId,
-                            name: name,
-                            code: code,
-                            address: address,
-                            phone: phone,
-                            opdTimings: opdTimings,
-                          );
-                      ref.invalidate(myBranchesProvider);
-                      await _load();
-                    } catch (e) {
-                      if (mounted) setState(() => _actionError = e.toString());
-                    }
-                  },
               onSaveStaff:
                   ({
                     staffId,
@@ -354,7 +321,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                     required role,
                     required regNumber,
                     required password,
-                    required assignedBranchIds,
                   }) async {
                     try {
                       final repo = ref.read(adminRepositoryProvider);
@@ -366,7 +332,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           phone: phone,
                           role: role,
                           regNumber: regNumber,
-                          assignedBranchIds: assignedBranchIds,
                         );
                       } else {
                         await repo.createStaff(
@@ -377,7 +342,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                           role: role,
                           regNumber: regNumber,
                           tempPassword: password,
-                          assignedBranchIds: assignedBranchIds,
                         );
                       }
                       await _load();
@@ -399,7 +363,6 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             const SizedBox(height: VeayosSpace.s4),
             AdminReportsPanel(
               clinics: _clinics,
-              branches: _branches,
               isPlatformAdmin: isPlatformAdmin,
               isDoctorView: false,
             ),

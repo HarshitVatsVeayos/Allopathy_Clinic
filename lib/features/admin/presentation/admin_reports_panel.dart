@@ -1,5 +1,5 @@
 // File: lib/features/admin/presentation/admin_reports_panel.dart
-// Purpose: Zero-PII visits/revenue/dues analytics by date and branch (Doctor-only diagnoses) + PlatformAdmin PITR.
+// Purpose: Zero-PII visits/revenue/dues analytics by IST date (Doctor-only diagnoses) + PlatformAdmin PITR.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +13,6 @@ import '../../../core/widgets/veayos_widgets.dart';
 import '../../billing/domain/billing_models.dart';
 import '../data/admin_repository.dart';
 import '../domain/admin_models.dart';
-import '../domain/branch_models.dart';
 
 /// Displays server-computed analytics (visits, revenue, dues, Doctor-only diagnoses) with zero patient identity.
 class AdminReportsPanel extends ConsumerStatefulWidget {
@@ -21,13 +20,11 @@ class AdminReportsPanel extends ConsumerStatefulWidget {
   const AdminReportsPanel({
     super.key,
     required this.clinics,
-    this.branches = const [],
     this.isPlatformAdmin = false,
     this.isDoctorView = false,
   });
 
   final List<ClinicSettingsModel> clinics;
-  final List<BranchModel> branches;
   final bool isPlatformAdmin;
   final bool isDoctorView;
 
@@ -39,7 +36,6 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
   final _fromCtrl = TextEditingController();
   final _toCtrl = TextEditingController();
   String _selectedClinicId = '';
-  String _selectedBranchId = '';
   bool _loading = true;
   String? _error;
   ClinicReportModel? _report;
@@ -69,7 +65,6 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
         clinicId: (widget.isPlatformAdmin && _selectedClinicId.isNotEmpty)
             ? _selectedClinicId
             : null,
-        branchId: _selectedBranchId.isEmpty ? null : _selectedBranchId,
         fromDate: _fromCtrl.text.trim().isEmpty ? null : _fromCtrl.text.trim(),
         toDate: _toCtrl.text.trim().isEmpty ? null : _toCtrl.text.trim(),
       );
@@ -108,14 +103,6 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
     final conn = ref.watch(connectivityProvider);
     final r = _report;
     final b = _backup;
-    final filteredBranches = widget.branches
-        .where(
-          (br) =>
-              !widget.isPlatformAdmin ||
-              _selectedClinicId.isEmpty ||
-              br.clinicId == _selectedClinicId,
-        )
-        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,40 +149,7 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                         onChanged: (v) {
                           setState(() {
                             _selectedClinicId = v ?? '';
-                            _selectedBranchId = '';
                           });
-                          _load();
-                        },
-                      ),
-                    ),
-                  if (filteredBranches.isNotEmpty)
-                    SizedBox(
-                      width: 190,
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        value:
-                            filteredBranches.any(
-                              (br) => br.id == _selectedBranchId,
-                            )
-                            ? _selectedBranchId
-                            : '',
-                        decoration: const InputDecoration(labelText: 'Branch'),
-                        items: [
-                          const DropdownMenuItem(
-                            value: '',
-                            child: Text('All Assigned Branches'),
-                          ),
-                          for (final br in filteredBranches)
-                            DropdownMenuItem(
-                              value: br.id,
-                              child: Text(
-                                '${br.name} (${br.code})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          setState(() => _selectedBranchId = v ?? '');
                           _load();
                         },
                       ),
@@ -276,23 +230,6 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                               ),
                             ],
                           ),
-                          if (r.byBranch.isNotEmpty) ...[
-                            const SizedBox(height: VeayosSpace.s3),
-                            Text(
-                              'By Branch',
-                              style: VeayosTypography.labelAllcaps.copyWith(
-                                color: c.textAccent,
-                              ),
-                            ),
-                            const SizedBox(height: VeayosSpace.s1),
-                            for (final row in r.byBranch)
-                              Text(
-                                '${row.branchName} (${row.branchId}) — Visits ${row.visitsTotal}, Billed ${formatPaise(row.billedPaise)}, Collected ${formatPaise(row.collectedPaise)}, Due ${formatPaise(row.duePaise)}',
-                                style: VeayosTypography.bodySmall.copyWith(
-                                  color: c.textSecondary,
-                                ),
-                              ),
-                          ],
                           if (r.byDate.isNotEmpty) ...[
                             const SizedBox(height: VeayosSpace.s3),
                             Text(
@@ -321,7 +258,7 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                             const SizedBox(height: VeayosSpace.s1),
                             if (r.commonDiagnoses.isEmpty)
                               Text(
-                                'No non-superseded diagnoses in the selected branch/date range.',
+                                'No non-superseded diagnoses in the selected date range.',
                                 style: VeayosTypography.bodySmall.copyWith(
                                   color: c.textTertiary,
                                 ),
@@ -329,7 +266,7 @@ class _AdminReportsPanelState extends ConsumerState<AdminReportsPanel> {
                             else
                               for (final diag in r.commonDiagnoses)
                                 Text(
-                                  '${diag.icd10Code != null ? '[${diag.icd10Code}] ' : ''}${diag.description} · ${diag.branchName} — ${diag.count} visit(s)',
+                                  '${diag.icd10Code != null ? '[${diag.icd10Code}] ' : ''}${diag.description} — ${diag.count} visit(s)',
                                   style: VeayosTypography.bodySmall.copyWith(
                                     color: c.textPrimary,
                                   ),

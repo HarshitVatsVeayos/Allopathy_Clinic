@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/vitals_models.dart';
 
@@ -33,10 +32,9 @@ abstract class VitalsRepository {
 /// Amplify AppSync implementation of [VitalsRepository].
 class AmplifyVitalsRepository implements VitalsRepository {
   /// Creates an [AmplifyVitalsRepository].
-  AmplifyVitalsRepository(this._amplify, [this._readBranchId]);
+  AmplifyVitalsRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<VitalsModel> recordVitals({
@@ -51,7 +49,6 @@ class AmplifyVitalsRepository implements VitalsRepository {
     double? bloodSugarMgDl,
     String? sugarType,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }',
@@ -59,7 +56,6 @@ class AmplifyVitalsRepository implements VitalsRepository {
       variables: {
         'p': jsonEncode({
           'patientId': patientId,
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           if (bpSystolic != null) 'bpSystolic': bpSystolic,
           if (bpDiastolic != null) 'bpDiastolic': bpDiastolic,
           if (pulseBpm != null) 'pulseBpm': pulseBpm,
@@ -91,8 +87,5 @@ class AmplifyVitalsRepository implements VitalsRepository {
 
 /// Repository provider for vitals.
 final vitalsRepositoryProvider = Provider<VitalsRepository>(
-  (ref) => AmplifyVitalsRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyVitalsRepository(ref.watch(amplifyServiceProvider)),
 );

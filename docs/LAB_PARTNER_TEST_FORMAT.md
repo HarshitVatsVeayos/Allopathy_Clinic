@@ -53,16 +53,16 @@
 In `amplify/functions/clinical-ops/lab_partner_adapters.ts`:
 1. Implement `LabPartnerAdapter` (`parse(rawText): NormalizedPartnerResult[]`).
 2. Register the partner format in `LAB_PARTNER_ADAPTER_REGISTRY` (e.g. `THYRO_JSON_V1`, `DRLAL_CSV_V1`, `HL7_ORU_R01`).
-3. Matching, clinic/branch RBAC, duplicate detection, reference-range safety, DynamoDB transaction, and the Hold-for-Review UI require **zero changes**.
+3. Matching, clinic RBAC, duplicate detection, reference-range safety, DynamoDB transaction, and the Hold-for-Review UI require **zero changes**.
 
 ---
 
 ## 3. Clinical & Security Rules Enforced on Server
 
-1. **Role & Scope:** Only `Doctor` in the signed-in `clinicId` and active `assignedBranchIds` may import, view held rows, resolve, or reject. Signed-out callers, other clinics, other branches, `Receptionist`, `Pharmacist`, and `PlatformAdmin` are rejected (`ForbiddenError`).
+1. **Role & Scope:** Only `Doctor` in the signed-in `clinicId` may import, view held rows, resolve, or reject. Signed-out callers, other clinics, `Receptionist`, `Pharmacist`, and `PlatformAdmin` are rejected (`ForbiddenError`).
 2. **Never Auto-Guess Patients or Orders:**
-   - **By `labOrderId`:** Order must exist in caller clinic + branch, not `Cancelled` or `Completed`, and if `uhid` is also given, it must match the patient's `uhid` on that order.
-   - **By `uhid` + `testName`:** Matches only if `uhid` resolves to 1 clinic patient and **exactly 1** open (`Ordered` or `SampleCollected`) `LabOrder` with matching case-insensitive `testName` exists in caller branch.
+   - **By `labOrderId`:** Order must exist in caller clinic, not `Cancelled` or `Completed`, and if `uhid` is also given, it must match the patient's `uhid` on that order.
+   - **By `uhid` + `testName`:** Matches only if `uhid` resolves to 1 clinic patient and **exactly 1** open (`Ordered` or `SampleCollected`) `LabOrder` with matching case-insensitive `testName` exists in caller clinic.
    - **Ambiguous (`2+` open orders), missing UHID/order, name-only rows, UHID mismatch, or duplicate `externalResultId`:** Held safely in `LabImportRecord` (`Unmatched` or `Ambiguous`) without modifying `LabOrder` or creating `LabResult`.
 3. **Never Invent Reference Ranges:** Uses `computeLabAbnormalFlag` strictly against `referenceLow` / `referenceHigh` provided inside the partner record. If bounds are absent, `abnormalFlag` stays `NotSpecified`.
 4. **Atomic Completion:** Matched rows (and manually resolved held rows) write `LabResult`, set `LabOrder.status = 'Completed'`, save `LabImportRecord`, and log zero-PII `AuditLog` entries inside a single `TransactWriteCommand`.

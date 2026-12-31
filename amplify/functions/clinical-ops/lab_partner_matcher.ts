@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/lab_partner_matcher.ts
-// Purpose: Pure clinic/branch-scoped order & patient matching logic and record builders for partner lab imports.
+// Purpose: Pure clinic-scoped order & patient matching logic and record builders for partner lab imports.
 
 import type { NormalizedPartnerResult } from './lab_partner_adapters.ts';
 import type {
@@ -18,13 +18,13 @@ export interface MatchDecision {
 }
 
 /**
- * Matches one parsed partner lab row against open branch orders without cross-patient guessing.
- * Why: Never match by patientName alone, never cross clinic/branch bounds, and hold duplicates or ambiguity.
+ * Matches one parsed partner lab row against open clinic orders without cross-patient guessing.
+ * Why: Never match by patientName alone, never cross clinic bounds, and hold duplicates or ambiguity.
  */
 export function evaluatePartnerRowMatch(params: {
   row: NormalizedPartnerResult;
   ordersById: Map<string, LabOrderRecord>;
-  branchOrders: LabOrderRecord[];
+  clinicOrders: LabOrderRecord[];
   patientsById: Map<string, PatientRecord>;
   patientsByUhid: Map<string, PatientRecord[]>;
   seenExternalIds: Set<string>;
@@ -33,7 +33,7 @@ export function evaluatePartnerRowMatch(params: {
   const {
     row,
     ordersById,
-    branchOrders,
+    clinicOrders,
     patientsById,
     patientsByUhid,
     seenExternalIds,
@@ -43,7 +43,7 @@ export function evaluatePartnerRowMatch(params: {
   if (row.explicitExternalId && seenExternalIds.has(row.externalResultId)) {
     return {
       status: 'Unmatched',
-      reason: `Duplicate externalResultId "${row.externalResultId}" already recorded in this branch.`,
+      reason: `Duplicate externalResultId "${row.externalResultId}" already recorded in this clinic.`,
     };
   }
 
@@ -53,7 +53,7 @@ export function evaluatePartnerRowMatch(params: {
     if (!order) {
       return {
         status: 'Unmatched',
-        reason: 'Requested labOrderId does not exist in this clinic/branch.',
+        reason: 'Requested labOrderId does not exist in this clinic.',
       };
     }
     if (
@@ -102,7 +102,7 @@ export function evaluatePartnerRowMatch(params: {
 
   const patient = matchedPatients[0];
   const targetTest = row.testName.trim().toLowerCase();
-  const candidates = branchOrders.filter(
+  const candidates = clinicOrders.filter(
     (o) =>
       o.patientId === patient.id &&
       !consumedOrderIds.has(o.id) &&
@@ -112,7 +112,7 @@ export function evaluatePartnerRowMatch(params: {
   if (candidates.length === 0) {
     return {
       status: 'Unmatched',
-      reason: `No open "${row.testName}" order in this branch for UHID ${patient.uhid}.`,
+      reason: `No open "${row.testName}" order in this clinic for UHID ${patient.uhid}.`,
       patient,
     };
   }
@@ -125,7 +125,7 @@ export function evaluatePartnerRowMatch(params: {
   }
   return {
     status: 'Matched',
-    reason: 'Matched by clinic UHID + open branch order.',
+    reason: 'Matched by clinic UHID + open order.',
     order: candidates[0],
     patient,
   };
@@ -135,7 +135,6 @@ export function evaluatePartnerRowMatch(params: {
 export function buildLabImportRecord(params: {
   id: string;
   clinicId: string;
-  branchId: string;
   partnerCode: string;
   importFormat: string;
   row: NormalizedPartnerResult;
@@ -151,7 +150,6 @@ export function buildLabImportRecord(params: {
   return {
     id: params.id,
     clinicId: params.clinicId,
-    branchId: params.branchId,
     partnerCode: params.partnerCode,
     importFormat: params.importFormat,
     externalResultId: row.externalResultId,
@@ -182,7 +180,6 @@ export function buildLabImportRecord(params: {
 export function buildMatchedLabResult(params: {
   id: string;
   clinicId: string;
-  branchId: string;
   order: LabOrderRecord;
   row: NormalizedPartnerResult;
   userId: string;
@@ -192,7 +189,6 @@ export function buildMatchedLabResult(params: {
   return {
     id: params.id,
     clinicId: params.clinicId,
-    branchId: params.branchId,
     labOrderId: order.id,
     patientId: order.patientId,
     testName: order.testName,

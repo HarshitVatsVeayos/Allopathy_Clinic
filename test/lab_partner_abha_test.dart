@@ -133,7 +133,6 @@ class _TestLabPartnerRepo implements LabRepository {
     const LabImportRowModel(
       id: 'imp-held-1',
       clinicId: 'clinic-a',
-      branchId: 'clinic-a__default',
       partnerCode: 'TEST_LAB_PARTNER',
       importFormat: 'TEST_CSV_V1',
       externalResultId: 'EXT-HELD-1',
@@ -191,7 +190,6 @@ class _TestLabPartnerRepo implements LabRepository {
     final updated = LabImportRowModel(
       id: imports[idx].id,
       clinicId: imports[idx].clinicId,
-      branchId: imports[idx].branchId,
       partnerCode: imports[idx].partnerCode,
       importFormat: imports[idx].importFormat,
       externalResultId: imports[idx].externalResultId,
@@ -215,7 +213,6 @@ class _TestLabPartnerRepo implements LabRepository {
     final updated = LabImportRowModel(
       id: imports[idx].id,
       clinicId: imports[idx].clinicId,
-      branchId: imports[idx].branchId,
       partnerCode: imports[idx].partnerCode,
       importFormat: imports[idx].importFormat,
       externalResultId: imports[idx].externalResultId,
@@ -331,7 +328,6 @@ void main() {
       final parsedMissingRange = LabImportRowModel.fromJson({
         'id': 'imp-x',
         'clinicId': 'clinic-a',
-        'branchId': 'clinic-a__default',
         'partnerCode': 'TEST',
         'importFormat': 'TEST_JSON_V1',
         'externalResultId': 'EXT-X',

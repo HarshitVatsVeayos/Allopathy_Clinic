@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/billing_models.dart';
@@ -64,18 +63,15 @@ abstract class BillingRepository {
 /// Amplify AppSync implementation of [BillingRepository].
 class AmplifyBillingRepository implements BillingRepository {
   /// Creates an [AmplifyBillingRepository].
-  AmplifyBillingRepository(this._amplify, [this._readBranchId]);
+  AmplifyBillingRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<List<BillModel>> listBills() async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document: r'query($b: String) { listClinicBills(branchId: $b) }',
+      document: 'query { listClinicBills }',
       fieldName: 'listClinicBills',
-      variables: {if (branchId != null && branchId.isNotEmpty) 'b': branchId},
     );
     return (data as List<dynamic>? ?? [])
         .map((e) => BillModel.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -89,14 +85,12 @@ class AmplifyBillingRepository implements BillingRepository {
     String? visitId,
     String? dispenseId,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document: r'mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }',
       fieldName: 'createOrPayBill',
       variables: {
         'p': jsonEncode({
           'patientId': patientId,
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           if (visitId != null && visitId.isNotEmpty) 'visitId': visitId,
           if (dispenseId != null && dispenseId.isNotEmpty)
             'dispenseId': dispenseId,
@@ -160,16 +154,12 @@ class AmplifyBillingRepository implements BillingRepository {
 
 /// Billing repository provider.
 final billingRepositoryProvider = Provider<BillingRepository>(
-  (ref) => AmplifyBillingRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyBillingRepository(ref.watch(amplifyServiceProvider)),
 );
 
-/// Clinic branch bills provider scoped to the signed-in session.
+/// Clinic bills provider scoped to the signed-in session.
 final billListProvider = FutureProvider.autoDispose<List<BillModel>>((ref) {
   final session = ref.watch(authControllerProvider).valueOrNull;
-  ref.watch(activeBranchIdProvider);
   if (session == null || session.role == ClinicRole.platformAdmin) {
     return const [];
   }

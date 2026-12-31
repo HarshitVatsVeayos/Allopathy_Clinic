@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_a4.ts
-// Purpose: Server-enforced A4 operations (clinic-shared Patients/History/Vitals, branch-scoped Queue/Appointments).
+// Purpose: Server-enforced A4 clinic operations (Patients/History/Vitals/Queue/Appointments).
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -11,20 +11,12 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
-import { recordCrossBranchDoctorReadAudit } from './audit.ts';
 import {
-  callerAssignedBranches,
-  defaultBranchIdForClinic,
-  effectiveBranchId,
   maskPatientForRole,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
-  resolveWriteBranchId,
 } from './authz.ts';
 import {
-  type BranchRecord,
   type CallerContext,
   ForbiddenError,
   type PatientRecord,
@@ -50,9 +42,6 @@ async function verifyPatientInClinic(
   caller: CallerContext,
   patientId: string,
 ): Promise<PatientRecord> {
-  if (caller.role !== 'PlatformAdmin' && callerAssignedBranches(caller).length === 0) {
-    throw new ForbiddenError('No active branch assigned to this staff account.');
-  }
   const res = await doc.send(
     new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: patientId } }),
   );
@@ -62,7 +51,7 @@ async function verifyPatientInClinic(
   return patient;
 }
 
-/** Handles A4 clinic-shared and branch-scoped queries & mutations with strict authorization. */
+/** Handles A4 clinic-scoped queries & mutations with strict clinicId and role checks. */
 export async function handleA4Operation(
   caller: CallerContext,
   field: string | undefined,
@@ -85,16 +74,8 @@ export async function handleA4Operation(
           isActive: true,
         };
       }
-      const requestedBranch =
-        typeof args.branchId === 'string' && args.branchId.trim()
-          ? args.branchId.trim()
-          : caller.defaultBranchId;
-      if (requestedBranch) {
-        requireAllowedBranch(caller, requestedBranch);
-      }
 
-      const branchTable = process.env.TABLE_BRANCH;
-      const [clinicRes, staffRes, branchRes] = await Promise.all([
+      const [clinicRes, staffRes] = await Promise.all([
         doc.send(
           new ScanCommand({
             TableName: tbl('TABLE_CLINIC'),
@@ -110,11 +91,6 @@ export async function handleA4Operation(
             ExpressionAttributeValues: { ':c': caller.clinicId, ':doc': 'Doctor' },
           }),
         ),
-        branchTable && requestedBranch
-          ? doc.send(
-              new GetCommand({ TableName: branchTable, Key: { id: requestedBranch } }),
-            )
-          : Promise.resolve({ Item: undefined }),
       ]);
       const clinic = (clinicRes.Items ?? [])[0] ?? {
         clinicId: caller.clinicId,
@@ -123,23 +99,14 @@ export async function handleA4Operation(
         gstRatePct: 0,
         isActive: true,
       };
-      const branch = branchRes.Item as BranchRecord | undefined;
-      const validBranch =
-        branch && branch.clinicId === caller.clinicId ? branch : undefined;
       const doctor = (staffRes.Items ?? [])[0] as
         | { name?: string; regNumber?: string }
         | undefined;
       return {
         ...clinic,
-        branchId: validBranch?.id ?? defaultBranchIdForClinic(caller.clinicId),
-        branchName:
-          validBranch?.name ?? (clinic as { branchName?: string }).branchName ?? null,
-        address: validBranch?.address ?? (clinic as { address?: string }).address ?? null,
-        phone: validBranch?.phone ?? (clinic as { phone?: string }).phone ?? null,
-        opdTimings:
-          validBranch?.opdTimings ??
-          (clinic as { opdTimings?: string }).opdTimings ??
-          null,
+        address: (clinic as { address?: string }).address ?? null,
+        phone: (clinic as { phone?: string }).phone ?? null,
+        opdTimings: (clinic as { opdTimings?: string }).opdTimings ?? null,
         gstRatePct: Number((clinic as { gstRatePct?: number }).gstRatePct ?? 0),
         doctorName: doctor?.name ?? null,
         doctorRegNumber: doctor?.regNumber ?? null,
@@ -148,10 +115,6 @@ export async function handleA4Operation(
 
     case 'listClinicPatients': {
       requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'list patients');
-      if (callerAssignedBranches(caller).length === 0) {
-        throw new ForbiddenError('No active branch assigned to this staff account.');
-      }
-      // Why: Patient directory is clinic-level shared across all branches of caller's clinic.
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_PATIENT'),
@@ -227,42 +190,24 @@ export async function handleA4Operation(
         doc.send(new ScanCommand({ TableName: tbl('TABLE_VISIT'), FilterExpression: filter, ExpressionAttributeValues: vals })),
       ]);
 
-      const assignedSet = new Set(callerAssignedBranches(caller));
-      const visibleVisits = visits.Items ?? [];
-      const crossBranches = visibleVisits
-        .map((v) => effectiveBranchId(v.branchId, caller.clinicId))
-        .filter((b) => !assignedSet.has(b));
-      if (crossBranches.length > 0) {
-        // Why: Record audit log when Doctor reviews past visits originating from other clinic branches.
-        await recordCrossBranchDoctorReadAudit(
-          doc,
-          caller,
-          'ClinicalHistory',
-          patientId,
-          crossBranches,
-        );
-      }
-
       return {
         allergies: allergies.Items ?? [],
         chronicConditions: conditions.Items ?? [],
         familyHistory: family.Items ?? [],
         currentMedicines: medicines.Items ?? [],
         pastHistory: pastHistory.Items ?? [],
-        visits: visibleVisits,
+        visits: visits.Items ?? [],
       };
     }
 
     case 'createAppointmentRecord': {
       requireRole(caller, ['Receptionist', 'Doctor'], 'create appointment');
       const p = parseJson(args.payloadJson);
-      const branchId = resolveWriteBranchId(caller, p.branchId);
       await verifyPatientInClinic(caller, String(p.patientId ?? ''));
       const item = {
         ...p,
         id: randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         slotMinutes: Number(p.slotMinutes ?? 15),
         status: 'Scheduled',
         createdAt: now,
@@ -284,7 +229,6 @@ export async function handleA4Operation(
       );
       if (!res.Item) throw new ValidationError('Appointment not found.');
       requireSameClinic(caller, String(res.Item.clinicId));
-      requireAllowedBranch(caller, res.Item.branchId);
       if (['Cancelled', 'Completed'].includes(String(res.Item.status ?? ''))) {
         throw new ValidationError('Cancelled or completed appointments cannot be rescheduled.');
       }
@@ -312,7 +256,6 @@ export async function handleA4Operation(
       );
       if (!res.Item) throw new ValidationError('Appointment not found.');
       requireSameClinic(caller, String(res.Item.clinicId));
-      requireAllowedBranch(caller, res.Item.branchId);
       if (['Cancelled', 'Completed'].includes(String(res.Item.status ?? ''))) {
         throw new ValidationError('Appointment is already cancelled or completed.');
       }
@@ -329,7 +272,6 @@ export async function handleA4Operation(
 
     case 'listClinicAppointments': {
       requireRole(caller, ['Receptionist', 'Doctor'], 'list appointments');
-      const branchIds = new Set(resolveReadBranchIds(caller, args.branchId));
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_APPOINTMENT'),
@@ -337,14 +279,11 @@ export async function handleA4Operation(
           ExpressionAttributeValues: { ':c': caller.clinicId },
         }),
       );
-      return (res.Items ?? []).filter((a) =>
-        branchIds.has(effectiveBranchId(a.branchId, caller.clinicId)),
-      );
+      return res.Items ?? [];
     }
 
     case 'listClinicQueueEntries': {
       requireRole(caller, ['Receptionist', 'Doctor'], 'list queue');
-      const branchIds = new Set(resolveReadBranchIds(caller, args.branchId));
       const queueDate =
         typeof args.queueDate === 'string' && args.queueDate ? args.queueDate : formatIstDate();
       const res = await doc.send(
@@ -354,9 +293,7 @@ export async function handleA4Operation(
           ExpressionAttributeValues: { ':c': caller.clinicId, ':d': queueDate },
         }),
       );
-      return (res.Items ?? []).filter((q) =>
-        branchIds.has(effectiveBranchId(q.branchId, caller.clinicId)),
-      );
+      return res.Items ?? [];
     }
 
     case 'updateQueueEntryStatus': {
@@ -371,7 +308,6 @@ export async function handleA4Operation(
       );
       if (!existing.Item) throw new ValidationError('Queue entry not found.');
       requireSameClinic(caller, String(existing.Item.clinicId));
-      requireAllowedBranch(caller, existing.Item.branchId);
       await doc.send(
         new UpdateCommand({
           TableName: tbl('TABLE_QUEUE_ENTRY'),
@@ -387,7 +323,6 @@ export async function handleA4Operation(
     case 'recordVitalsRecord': {
       requireRole(caller, ['Doctor', 'Receptionist'], 'record vitals');
       const p = parseJson(args.payloadJson);
-      const branchId = resolveWriteBranchId(caller, p.branchId);
       await verifyPatientInClinic(caller, String(p.patientId ?? ''));
       const weight = typeof p.weightKg === 'number' ? p.weightKg : undefined;
       const height = typeof p.heightCm === 'number' ? p.heightCm : undefined;
@@ -399,7 +334,6 @@ export async function handleA4Operation(
         ...p,
         id: randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         recordedById: caller.userId,
         bmi,
         recordedAt: p.recordedAt ?? now,
@@ -414,7 +348,6 @@ export async function handleA4Operation(
       requireRole(caller, ['Doctor', 'Receptionist'], 'read vitals');
       const patientId = String(args.patientId ?? '');
       await verifyPatientInClinic(caller, patientId);
-      // Why: Vitals trends support clinic-level chronic Diabetes/BP follow-ups across branches.
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_VITALS'),

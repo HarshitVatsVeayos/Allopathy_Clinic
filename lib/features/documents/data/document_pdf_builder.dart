@@ -71,11 +71,6 @@ abstract final class DocumentPdfBuilder {
                           color: PdfColor.fromInt(0xFF04215A),
                         ),
                       ),
-                      if ((clinic.branchName ?? '').isNotEmpty)
-                        pw.Text(
-                          clinic.branchName!,
-                          style: pw.TextStyle(font: f.bodyBold, fontSize: 10),
-                        ),
                       if ((clinic.address ?? '').isNotEmpty)
                         pw.Text(
                           clinic.address!,

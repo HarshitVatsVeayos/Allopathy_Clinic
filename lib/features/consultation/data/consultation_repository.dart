@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../domain/consultation_models.dart';
 import 'encrypted_draft_store.dart';
@@ -49,17 +48,14 @@ abstract class ConsultationRepository {
 /// Amplify AppSync implementation of [ConsultationRepository].
 class AmplifyConsultationRepository implements ConsultationRepository {
   /// Creates an [AmplifyConsultationRepository].
-  AmplifyConsultationRepository(this._amplify, [this._readBranchId]);
+  AmplifyConsultationRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<ConsultationDraft> saveDraftRemote(ConsultationDraft draft) async {
-    final branchId = _readBranchId?.call();
     final payload = jsonEncode({
       'patientId': draft.patientId,
-      if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
       if (draft.visitId != null) 'visitId': draft.visitId,
       'noteMode': draft.noteMode.wireValue,
       'chiefComplaint': draft.noteMode == ConsultationNoteMode.freeText
@@ -175,7 +171,6 @@ class AmplifyConsultationRepository implements ConsultationRepository {
     required List<DraftRxLine> items,
     String? allergyOverrideReason,
   }) async {
-    final branchId = _readBranchId?.call();
     final draftRes = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { createPrescriptionDraft(payloadJson: $p) }',
@@ -184,7 +179,6 @@ class AmplifyConsultationRepository implements ConsultationRepository {
         'p': jsonEncode({
           'visitId': visitId,
           'patientId': patientId,
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           'items': items.map((e) => e.toJson()).toList(),
         }),
       },
@@ -222,8 +216,5 @@ final icd10CatalogProvider = Provider<Icd10Catalog>(
 
 /// Consultation repository provider.
 final consultationRepositoryProvider = Provider<ConsultationRepository>(
-  (ref) => AmplifyConsultationRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyConsultationRepository(ref.watch(amplifyServiceProvider)),
 );

@@ -27,7 +27,7 @@ Per current official ABDM Sandbox documentation (`sandbox.abdm.gov.in`):
 |---|---|---|---|
 | **ABDM Sandbox Account** | `sandbox.abdm.gov.in` | Organization entity, technical contacts, software name, requested roles (**HIP** and **HIU**). Approved by **Health Technology Committee (HTC)** (~7–10 business days) to receive sandbox `clientId` & `clientSecret`. | Stored only in dedicated AWS Lambda / Secrets Manager (never in Git or Flutter). |
 | **Bridge / Callback Registration** | Sandbox Gateway Portal | Public HTTPS Bridge URL for asynchronous V3 callbacks (`/v3/patients/...`, `/v3/consents/...`, `/v3/health-information/...`) and `X-CM-ID` mapping. | Dedicated API Gateway + Lambda Bridge service (not yet deployed). |
-| **Healthcare Facility Registry (HFR)** | `hfr.abdm.gov.in` | Verified Facility ID for each legal clinic (`Clinic`) and physical branch (`Branch`), including facility type, address, services, and OPD Scan & Share counter IDs. | Future `hfrFacilityId` on `Clinic` / `Branch`. |
+| **Healthcare Facility Registry (HFR)** | `hfr.abdm.gov.in` | Verified Facility ID for each legal clinic (`Clinic`), including facility type, address, services, and OPD Scan & Share counter IDs. | Future `hfrFacilityId` on `Clinic`. |
 | **Healthcare Professionals Registry (HPR)** | `hpr.abdm.gov.in` | Verified permanent **HPR ID (HPID)** for Doctors and clinical staff, linked to State Medical Council / MCI registration numbers. | Verified `hprId` alongside existing `doctorRegNumber` on `Staff`. |
 
 ---

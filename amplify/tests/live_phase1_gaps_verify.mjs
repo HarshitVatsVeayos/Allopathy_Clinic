@@ -138,12 +138,12 @@ async function main() {
   record('Visit: getConsultationBundle returns historyNotes', parseField(bundleRes, 'getConsultationBundle')?.visit?.historyNotes === 'Onset 4 days ago, worse at night');
 
   // 4. Clinic timings (opdTimings) + Staff Enable/Disable toggle
-  expectAllowed('Admin: updates clinic branchName & opdTimings', await gql(veayosAdmin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, {
-    p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', branchName: 'Main OPD', opdTimings: 'Mon-Sat 09:00-13:00, 17:00-20:00', defaultConsultFeePaise: 50000, gstRatePct: 0 }),
+  expectAllowed('Admin: updates clinic opdTimings & clears legacy branchName', await gql(veayosAdmin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, {
+    p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', opdTimings: 'Mon-Sat 09:00-13:00, 17:00-20:00', defaultConsultFeePaise: 50000, gstRatePct: 0 }),
   }));
   const settingsRes = await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`);
   const settings = parseField(settingsRes, 'getClinicSettings');
-  record('Clinic: opdTimings & branchName persisted', settings?.opdTimings === 'Mon-Sat 09:00-13:00, 17:00-20:00' && settings?.branchName === 'Main OPD');
+  record('Clinic: opdTimings persisted and branchName removed', settings?.opdTimings === 'Mon-Sat 09:00-13:00, 17:00-20:00' && settings?.branchName == null);
 
   const tmpStaffRes = await gql(veayosAdmin, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, {
     p: JSON.stringify({ clinicId: 'clinic-a', name: 'Temp Receptionist', email: `temp-rec-${ts}@clinic-a.veayos.test`, role: 'Receptionist', provisionCognito: false }),

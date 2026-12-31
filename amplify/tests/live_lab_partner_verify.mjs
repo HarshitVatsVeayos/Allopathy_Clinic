@@ -71,7 +71,7 @@ async function run() {
   assert.ok(bkpRes.ok, `getBackupStatus failed: ${JSON.stringify(bkpRes.json)}`);
   const bkp = parseField(bkpRes, 'getBackupStatus');
   assert.equal(bkp?.allPitrEnabled, true, `Expected all PITR enabled: ${JSON.stringify(bkp)}`);
-  assert.ok((bkp?.pitrTotalChecked ?? 0) >= 34, `Expected >=34 tables with LabImportRecord, got ${bkp?.pitrTotalChecked}`);
+  assert.ok((bkp?.pitrTotalChecked ?? 0) >= 33, `Expected >=33 tables with LabImportRecord (Branch removed), got ${bkp?.pitrTotalChecked}`);
   console.log(`PASS | PITR verified active across ${bkp.pitrEnabledCount}/${bkp.pitrTotalChecked} tables`);
 
   // 2. Signed-out & disallowed roles denied
@@ -94,7 +94,7 @@ async function run() {
   }
   console.log('PASS | Signed-out & disallowed role denials verified');
 
-  // 3. Create synthetic clinic-a patient + 3 LabOrders in default branch
+  // 3. Create synthetic clinic-a patient + 3 LabOrders
   const patUhid = `LIVE-PART-${ts}`;
   const patSecretName = `PartnerFake-${ts}`;
   const patRes = await gql(
@@ -120,7 +120,6 @@ async function run() {
         patientId: patId,
         visitId: 'standalone',
         testName: 'HbA1c',
-        branchId: 'clinic-a__default',
       }),
     }),
     'createLabOrderRecord',
@@ -131,7 +130,6 @@ async function run() {
         patientId: patId,
         visitId: 'standalone',
         testName: 'FBS',
-        branchId: 'clinic-a__default',
       }),
     }),
     'createLabOrderRecord',
@@ -142,7 +140,6 @@ async function run() {
         patientId: patId,
         visitId: 'standalone',
         testName: 'TSH',
-        branchId: 'clinic-a__default',
       }),
     }),
     'createLabOrderRecord',
@@ -160,7 +157,7 @@ async function run() {
   const csvRes = await gql(
     docA,
     'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }',
-    { p: JSON.stringify({ format: 'TEST_CSV_V1', rawPayload: csv, branchId: 'clinic-a__default' }) },
+    { p: JSON.stringify({ format: 'TEST_CSV_V1', rawPayload: csv }) },
   );
   assert.ok(csvRes.ok, `CSV import failed: ${JSON.stringify(csvRes.json)}`);
   const csvBatch = parseField(csvRes, 'importLabPartnerResults');
@@ -206,7 +203,7 @@ async function run() {
   const jsonRes = await gql(
     docA,
     'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }',
-    { p: JSON.stringify({ format: 'TEST_JSON_V1', rawPayload: jsonPayload, branchId: 'clinic-a__default' }) },
+    { p: JSON.stringify({ format: 'TEST_JSON_V1', rawPayload: jsonPayload }) },
   );
   assert.ok(jsonRes.ok, `JSON import failed: ${JSON.stringify(jsonRes.json)}`);
   const jsonBatch = parseField(jsonRes, 'importLabPartnerResults');
@@ -236,54 +233,11 @@ async function run() {
   );
   console.log('PASS | Cross-clinic isolation verified');
 
-  // 7. Cross-branch isolation: West Branch Doctor cannot access Main Branch held imports
-  await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateBranch(payloadJson: $p) }', {
-    p: JSON.stringify({ id: 'clinic-a__west', clinicId: 'clinic-a', name: 'West Branch', code: 'WEST', isActive: true }),
-  });
-  const westDocEmail = `west-doc-${ts}@clinic-a.veayos.test`;
-  const wDocRes = await gql(docA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
-    p: JSON.stringify({
-      clinicId: 'clinic-a',
-      name: `West Doctor ${ts}`,
-      email: westDocEmail,
-      role: 'Doctor',
-      regNumber: `MP/W/${ts}`,
-      assignedBranchIds: ['clinic-a__west'],
-      defaultBranchId: 'clinic-a__west',
-      tempPassword: PASSWORD,
-      provisionCognito: true,
-    }),
-  });
-  assert.ok(wDocRes.ok, `West doctor seed failed: ${JSON.stringify(wDocRes.json)}`);
-  const westDocStaffId = parseField(wDocRes, 'createClinicStaff').id;
-  try {
-    const westDoc = await signIn(westDocEmail);
-    const wList = parseField(await gql(westDoc, 'query { listClinicLabImports }'), 'listClinicLabImports') ?? [];
-    assert.ok(!wList.some((i) => i.id === heldCsvRow.id), 'West branch Doctor must not see Main branch import');
-    assert.ok(
-      !(await gql(westDoc, 'mutation($i: ID!, $o: ID!) { resolveLabPartnerImport(importId: $i, labOrderId: $o) }', {
-        i: heldCsvRow.id,
-        o: ordTsh.id,
-      })).ok,
-      'West doctor cannot resolve Main branch held import',
-    );
-    assert.ok(
-      !(await gql(westDoc, 'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }', {
-        p: JSON.stringify({
-          format: 'TEST_CSV_V1',
-          rawPayload: 'testName,valueText\nTSH,3.1',
-          branchId: 'clinic-a__default',
-        }),
-      })).ok,
-      'West doctor cannot import into unassigned Main branch',
-    );
-  } finally {
-    await gql(docA, 'mutation($s: ID!, $a: Boolean!) { setStaffActiveStatus(staffId: $s, isActive: $a) }', {
-      s: westDocStaffId,
-      a: false,
-    });
-  }
-  console.log('PASS | Cross-branch isolation verified');
+  // 7. Signed-out & clinic-b Doctor isolation on held imports
+  assert.ok(
+    !(await gql(null, 'query { listClinicLabImports }')).ok,
+    'Signed-out caller cannot list lab imports',
+  );
 
   // 8. Doctor manually resolves held TSH row & rejects name-only row
   const resolved = await gql(

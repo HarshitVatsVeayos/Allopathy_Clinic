@@ -12,12 +12,8 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import {
-  effectiveBranchId,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
-  resolveWriteBranchId,
 } from './authz.ts';
 import type { CareDocClient } from './dynamo_chronic.ts';
 import { parseLabPartnerPayload } from './lab_partner_adapters.ts';
@@ -64,7 +60,7 @@ export async function handleLabImportOperation(
     case 'importLabPartnerResults':
       return importLabPartnerResults(caller, parseJson(args.payloadJson), doc);
     case 'listClinicLabImports':
-      return listClinicLabImports(caller, args.matchStatus, args.branchId, doc);
+      return listClinicLabImports(caller, args.matchStatus, doc);
     case 'resolveLabPartnerImport':
       return resolveLabPartnerImport(
         caller,
@@ -90,7 +86,6 @@ async function importLabPartnerResults(
   doc: CareDocClient,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Doctor'], 'import lab partner results');
-  const branchId = resolveWriteBranchId(caller, payload.branchId);
   const parsed = parseLabPartnerPayload({
     format: payload.format,
     rawPayload: payload.rawPayload,
@@ -129,17 +124,12 @@ async function importLabPartnerResults(
     patientsByUhid.set(k, [...(patientsByUhid.get(k) ?? []), p]);
   }
 
-  const branchOrders = ((ordRes.Items ?? []) as unknown as LabOrderRecord[]).filter(
-    (o) => effectiveBranchId(o.branchId, caller.clinicId) === branchId,
-  );
-  const ordersById = new Map(branchOrders.map((o) => [o.id, o]));
+  const clinicOrders = (ordRes.Items ?? []) as unknown as LabOrderRecord[];
+  const ordersById = new Map(clinicOrders.map((o) => [o.id, o]));
 
   const seenExternalIds = new Set<string>();
   for (const prev of (impRes.Items ?? []) as unknown as LabImportRowRecord[]) {
-    if (
-      prev.branchId === branchId &&
-      (prev.matchStatus === 'Matched' || prev.matchStatus === 'Resolved')
-    ) {
+    if (prev.matchStatus === 'Matched' || prev.matchStatus === 'Resolved') {
       seenExternalIds.add(prev.externalResultId);
     }
   }
@@ -153,7 +143,7 @@ async function importLabPartnerResults(
     const decision = evaluatePartnerRowMatch({
       row,
       ordersById,
-      branchOrders,
+      clinicOrders,
       patientsById,
       patientsByUhid,
       seenExternalIds,
@@ -167,7 +157,6 @@ async function importLabPartnerResults(
       const result = buildMatchedLabResult({
         id: resultId,
         clinicId: caller.clinicId,
-        branchId,
         order: decision.order,
         row,
         userId: caller.userId,
@@ -176,7 +165,6 @@ async function importLabPartnerResults(
       const importRow = buildLabImportRecord({
         id: importId,
         clinicId: caller.clinicId,
-        branchId,
         partnerCode: parsed.partnerCode,
         importFormat: parsed.format,
         row,
@@ -191,7 +179,6 @@ async function importLabPartnerResults(
       const audit = buildAuditEntry({
         id: randomUUID(),
         caller,
-        branchId,
         action: 'ImportLabPartnerMatched',
         resourceType: 'LabImportRecord',
         resourceId: importId,
@@ -227,7 +214,6 @@ async function importLabPartnerResults(
       const heldRow = buildLabImportRecord({
         id: importId,
         clinicId: caller.clinicId,
-        branchId,
         partnerCode: parsed.partnerCode,
         importFormat: parsed.format,
         row,
@@ -240,7 +226,6 @@ async function importLabPartnerResults(
       const audit = buildAuditEntry({
         id: randomUUID(),
         caller,
-        branchId,
         action: 'ImportLabPartnerHeld',
         resourceType: 'LabImportRecord',
         resourceId: importId,
@@ -265,7 +250,6 @@ async function importLabPartnerResults(
     batchId: randomUUID(),
     partnerCode: parsed.partnerCode,
     importFormat: parsed.format,
-    branchId,
     totalRows: savedRows.length,
     matchedCount,
     heldCount,
@@ -276,11 +260,9 @@ async function importLabPartnerResults(
 async function listClinicLabImports(
   caller: CallerContext,
   rawStatus: unknown,
-  rawBranchId: unknown,
   doc: CareDocClient,
 ): Promise<LabImportRowRecord[]> {
   requireRole(caller, ['Doctor'], 'list partner lab imports');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const statusFilter = typeof rawStatus === 'string' ? rawStatus.trim() : '';
 
   const res = await doc.send(
@@ -291,7 +273,6 @@ async function listClinicLabImports(
     }),
   );
   return ((res.Items ?? []) as unknown as LabImportRowRecord[])
-    .filter((r) => branchIds.has(effectiveBranchId(r.branchId, caller.clinicId)))
     .filter((r) => !statusFilter || r.matchStatus === statusFilter)
     .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
 }
@@ -315,7 +296,6 @@ async function resolveLabPartnerImport(
   const imp = impRes.Item as LabImportRowRecord | undefined;
   if (!imp) throw new ValidationError('Lab import record not found.');
   requireSameClinic(caller, imp.clinicId);
-  const impBranch = requireAllowedBranch(caller, imp.branchId);
   if (imp.matchStatus !== 'Unmatched' && imp.matchStatus !== 'Ambiguous') {
     throw new ValidationError(`Only held imports can be resolved (current: ${imp.matchStatus}).`);
   }
@@ -326,9 +306,6 @@ async function resolveLabPartnerImport(
   const order = ordRes.Item as LabOrderRecord | undefined;
   if (!order) throw new ValidationError('Target lab order not found.');
   requireSameClinic(caller, order.clinicId);
-  if (requireAllowedBranch(caller, order.branchId) !== impBranch) {
-    throw new ValidationError('Held partner import must match a LabOrder in the same branch.');
-  }
   if (order.status === 'Cancelled' || order.status === 'Completed') {
     throw new ValidationError(`Cannot link held import to a ${order.status} lab order.`);
   }
@@ -345,7 +322,6 @@ async function resolveLabPartnerImport(
   const result: LabResultRecord = {
     id: resultId,
     clinicId: caller.clinicId,
-    branchId: impBranch,
     labOrderId: order.id,
     patientId: order.patientId,
     testName: order.testName,
@@ -375,12 +351,11 @@ async function resolveLabPartnerImport(
   const audit = buildAuditEntry({
     id: randomUUID(),
     caller,
-    branchId: impBranch,
     action: 'ResolveLabPartnerImport',
     resourceType: 'LabImportRecord',
     resourceId: imp.id,
     outcome: 'Allowed',
-    summary: 'Resolved held partner lab result to clinic/branch LabOrder',
+    summary: 'Resolved held partner lab result to clinic LabOrder',
     timestamp: now,
   });
 
@@ -442,7 +417,6 @@ async function rejectLabPartnerImport(
   const imp = impRes.Item as LabImportRowRecord | undefined;
   if (!imp) throw new ValidationError('Lab import record not found.');
   requireSameClinic(caller, imp.clinicId);
-  const impBranch = requireAllowedBranch(caller, imp.branchId);
   if (imp.matchStatus !== 'Unmatched' && imp.matchStatus !== 'Ambiguous') {
     throw new ValidationError(`Only held imports can be rejected (current: ${imp.matchStatus}).`);
   }
@@ -460,7 +434,6 @@ async function rejectLabPartnerImport(
   const audit = buildAuditEntry({
     id: randomUUID(),
     caller,
-    branchId: impBranch,
     action: 'RejectLabPartnerImport',
     resourceType: 'LabImportRecord',
     resourceId: imp.id,

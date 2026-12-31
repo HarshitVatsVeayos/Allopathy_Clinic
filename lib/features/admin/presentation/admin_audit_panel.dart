@@ -55,7 +55,7 @@ class _AdminAuditPanelState extends State<AdminAuditPanel> {
                     : VeayosChipTone.success,
               ),
               title: Text(
-                '[${a.clinicId}${a.branchId != null ? ' · ${a.branchId}' : ''}] ${a.actorRole} · ${a.action} · ${a.resourceType}',
+                '[${a.clinicId}] ${a.actorRole} · ${a.action} · ${a.resourceType}',
                 style: VeayosTypography.bodySmall.copyWith(
                   color: c.textPrimary,
                 ),

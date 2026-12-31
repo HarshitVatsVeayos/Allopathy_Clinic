@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_purchases.ts
-// Purpose: Clinic-shared Supplier catalog and branch-scoped PurchaseEntry with atomic stock + AuditLog.
+// Purpose: Clinic-scoped Supplier catalog and PurchaseEntry with atomic stock + AuditLog.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -13,12 +13,8 @@ import {
 
 import { buildAuditEntry } from './audit.ts';
 import {
-  callerAssignedBranches,
-  effectiveBranchId,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
-  resolveWriteBranchId,
 } from './authz.ts';
 import {
   listClinicPurchaseReturnsOp,
@@ -64,7 +60,7 @@ function parseItems(raw: unknown): Array<Record<string, unknown>> {
   return [];
 }
 
-/** Handles clinic-shared Suppliers and branch-scoped PurchaseEntry / PurchaseReturn operations. */
+/** Handles clinic-scoped Suppliers and PurchaseEntry / PurchaseReturn operations. */
 export async function handlePurchaseOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -79,11 +75,11 @@ export async function handlePurchaseOperation(
     case 'recordPurchaseEntry':
       return recordPurchaseEntry(docClient, caller, parseJsonObject(args.payloadJson));
     case 'listClinicPurchases':
-      return listClinicPurchases(docClient, caller, args.supplierId, args.branchId);
+      return listClinicPurchases(docClient, caller, args.supplierId);
     case 'recordPurchaseReturn':
       return recordPurchaseReturnOp(docClient, caller, parseJsonObject(args.payloadJson));
     case 'listClinicPurchaseReturns':
-      return listClinicPurchaseReturnsOp(docClient, caller, args.supplierId, args.branchId);
+      return listClinicPurchaseReturnsOp(docClient, caller, args.supplierId);
     default:
       throw new ForbiddenError(`Unsupported purchase operation: ${String(field)}`);
   }
@@ -94,10 +90,6 @@ async function listClinicSuppliers(
   caller: CallerContext,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'list suppliers');
-  if (callerAssignedBranches(caller).length === 0) {
-    throw new ForbiddenError('No active branch assigned to this staff account.');
-  }
-  // Why: Suppliers are clinic-level shared across branches.
   const res = await doc.send(
     new ScanCommand({
       TableName: tbl('TABLE_SUPPLIER'),
@@ -114,9 +106,6 @@ async function createOrUpdateSupplier(
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Pharmacist'], 'manage suppliers');
-  if (callerAssignedBranches(caller).length === 0) {
-    throw new ForbiddenError('No active branch assigned to this staff account.');
-  }
   const input = validateSupplierInput(payload);
   const now = new Date().toISOString();
 
@@ -169,7 +158,6 @@ async function recordPurchaseEntry(
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   requireRole(caller, ['Pharmacist'], 'record purchase entry');
-  const branchId = resolveWriteBranchId(caller, payload.branchId);
   const todayIst = formatIstDate();
   const input = validatePurchaseEntryInput(payload, todayIst);
   const now = new Date().toISOString();
@@ -203,18 +191,14 @@ async function recordPurchaseEntry(
   ]);
 
   const dupInvoice = (invRes.Items ?? []).some(
-    (p) =>
-      effectiveBranchId(p.branchId, caller.clinicId) === branchId &&
-      String(p.invoiceNumber ?? '').trim().toUpperCase() === input.invoiceNumber.toUpperCase(),
+    (p) => String(p.invoiceNumber ?? '').trim().toUpperCase() === input.invoiceNumber.toUpperCase(),
   );
   if (dupInvoice) {
     throw new ValidationError(`Invoice ${input.invoiceNumber} already recorded for ${supplierName}.`);
   }
 
-  // Why: Stock batches are strictly per-branch; matching only batches inside [branchId].
   const batchByKey = new Map<string, StockBatchRecord>();
   for (const b of (batchesRes.Items ?? []) as unknown as StockBatchRecord[]) {
-    if (effectiveBranchId(b.branchId, caller.clinicId) !== branchId) continue;
     batchByKey.set(`${b.medicineId}::${String(b.batchNumber).trim().toUpperCase()}`, b);
   }
 
@@ -258,7 +242,6 @@ async function recordPurchaseEntry(
           Item: {
             id: batchId,
             clinicId: caller.clinicId,
-            branchId,
             medicineId: grp.medicineId,
             batchNumber: grp.batchNumber,
             expiryDate: grp.expiryDate,
@@ -286,7 +269,6 @@ async function recordPurchaseEntry(
   const entryItem: Record<string, unknown> = {
     id: entryId,
     clinicId: caller.clinicId,
-    branchId,
     supplierId: input.supplierId,
     supplierName,
     invoiceNumber: input.invoiceNumber,
@@ -316,7 +298,6 @@ async function recordPurchaseEntry(
       Item: buildAuditEntry({
         id: randomUUID(),
         caller,
-        branchId,
         action: 'recordPurchaseEntry',
         resourceType: 'PurchaseEntry',
         resourceId: entryId,
@@ -343,10 +324,8 @@ async function listClinicPurchases(
   doc: PurchaseDocClient,
   caller: CallerContext,
   rawSupplierId: unknown,
-  rawBranchId: unknown,
 ): Promise<Array<Record<string, unknown>>> {
   requireRole(caller, ['Pharmacist', 'Doctor'], 'list purchases');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const supplierId = typeof rawSupplierId === 'string' ? rawSupplierId.trim() : '';
   const res = await doc.send(
     new ScanCommand({
@@ -358,7 +337,6 @@ async function listClinicPurchases(
     }),
   );
   return (res.Items ?? [])
-    .filter((p) => branchIds.has(effectiveBranchId(p.branchId, caller.clinicId)))
     .map((p) => ({ ...p, items: parseItems(p.itemsJson) }))
     .sort((a, b) =>
       String((b as Record<string, unknown>).recordedAt ?? '').localeCompare(

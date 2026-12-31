@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/purchase_models.dart';
@@ -57,10 +56,9 @@ abstract class PurchaseRepository {
 /// Amplify AppSync implementation of [PurchaseRepository].
 class AmplifyPurchaseRepository implements PurchaseRepository {
   /// Creates an [AmplifyPurchaseRepository].
-  AmplifyPurchaseRepository(this._amplify, [this._readBranchId]);
+  AmplifyPurchaseRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<List<SupplierModel>> listSuppliers() async {
@@ -113,15 +111,10 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
 
   @override
   Future<List<PurchaseEntryModel>> listPurchases({String? supplierId}) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document:
-          r'query($s: ID, $b: String) { listClinicPurchases(supplierId: $s, branchId: $b) }',
+      document: r'query($s: ID) { listClinicPurchases(supplierId: $s) }',
       fieldName: 'listClinicPurchases',
-      variables: {
-        's': supplierId,
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
-      },
+      variables: {'s': supplierId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -139,7 +132,6 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
     String? notes,
     required List<PurchaseLineInputModel> items,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { recordPurchaseEntry(payloadJson: $p) }',
@@ -147,7 +139,6 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
       variables: {
         'p': jsonEncode({
           'supplierId': supplierId,
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           'invoiceNumber': invoiceNumber.trim(),
           'invoiceDate': invoiceDate.trim(),
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
@@ -163,15 +154,10 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
   Future<List<PurchaseReturnModel>> listPurchaseReturns({
     String? supplierId,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document:
-          r'query($s: ID, $b: String) { listClinicPurchaseReturns(supplierId: $s, branchId: $b) }',
+      document: r'query($s: ID) { listClinicPurchaseReturns(supplierId: $s) }',
       fieldName: 'listClinicPurchaseReturns',
-      variables: {
-        's': supplierId,
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
-      },
+      variables: {'s': supplierId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -189,7 +175,6 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
     required String reason,
     required List<PurchaseReturnLineInputModel> items,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { recordPurchaseReturn(payloadJson: $p) }',
@@ -197,7 +182,6 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
       variables: {
         'p': jsonEncode({
           'supplierId': supplierId,
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           if (purchaseEntryId != null && purchaseEntryId.isNotEmpty)
             'purchaseEntryId': purchaseEntryId,
           'returnDate': returnDate.trim(),
@@ -213,10 +197,7 @@ class AmplifyPurchaseRepository implements PurchaseRepository {
 
 /// Repository provider for clinic pharmacy suppliers, purchases, and returns.
 final purchaseRepositoryProvider = Provider<PurchaseRepository>(
-  (ref) => AmplifyPurchaseRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyPurchaseRepository(ref.watch(amplifyServiceProvider)),
 );
 
 /// Clinic suppliers scoped to Pharmacist or Doctor session.
@@ -232,12 +213,11 @@ final suppliersProvider = FutureProvider.autoDispose<List<SupplierModel>>((
   return ref.watch(purchaseRepositoryProvider).listSuppliers();
 });
 
-/// Branch purchase entries scoped to Pharmacist or Doctor session.
+/// Clinic purchase entries scoped to Pharmacist or Doctor session.
 final purchasesProvider = FutureProvider.autoDispose<List<PurchaseEntryModel>>((
   ref,
 ) async {
   final session = ref.watch(authControllerProvider).valueOrNull;
-  ref.watch(activeBranchIdProvider);
   if (session == null ||
       (session.role != ClinicRole.pharmacist &&
           session.role != ClinicRole.doctor)) {
@@ -246,11 +226,10 @@ final purchasesProvider = FutureProvider.autoDispose<List<PurchaseEntryModel>>((
   return ref.watch(purchaseRepositoryProvider).listPurchases();
 });
 
-/// Branch purchase returns scoped to Pharmacist or Doctor session.
+/// Clinic purchase returns scoped to Pharmacist or Doctor session.
 final purchaseReturnsProvider =
     FutureProvider.autoDispose<List<PurchaseReturnModel>>((ref) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      ref.watch(activeBranchIdProvider);
       if (session == null ||
           (session.role != ClinicRole.pharmacist &&
               session.role != ClinicRole.doctor)) {

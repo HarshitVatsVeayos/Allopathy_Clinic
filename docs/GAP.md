@@ -12,7 +12,7 @@
 | **Login and roles** | Mobile OTP | **Missing** | Email + password only in `amplify/auth/resource.ts` and `lib/features/auth/presentation/login_screen.dart`. Cognito OTP Lambdas and AWS SNS SMS (paid + India TRAI DLT registration) await explicit user approval. |
 | | PlatformAdmin, Doctor, Receptionist, Pharmacist access (4 roles) | **Done** | Cognito groups & immutable `custom:clinicId` in `amplify/auth/resource.ts`, `amplify/functions/clinical-ops/handler.ts`, `lib/core/router/app_router.dart`; verified across all 4 roles in `amplify/tests/live_sandbox_verify.mjs` & `test/pharmacy_test.dart`. |
 | | Audit log | **Done** | Server-written `AuditLog` in `amplify/functions/clinical-ops/dynamo_handler.ts`, read-only viewer in `dynamo_admin.ts` (`listClinicAuditLogs`) & `lib/features/admin/presentation/admin_audit_panel.dart`; verified in `live_sandbox_verify.mjs` & `live_demo_e2e_verify.mjs`. |
-| **Admin** | Clinic profile | **Done** | `createOrUpdateClinic`, `listAllClinics`, `getClinicSettings` (`branchName`, `address`, `phone`, `gstin`, `letterheadText`), clickable clinic prefill chips in `lib/features/admin/presentation/admin_screen.dart`; verified in `live_phase1_gaps_verify.mjs`. |
+| **Admin** | Clinic profile | **Done** | `createOrUpdateClinic`, `listAllClinics`, `getClinicSettings` (`address`, `phone`, `gstin`, `letterheadText`), clickable clinic prefill chips in `lib/features/admin/presentation/admin_screen.dart`; verified in `live_phase1_gaps_verify.mjs`. |
 | | Staff accounts | **Done** | Create/edit staff, Cognito user/group management, and active `Enable`/`Disable` toggle (`updateClinicStaff` with `isActive` + Cognito `AdminEnableUser`/`AdminDisableUser`) in `dynamo_admin.ts` & `admin_screen.dart`; verified in `live_phase1_gaps_verify.mjs` & `test/phase1_gaps_test.dart`. |
 | | Timings | **Done** | `Clinic.opdTimings` in `amplify/data/models_ops.ts`, `dynamo_admin.ts`, `admin_screen.dart`, and Rx letterhead in `lib/features/consultation/data/rx_pdf_builder.dart`; verified in `live_phase1_gaps_verify.mjs` & `test/phase1_gaps_test.dart`. |
 | | Fees | **Done** | Integer paise `defaultConsultFeePaise` + configurable `gstRatePct` in `models_ops.ts`, `dynamo_admin.ts`, `dynamo_billing.ts`, and `admin_screen.dart`; verified in `live_sandbox_verify.mjs`. |
@@ -49,7 +49,7 @@
 | **Patient app** | Booking, prescriptions, reports, payments | **Missing** | Staff/clinic client only; no patient-facing app or Cognito patient pool. |
 | **Teleconsultation** | Video visits (India Telemedicine Guidelines) | **Missing** | No video visit session or telemedicine consent/workflow. |
 | **Integrations** | ABHA/ABDM, lab machines or partner labs | **Missing** | Optional unverified `abhaNumber` string stored & DPDP-masked on `Patient`; no ABDM/FHIR or HL7/LIS connector. |
-| **Growth** | Multiple branches, advanced analytics | **Missing** | Single `custom:clinicId` per staff member; no multi-branch switching or advanced analytics. |
+| **Growth** | Clinic analytics (revenue, dues, visits, diagnoses) | **Done** | Single `custom:clinicId` per clinic (`PlatformAdmin` cross-clinic totals + `Doctor` clinic analytics with Doctor-only `commonDiagnoses`). |
 | **AI** | Voice notes & visit summaries reviewed by doctor | **Missing** | `ConsultationAiRail` (`lib/features/consultation/presentation/consultation_ai_rail.dart`) shows explicit disabled state with no external AI service wired. |
 
 ---

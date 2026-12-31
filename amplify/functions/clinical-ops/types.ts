@@ -17,8 +17,6 @@ export interface CallerContext {
   clinicId: string;
   role: Role;
   staffId?: string;
-  assignedBranchIds?: string[];
-  defaultBranchId?: string;
 }
 
 /** Error thrown when an unauthenticated or unauthorized action is attempted. */
@@ -41,24 +39,11 @@ export interface ClinicRecord {
   id: string;
   clinicId: string;
   name: string;
-  branchName?: string;
+  address?: string;
+  phone?: string;
   opdTimings?: string;
   defaultConsultFeePaise: number;
   isActive: boolean;
-}
-
-export interface BranchRecord {
-  id: string;
-  clinicId: string;
-  name: string;
-  code: string;
-  address?: string | null;
-  phone?: string | null;
-  opdTimings?: string | null;
-  isDefault: boolean;
-  isActive: boolean;
-  createdAt?: string;
-  updatedAt?: string;
 }
 
 export interface StaffRecord {
@@ -69,8 +54,6 @@ export interface StaffRecord {
   email: string;
   role: Role;
   regNumber?: string;
-  assignedBranchIds?: string[];
-  defaultBranchId?: string | null;
   isActive: boolean;
 }
 
@@ -255,7 +238,7 @@ export type LabImportMatchStatus =
 export interface LabImportRowRecord {
   id: string;
   clinicId: string;
-  branchId: string;
+  branchId?: string;
   partnerCode: string;
   importFormat: string;
   externalResultId: string;

@@ -62,7 +62,7 @@ const schema = a
 
     listClinicAuditLogs: a
       .query()
-      .arguments({ clinicId: a.string(), branchId: a.string() })
+      .arguments({ clinicId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(clinicAdminRoles)])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -80,46 +80,9 @@ const schema = a
       .authorization((allow) => [allow.groups(clinicAdminRoles)])
       .handler(a.handler.function(clinicalOpsHandler)),
 
-    listMyBranches: a
-      .query()
-      .arguments({ clinicId: a.string() })
-      .returns(a.json())
-      .authorization((allow) => [allow.groups(allRoles)])
-      .handler(
-        a.handler.custom({
-          dataSource: 'ClinicalOpsLambdaDs',
-          entry: './clinicalOpsResolver.js',
-        }),
-      ),
-
-    listClinicBranches: a
-      .query()
-      .arguments({ clinicId: a.string() })
-      .returns(a.json())
-      .authorization((allow) => [allow.groups(clinicAdminRoles)])
-      .handler(
-        a.handler.custom({
-          dataSource: 'ClinicalOpsLambdaDs',
-          entry: './clinicalOpsResolver.js',
-        }),
-      ),
-
-    createOrUpdateBranch: a
-      .mutation()
-      .arguments({ payloadJson: a.json().required() })
-      .returns(a.json())
-      .authorization((allow) => [allow.groups(clinicAdminRoles)])
-      .handler(
-        a.handler.custom({
-          dataSource: 'ClinicalOpsLambdaDs',
-          entry: './clinicalOpsResolver.js',
-        }),
-      ),
-
     // A4 queries & mutations (Clinic, Staff, Patient list, Clinical History, Queue, Appointments, Vitals).
     getClinicSettings: a
       .query()
-      .arguments({ branchId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(allRoles)])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -188,14 +151,13 @@ const schema = a
 
     listClinicAppointments: a
       .query()
-      .arguments({ branchId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Receptionist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     listClinicQueueEntries: a
       .query()
-      .arguments({ queueDate: a.string(), branchId: a.string() })
+      .arguments({ queueDate: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Receptionist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -325,7 +287,6 @@ const schema = a
         patientId: a.id().required(),
         doctorId: a.string().required(),
         appointmentId: a.id(),
-        branchId: a.string(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Receptionist', 'Doctor'])])
@@ -356,7 +317,6 @@ const schema = a
       .arguments({
         prescriptionId: a.id().required(),
         itemsJson: a.json().required(),
-        branchId: a.string(),
       })
       .returns(a.json())
       .authorization((allow) => [allow.group('Pharmacist')])
@@ -371,7 +331,6 @@ const schema = a
 
     listClinicBills: a
       .query()
-      .arguments({ branchId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Doctor', 'Receptionist', 'Pharmacist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -399,7 +358,7 @@ const schema = a
 
     listClinicLabOrders: a
       .query()
-      .arguments({ patientId: a.id(), branchId: a.string() })
+      .arguments({ patientId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -430,7 +389,7 @@ const schema = a
 
     listPatientLabResults: a
       .query()
-      .arguments({ patientId: a.id(), branchId: a.string() })
+      .arguments({ patientId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Doctor')])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -457,7 +416,7 @@ const schema = a
 
     listClinicLabImports: a
       .query()
-      .arguments({ matchStatus: a.string(), branchId: a.string() })
+      .arguments({ matchStatus: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Doctor')])
       .handler(
@@ -493,7 +452,7 @@ const schema = a
 
     listClinicStockBatches: a
       .query()
-      .arguments({ medicineId: a.id(), branchId: a.string() })
+      .arguments({ medicineId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -514,14 +473,13 @@ const schema = a
 
     listDispenseQueuePrescriptions: a
       .query()
-      .arguments({ branchId: a.string() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Pharmacist')])
       .handler(a.handler.function(clinicalOpsHandler)),
 
     listClinicDispenses: a
       .query()
-      .arguments({ prescriptionId: a.id(), branchId: a.string() })
+      .arguments({ prescriptionId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -548,7 +506,7 @@ const schema = a
 
     listClinicPurchases: a
       .query()
-      .arguments({ supplierId: a.id(), branchId: a.string() })
+      .arguments({ supplierId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -562,7 +520,7 @@ const schema = a
 
     listClinicPurchaseReturns: a
       .query()
-      .arguments({ supplierId: a.id(), branchId: a.string() })
+      .arguments({ supplierId: a.id() })
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Pharmacist', 'Doctor'])])
       .handler(a.handler.function(clinicalOpsHandler)),
@@ -600,7 +558,6 @@ const schema = a
       .query()
       .arguments({
         clinicId: a.string(),
-        branchId: a.string(),
         fromDate: a.string(),
         toDate: a.string(),
       })
@@ -702,7 +659,7 @@ const schema = a
 
     listPatientClinicalDocuments: a
       .query()
-      .arguments({ patientId: a.id().required(), branchId: a.string() })
+      .arguments({ patientId: a.id().required() })
       .returns(a.json())
       .authorization((allow) => [allow.group('Doctor')])
       .handler(a.handler.function(clinicalOpsHandler)),

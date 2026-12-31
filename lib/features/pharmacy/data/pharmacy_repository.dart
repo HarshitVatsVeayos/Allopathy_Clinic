@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../consultation/data/medicine_master.dart';
@@ -65,22 +64,16 @@ abstract class PharmacyRepository {
 /// Amplify AppSync implementation of [PharmacyRepository].
 class AmplifyPharmacyRepository implements PharmacyRepository {
   /// Creates an [AmplifyPharmacyRepository].
-  AmplifyPharmacyRepository(this._amplify, [this._readBranchId]);
+  AmplifyPharmacyRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<List<StockBatchModel>> listStockBatches({String? medicineId}) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document:
-          r'query($m: ID, $b: String) { listClinicStockBatches(medicineId: $m, branchId: $b) }',
+      document: r'query($m: ID) { listClinicStockBatches(medicineId: $m) }',
       fieldName: 'listClinicStockBatches',
-      variables: {
-        'm': medicineId,
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
-      },
+      variables: {'m': medicineId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -100,14 +93,12 @@ class AmplifyPharmacyRepository implements PharmacyRepository {
     int purchasePricePaise = 0,
     String? supplierName,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
           r'mutation($p: AWSJSON!) { createStockBatchRecord(payloadJson: $p) }',
       fieldName: 'createStockBatchRecord',
       variables: {
         'p': jsonEncode({
-          if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
           'medicineId': medicineId.trim(),
           'batchNumber': batchNumber.trim(),
           'expiryDate': expiryDate.trim(),
@@ -190,12 +181,9 @@ class AmplifyPharmacyRepository implements PharmacyRepository {
 
   @override
   Future<List<DispenseQueueRxModel>> listDispenseQueue() async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document:
-          r'query($b: String) { listDispenseQueuePrescriptions(branchId: $b) }',
+      document: 'query { listDispenseQueuePrescriptions }',
       fieldName: 'listDispenseQueuePrescriptions',
-      variables: {if (branchId != null && branchId.isNotEmpty) 'b': branchId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -211,15 +199,13 @@ class AmplifyPharmacyRepository implements PharmacyRepository {
     required String prescriptionId,
     required List<DispenseLineRequestModel> items,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
-          r'mutation($id: ID!, $items: AWSJSON!, $b: String) { dispensePrescription(prescriptionId: $id, itemsJson: $items, branchId: $b) }',
+          r'mutation($id: ID!, $items: AWSJSON!) { dispensePrescription(prescriptionId: $id, itemsJson: $items) }',
       fieldName: 'dispensePrescription',
       variables: {
         'id': prescriptionId,
         'items': jsonEncode(items.map((e) => e.toJson()).toList()),
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
       },
       isMutation: true,
     );
@@ -230,15 +216,10 @@ class AmplifyPharmacyRepository implements PharmacyRepository {
   Future<List<DispenseRecordModel>> listDispenses({
     String? prescriptionId,
   }) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
-      document:
-          r'query($id: ID, $b: String) { listClinicDispenses(prescriptionId: $id, branchId: $b) }',
+      document: r'query($id: ID) { listClinicDispenses(prescriptionId: $id) }',
       fieldName: 'listClinicDispenses',
-      variables: {
-        'id': prescriptionId,
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
-      },
+      variables: {'id': prescriptionId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -251,18 +232,14 @@ class AmplifyPharmacyRepository implements PharmacyRepository {
 
 /// Repository provider for pharmacy stock and atomic dispensing.
 final pharmacyRepositoryProvider = Provider<PharmacyRepository>(
-  (ref) => AmplifyPharmacyRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyPharmacyRepository(ref.watch(amplifyServiceProvider)),
 );
 
-/// Clinic branch stock batches scoped to the signed-in Pharmacist/Doctor session.
+/// Clinic stock batches scoped to the signed-in Pharmacist/Doctor session.
 final stockBatchesProvider = FutureProvider.autoDispose<List<StockBatchModel>>((
   ref,
 ) async {
   final session = ref.watch(authControllerProvider).valueOrNull;
-  ref.watch(activeBranchIdProvider);
   if (session == null) return const [];
   // Why: PlatformAdmin and Receptionist are blocked from pharmacy stock data.
   if (session.role != ClinicRole.pharmacist &&
@@ -284,22 +261,20 @@ final pharmacyMedicinesProvider =
       return ref.watch(pharmacyRepositoryProvider).listClinicMedicines();
     });
 
-/// Finalised prescriptions ready for dispensing in active branch (Pharmacist only).
+/// Finalised prescriptions ready for dispensing (Pharmacist only).
 final dispenseQueueProvider =
     FutureProvider.autoDispose<List<DispenseQueueRxModel>>((ref) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      ref.watch(activeBranchIdProvider);
       if (session == null || session.role != ClinicRole.pharmacist) {
         return const [];
       }
       return ref.watch(pharmacyRepositoryProvider).listDispenseQueue();
     });
 
-/// Dispense history receipts scoped to active branch & Pharmacist/Doctor session.
+/// Dispense history receipts scoped to Pharmacist/Doctor session.
 final clinicDispensesProvider =
     FutureProvider.autoDispose<List<DispenseRecordModel>>((ref) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
       if (session.role != ClinicRole.pharmacist &&
           session.role != ClinicRole.doctor) {

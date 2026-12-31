@@ -1,7 +1,6 @@
 // File: amplify/functions/clinical-ops/report_math.ts
-// Purpose: Pure IST date/branch aggregation for visits, revenue, dues, and Doctor-only common diagnoses without PII.
+// Purpose: Pure IST date and clinic aggregation for visits, revenue, dues, and Doctor-only common diagnoses without PII.
 
-import { defaultBranchIdForClinic, effectiveBranchId } from './authz.ts';
 import { formatIstDate } from './validation.ts';
 
 /** Converts an ISO timestamp or YYYY-MM-DD string into an IST YYYY-MM-DD key. */
@@ -15,12 +14,11 @@ export function toIstDateKey(value: unknown): string | null {
 }
 
 /**
- * Computes zero-PII clinic, branch, and IST-date analytics metrics.
+ * Computes zero-PII clinic and IST-date analytics metrics.
  * Why: Never emit patientId, name, uhid, phone, abhaNumber, or visitId; commonDiagnoses is Doctor-only.
  */
 export function aggregateClinicReports(params: {
   clinics: Array<Record<string, unknown>>;
-  branches?: Array<Record<string, unknown>>;
   visits: Array<Record<string, unknown>>;
   queueEntries: Array<Record<string, unknown>>;
   bills: Array<Record<string, unknown>>;
@@ -28,14 +26,11 @@ export function aggregateClinicReports(params: {
   diagnoses?: Array<Record<string, unknown>>;
   includeCommonDiagnoses?: boolean;
   filterClinicId?: string | null;
-  allowedBranchIds?: string[] | null;
-  filterBranchId?: string | null;
   fromDate?: string | null;
   toDate?: string | null;
 }): Record<string, unknown> {
   const {
     clinics,
-    branches = [],
     visits,
     queueEntries,
     bills,
@@ -43,13 +38,10 @@ export function aggregateClinicReports(params: {
     diagnoses = [],
     includeCommonDiagnoses = false,
     filterClinicId,
-    allowedBranchIds,
-    filterBranchId,
     fromDate,
     toDate,
   } = params;
 
-  const allowedSet = allowedBranchIds ? new Set(allowedBranchIds) : null;
   const inRange = (dateVal: unknown): boolean => {
     const key = toIstDateKey(dateVal);
     if (!key) return !fromDate && !toDate;
@@ -60,9 +52,6 @@ export function aggregateClinicReports(params: {
   const matchScope = (row: Record<string, unknown>): boolean => {
     const cid = String(row.clinicId ?? '').trim();
     if (filterClinicId && cid !== filterClinicId) return false;
-    const bid = effectiveBranchId(row.branchId, cid || 'unknown');
-    if (filterBranchId && bid !== filterBranchId) return false;
-    if (allowedSet && !allowedSet.has(bid)) return false;
     return true;
   };
 
@@ -117,69 +106,6 @@ export function aggregateClinicReports(params: {
     return b;
   };
 
-  const branchNameMap = new Map<string, string>();
-  const branchMap = new Map<
-    string,
-    {
-      clinicId: string;
-      branchId: string;
-      branchName: string;
-      visitsTotal: number;
-      visitsSigned: number;
-      queueTotal: number;
-      billsCount: number;
-      billedPaise: number;
-      collectedPaise: number;
-      refundedPaise: number;
-      duePaise: number;
-    }
-  >();
-  for (const br of branches) {
-    const bid = String(br.id ?? '').trim();
-    const cid = String(br.clinicId ?? '').trim();
-    if (!bid || !cid) continue;
-    branchNameMap.set(bid, String(br.name ?? bid));
-    if (filterClinicId && cid !== filterClinicId) continue;
-    if (filterBranchId && bid !== filterBranchId) continue;
-    if (allowedSet && !allowedSet.has(bid)) continue;
-    branchMap.set(bid, {
-      clinicId: cid,
-      branchId: bid,
-      branchName: String(br.name ?? bid),
-      visitsTotal: 0,
-      visitsSigned: 0,
-      queueTotal: 0,
-      billsCount: 0,
-      billedPaise: 0,
-      collectedPaise: 0,
-      refundedPaise: 0,
-      duePaise: 0,
-    });
-  }
-  const ensureBranch = (cid: string, rawBranchId: unknown) => {
-    const bid = effectiveBranchId(rawBranchId, cid || 'unknown');
-    let b = branchMap.get(bid);
-    if (!b) {
-      b = {
-        clinicId: cid,
-        branchId: bid,
-        branchName:
-          branchNameMap.get(bid) ??
-          (bid === defaultBranchIdForClinic(cid) ? 'Main Branch' : bid),
-        visitsTotal: 0,
-        visitsSigned: 0,
-        queueTotal: 0,
-        billsCount: 0,
-        billedPaise: 0,
-        collectedPaise: 0,
-        refundedPaise: 0,
-        duePaise: 0,
-      };
-      branchMap.set(bid, b);
-    }
-    return b;
-  };
-
   const dateMap = new Map<
     string,
     {
@@ -212,23 +138,19 @@ export function aggregateClinicReports(params: {
   let visitsSigned = 0;
   let visitsDraft = 0;
   let visitsSuperseded = 0;
-  const activeVisitMeta = new Map<string, { clinicId: string; branchId: string; dateKey: string }>();
+  const activeVisitMeta = new Map<string, { clinicId: string; dateKey: string }>();
   for (const v of visits) {
     const dateSrc = v.signedAt ?? v.createdAt;
     if (!matchScope(v) || !inRange(dateSrc)) continue;
     const cid = String(v.clinicId ?? 'unknown');
-    const bid = effectiveBranchId(v.branchId, cid);
     visitsTotal += 1;
     const cBucket = ensureClinic(cid);
-    const bBucket = ensureBranch(cid, v.branchId);
     const dBucket = ensureDate(toIstDateKey(dateSrc));
     cBucket.visitsTotal += 1;
-    bBucket.visitsTotal += 1;
     dBucket.visitsTotal += 1;
     if (v.status === 'Signed') {
       visitsSigned += 1;
       cBucket.visitsSigned += 1;
-      bBucket.visitsSigned += 1;
       dBucket.visitsSigned += 1;
     } else if (v.status === 'Superseded') {
       visitsSuperseded += 1;
@@ -238,7 +160,6 @@ export function aggregateClinicReports(params: {
     if (v.status !== 'Superseded' && typeof v.id === 'string') {
       activeVisitMeta.set(v.id, {
         clinicId: cid,
-        branchId: bid,
         dateKey: toIstDateKey(dateSrc) ?? 'unknown',
       });
     }
@@ -254,7 +175,6 @@ export function aggregateClinicReports(params: {
     const cid = String(q.clinicId ?? 'unknown');
     queueTotal += 1;
     ensureClinic(cid).queueTotal += 1;
-    ensureBranch(cid, q.branchId).queueTotal += 1;
     if (q.status === 'Waiting') queueWaiting += 1;
     else if (q.status === 'InConsult') queueInConsult += 1;
     else if (q.status === 'Done') queueDone += 1;
@@ -282,18 +202,12 @@ export function aggregateClinicReports(params: {
     refundedPaise += refunded;
     duePaise += due;
     const cBucket = ensureClinic(cid);
-    const bBucket = ensureBranch(cid, bill.branchId);
     const dBucket = ensureDate(toIstDateKey(bill.createdAt));
     cBucket.billsCount += 1;
     cBucket.billedPaise += total;
     cBucket.collectedPaise += paid;
     cBucket.refundedPaise += refunded;
     cBucket.duePaise += due;
-    bBucket.billsCount += 1;
-    bBucket.billedPaise += total;
-    bBucket.collectedPaise += paid;
-    bBucket.refundedPaise += refunded;
-    bBucket.duePaise += due;
     dBucket.billedPaise += total;
     dBucket.collectedPaise += paid;
     dBucket.duePaise += due;
@@ -319,7 +233,7 @@ export function aggregateClinicReports(params: {
   if (includeCommonDiagnoses) {
     const diagCounts = new Map<
       string,
-      { branchId: string; branchName: string; icd10Code: string | null; description: string; count: number }
+      { clinicId: string; icd10Code: string | null; description: string; count: number }
     >();
     for (const d of diagnoses) {
       const visitMeta =
@@ -331,18 +245,13 @@ export function aggregateClinicReports(params: {
         typeof d.icd10Code === 'string' && d.icd10Code.trim()
           ? d.icd10Code.trim().toUpperCase()
           : null;
-      const key = `${visitMeta.branchId}::${icd ?? ''}::${desc.toLowerCase()}`;
+      const key = `${visitMeta.clinicId}::${icd ?? ''}::${desc.toLowerCase()}`;
       const existing = diagCounts.get(key);
       if (existing) {
         existing.count += 1;
       } else {
         diagCounts.set(key, {
-          branchId: visitMeta.branchId,
-          branchName:
-            branchNameMap.get(visitMeta.branchId) ??
-            (visitMeta.branchId === defaultBranchIdForClinic(visitMeta.clinicId)
-              ? 'Main Branch'
-              : visitMeta.branchId),
+          clinicId: visitMeta.clinicId,
           icd10Code: icd,
           description: desc,
           count: 1,
@@ -378,9 +287,6 @@ export function aggregateClinicReports(params: {
     cashCollectedPaise,
     upiCollectedPaise,
     byClinic: [...clinicMap.values()],
-    byBranch: [...branchMap.values()].sort((a, b) =>
-      a.branchName.localeCompare(b.branchName),
-    ),
     byDate: [...dateMap.values()]
       .filter((r) => r.date !== 'unknown')
       .sort((a, b) => b.date.localeCompare(a.date))

@@ -9,7 +9,6 @@ export const SEED_PLATFORM_ADMIN: CallerContext = {
   userId: 'user-platform-admin',
   clinicId: 'VEAYOS',
   role: 'PlatformAdmin',
-  assignedBranchIds: [],
 };
 
 export const SEED_CALLERS = {

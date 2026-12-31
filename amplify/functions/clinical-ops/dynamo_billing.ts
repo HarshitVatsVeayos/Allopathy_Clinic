@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_billing.ts
-// Purpose: Branch-scoped Billing, clinic GST calculation, part payments (Cash/UPI), receipts, and refunds.
+// Purpose: Clinic-scoped Billing, clinic GST calculation, part payments (Cash/UPI), receipts, and refunds.
 
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
@@ -12,12 +12,8 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import {
-  effectiveBranchId,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
-  resolveWriteBranchId,
 } from './authz.ts';
 import {
   type BillLineItem,
@@ -42,7 +38,7 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-/** Handles branch-scoped Billing, Payment, Receipt, and Refund operations (PlatformAdmin blocked). */
+/** Handles clinic-scoped Billing, Payment, Receipt, and Refund operations (PlatformAdmin blocked). */
 export async function handleBillingOperation(
   caller: CallerContext,
   field: string | undefined,
@@ -52,7 +48,7 @@ export async function handleBillingOperation(
     case 'createOrPayBill':
       return createBill(caller, parseJson(args.payloadJson));
     case 'listClinicBills':
-      return listClinicBills(caller, args.branchId);
+      return listClinicBills(caller);
     case 'recordBillPayment':
       return recordBillPayment(caller, parseJson(args.payloadJson));
     case 'recordBillRefund':
@@ -68,7 +64,6 @@ async function createBill(
 ): Promise<Record<string, unknown>> {
   // Why: Only Doctor, Receptionist, or Pharmacist can create bills; PlatformAdmin is blocked.
   requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'create bill');
-  let branchId = resolveWriteBranchId(caller, payload.branchId);
   const patientId = String(payload.patientId ?? '');
   const patRes = await doc.send(
     new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: patientId } }),
@@ -83,7 +78,6 @@ async function createBill(
     );
     if (!vRes.Item) throw new ValidationError('Visit not found.');
     requireSameClinic(caller, String(vRes.Item.clinicId));
-    branchId = requireAllowedBranch(caller, vRes.Item.branchId);
   }
   if (typeof payload.dispenseId === 'string' && payload.dispenseId) {
     const dRes = await doc.send(
@@ -91,7 +85,6 @@ async function createBill(
     );
     if (!dRes.Item) throw new ValidationError('Dispense record not found.');
     requireSameClinic(caller, String(dRes.Item.clinicId));
-    branchId = requireAllowedBranch(caller, dRes.Item.branchId);
   }
 
   const rawItems = Array.isArray(payload.items) ? (payload.items as BillLineItem[]) : [];
@@ -115,7 +108,6 @@ async function createBill(
   const bill = {
     id: randomUUID(),
     clinicId: caller.clinicId,
-    branchId,
     patientId,
     visitId: typeof payload.visitId === 'string' ? payload.visitId : null,
     dispenseId: typeof payload.dispenseId === 'string' ? payload.dispenseId : null,
@@ -139,10 +131,8 @@ async function createBill(
 
 async function listClinicBills(
   caller: CallerContext,
-  rawBranchId: unknown,
 ): Promise<unknown[]> {
   requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'list bills');
-  const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const [billsRes, paymentsRes] = await Promise.all([
     doc.send(
       new ScanCommand({
@@ -162,7 +152,6 @@ async function listClinicBills(
 
   const byBill = new Map<string, Array<Record<string, unknown>>>();
   for (const p of paymentsRes.Items ?? []) {
-    if (!branchIds.has(effectiveBranchId(p.branchId, caller.clinicId))) continue;
     const bId = String(p.billId ?? '');
     const list = byBill.get(bId) ?? [];
     list.push(p);
@@ -170,7 +159,6 @@ async function listClinicBills(
   }
 
   return (billsRes.Items ?? [])
-    .filter((b) => branchIds.has(effectiveBranchId(b.branchId, caller.clinicId)))
     .map((b) => ({
       ...b,
       payments: (byBill.get(String(b.id)) ?? []).sort((x, y) =>
@@ -207,7 +195,6 @@ async function recordBillPayment(
   const bill = bRes.Item as Record<string, unknown> | undefined;
   if (!bill) throw new ValidationError('Bill not found.');
   requireSameClinic(caller, String(bill.clinicId));
-  const branchId = requireAllowedBranch(caller, bill.branchId);
 
   const currentDue = Number(bill.duePaise ?? 0);
   const currentPaid = Number(bill.paidPaise ?? 0);
@@ -225,7 +212,6 @@ async function recordBillPayment(
   const payment = {
     id: randomUUID(),
     clinicId: caller.clinicId,
-    branchId,
     billId,
     patientId: String(bill.patientId),
     type: 'Payment',
@@ -292,7 +278,6 @@ async function recordBillRefund(
   const bill = bRes.Item as Record<string, unknown> | undefined;
   if (!bill) throw new ValidationError('Bill not found.');
   requireSameClinic(caller, String(bill.clinicId));
-  const branchId = requireAllowedBranch(caller, bill.branchId);
 
   const currentPaid = Number(bill.paidPaise ?? 0);
   const currentRefunded = Number(bill.refundedPaise ?? 0);
@@ -310,7 +295,6 @@ async function recordBillRefund(
   const refund = {
     id: randomUUID(),
     clinicId: caller.clinicId,
-    branchId,
     billId,
     patientId: String(bill.patientId),
     type: 'Refund',

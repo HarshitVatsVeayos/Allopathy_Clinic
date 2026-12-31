@@ -11,11 +11,8 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import {
-  effectiveBranchId,
-  requireAllowedBranch,
   requireRole,
   requireSameClinic,
-  resolveReadBranchIds,
 } from './authz.ts';
 import { type CareDocClient } from './dynamo_chronic.ts';
 import {
@@ -103,7 +100,6 @@ export async function handleDocumentOperation(
       const visit = vRes.Item as VisitRecord | undefined;
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, visit.clinicId);
-      requireAllowedBranch(caller, visit.branchId);
 
       const [patRes, diagRes, tplRes, docIdentity] = await Promise.all([
         doc.send(
@@ -192,7 +188,6 @@ export async function handleDocumentOperation(
 
     case 'listPatientClinicalDocuments': {
       requireRole(caller, ['Doctor'], 'list patient clinical documents');
-      const branchIds = new Set(resolveReadBranchIds(caller, args.branchId));
       const patientId = String(args.patientId ?? '').trim();
       if (!patientId) throw new ValidationError('patientId is required.');
       const patRes = await doc.send(
@@ -212,9 +207,7 @@ export async function handleDocumentOperation(
           ExpressionAttributeValues: { ':c': caller.clinicId, ':p': patientId },
         }),
       );
-      const docs = ((res.Items ?? []) as unknown as ClinicalDocumentRecord[]).filter((d) =>
-        branchIds.has(effectiveBranchId(d.branchId, caller.clinicId)),
-      );
+      const docs = (res.Items ?? []) as unknown as ClinicalDocumentRecord[];
       docs.sort((a, b) => {
         const dtDiff = String(b.updatedAt ?? b.createdAt ?? '').localeCompare(
           String(a.updatedAt ?? a.createdAt ?? ''),
@@ -251,7 +244,6 @@ export async function handleDocumentOperation(
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(caller, patient.clinicId);
       requireSameClinic(caller, visit.clinicId);
-      const branchId = requireAllowedBranch(caller, visit.branchId);
       if (visit.patientId !== v.patientId) {
         throw new ValidationError('Visit does not belong to selected patient.');
       }
@@ -267,7 +259,6 @@ export async function handleDocumentOperation(
         existing = dRes.Item as ClinicalDocumentRecord | undefined;
         if (!existing) throw new ValidationError('Document not found.');
         requireSameClinic(caller, existing.clinicId);
-        requireAllowedBranch(caller, existing.branchId);
         // Why: Signed and Superseded documents are immutable; corrections create a new version.
         if (existing.status !== 'Draft') {
           throw new ValidationError(
@@ -279,7 +270,6 @@ export async function handleDocumentOperation(
       const item: ClinicalDocumentRecord = {
         id: existing?.id ?? randomUUID(),
         clinicId: caller.clinicId,
-        branchId,
         patientId: v.patientId,
         visitId: v.visitId,
         templateId: v.templateId ?? existing?.templateId ?? null,

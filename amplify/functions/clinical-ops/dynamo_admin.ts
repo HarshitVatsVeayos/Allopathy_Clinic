@@ -1,5 +1,5 @@
 // File: amplify/functions/clinical-ops/dynamo_admin.ts
-// Purpose: Server-enforced PlatformAdmin & Clinic-Admin handlers (clinic isolation + branch assignment).
+// Purpose: Server-enforced PlatformAdmin & Clinic-Admin handlers with strict clinicId isolation.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -20,12 +20,10 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 
 import {
-  defaultBranchIdForClinic,
   requireAdminClinicScope,
   requireRole,
 } from './authz.ts';
 import type { CareDocClient } from './dynamo_chronic.ts';
-import { validateClinicBranchIds } from './dynamo_branches.ts';
 import { type CallerContext, ForbiddenError, ValidationError } from './types.ts';
 
 const defaultDoc: CareDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -44,14 +42,9 @@ function parseJson(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-function parseStringArray(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((x) => String(x ?? '').trim()).filter(Boolean);
-}
-
 /**
  * Handles VEAYOS PlatformAdmin and clinic Doctor admin operations with zero cross-clinic exposure.
- * Why: PlatformAdmin manages all clinics/branches/staff; clinic Doctor manages only own clinicId.
+ * Why: PlatformAdmin manages all clinics/staff; clinic Doctor manages only own clinicId.
  */
 export async function handleAdminOperation(
   caller: CallerContext,
@@ -109,13 +102,13 @@ export async function handleAdminOperation(
         throw new ForbiddenError('Only PlatformAdmin can onboard new clinics.');
       }
 
+      const cleanClinic = { ...p };
+      delete cleanClinic.branchName;
       const item = {
-        ...p,
+        ...cleanClinic,
         id: clinicId,
         clinicId,
         name,
-        branchName:
-          typeof p.branchName === 'string' && p.branchName.trim() ? p.branchName.trim() : null,
         opdTimings:
           typeof p.opdTimings === 'string' && p.opdTimings.trim() ? p.opdTimings.trim() : null,
         gstRatePct,
@@ -125,30 +118,6 @@ export async function handleAdminOperation(
         createdAt: existingClinic.Item?.createdAt ?? p.createdAt ?? now,
       };
       await doc.send(new PutCommand({ TableName: tbl('TABLE_CLINIC'), Item: item }));
-
-      // Ensure clinic always has a default Branch record on onboarding when TABLE_BRANCH exists.
-      const branchTable = process.env.TABLE_BRANCH;
-      if (branchTable && !existingClinic.Item) {
-        const defBranchId = defaultBranchIdForClinic(clinicId);
-        await doc.send(
-          new PutCommand({
-            TableName: branchTable,
-            Item: {
-              id: defBranchId,
-              clinicId,
-              name: item.branchName ?? 'Main Branch',
-              code: 'MAIN',
-              address: typeof p.address === 'string' ? p.address : null,
-              phone: typeof p.phone === 'string' ? p.phone : null,
-              opdTimings: item.opdTimings,
-              isDefault: true,
-              isActive: true,
-              createdAt: now,
-              updatedAt: now,
-            },
-          }),
-        );
-      }
       return item;
     }
 
@@ -222,24 +191,6 @@ export async function handleAdminOperation(
         throw new ValidationError('Doctor registration number (regNumber) is required.');
       }
 
-      const rawBranches = parseStringArray(p.assignedBranchIds);
-      const assignedBranchIds =
-        role === 'PlatformAdmin'
-          ? []
-          : await validateClinicBranchIds(
-              doc,
-              targetClinic,
-              rawBranches.length > 0 ? rawBranches : [defaultBranchIdForClinic(targetClinic)],
-            );
-      const requestedDefault =
-        typeof p.defaultBranchId === 'string' ? p.defaultBranchId.trim() : '';
-      const defaultBranchId =
-        role === 'PlatformAdmin'
-          ? null
-          : requestedDefault && assignedBranchIds.includes(requestedDefault)
-            ? requestedDefault
-            : assignedBranchIds[0];
-
       const staffId = randomUUID();
       let authUserId = String(p.authUserId ?? staffId);
       const userPoolId = process.env.USER_POOL_ID;
@@ -287,8 +238,6 @@ export async function handleAdminOperation(
         phone: typeof p.phone === 'string' ? p.phone : undefined,
         role,
         regNumber: regNumber || undefined,
-        assignedBranchIds,
-        defaultBranchId,
         isActive: p.isActive ?? true,
         createdAt: now,
         updatedAt: now,
@@ -322,28 +271,6 @@ export async function handleAdminOperation(
       if (nextRole === 'Doctor' && !nextReg) {
         throw new ValidationError('Doctor registration number (regNumber) is required.');
       }
-
-      const hasBranchesInPayload = Array.isArray(p.assignedBranchIds);
-      const existingBranches = parseStringArray(existing.assignedBranchIds);
-      const assignedBranchIds =
-        nextRole === 'PlatformAdmin'
-          ? []
-          : await validateClinicBranchIds(
-              doc,
-              nextClinic,
-              hasBranchesInPayload
-                ? parseStringArray(p.assignedBranchIds)
-                : existingBranches.length > 0
-                  ? existingBranches
-                  : [defaultBranchIdForClinic(nextClinic)],
-            );
-      const reqDefault = typeof p.defaultBranchId === 'string' ? p.defaultBranchId.trim() : '';
-      const defaultBranchId =
-        nextRole === 'PlatformAdmin'
-          ? null
-          : reqDefault && assignedBranchIds.includes(reqDefault)
-            ? reqDefault
-            : assignedBranchIds[0];
 
       const userPoolId = process.env.USER_POOL_ID;
       const username = String(existing.email ?? '');
@@ -389,6 +316,8 @@ export async function handleAdminOperation(
 
       const cleanPayload = { ...p };
       delete cleanPayload.syncCognito;
+      delete cleanPayload.assignedBranchIds;
+      delete cleanPayload.defaultBranchId;
       const updated = {
         ...existing,
         ...cleanPayload,
@@ -396,11 +325,11 @@ export async function handleAdminOperation(
         clinicId: nextClinic,
         role: nextRole,
         regNumber: nextReg,
-        assignedBranchIds,
-        defaultBranchId,
         isActive: nextActive,
         updatedAt: now,
       };
+      delete (updated as Record<string, unknown>).assignedBranchIds;
+      delete (updated as Record<string, unknown>).defaultBranchId;
       await doc.send(new PutCommand({ TableName: tbl('TABLE_STAFF'), Item: updated }));
       return updated;
     }
@@ -408,8 +337,6 @@ export async function handleAdminOperation(
     case 'listClinicAuditLogs': {
       const requestedClinic =
         typeof args.clinicId === 'string' && args.clinicId.trim() ? args.clinicId.trim() : null;
-      const requestedBranch =
-        typeof args.branchId === 'string' && args.branchId.trim() ? args.branchId.trim() : null;
       if (caller.role === 'Doctor') {
         if (requestedClinic && requestedClinic !== caller.clinicId) {
           throw new ForbiddenError('Cross-clinic access is forbidden.');
@@ -427,10 +354,7 @@ export async function handleAdminOperation(
             : { TableName: tbl('TABLE_AUDIT_LOG') },
         ),
       );
-      const rows = (res.Items ?? []) as Array<Record<string, unknown>>;
-      return requestedBranch
-        ? rows.filter((r) => r.branchId === requestedBranch)
-        : rows;
+      return (res.Items ?? []) as Array<Record<string, unknown>>;
     }
 
     default:

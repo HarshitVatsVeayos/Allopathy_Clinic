@@ -11,7 +11,6 @@ import 'package:allopathy_veayos/core/widgets/veayos_connection_bar.dart';
 import 'package:allopathy_veayos/core/widgets/veayos_field.dart';
 import 'package:allopathy_veayos/features/admin/data/admin_repository.dart';
 import 'package:allopathy_veayos/features/admin/domain/admin_models.dart';
-import 'package:allopathy_veayos/features/admin/domain/branch_models.dart';
 import 'package:allopathy_veayos/features/admin/presentation/admin_screen.dart';
 import 'package:allopathy_veayos/features/auth/data/auth_repository.dart';
 import 'package:allopathy_veayos/features/auth/domain/auth_models.dart';
@@ -60,67 +59,19 @@ class _FakeAdminRepo implements AdminRepository {
   String? lastOpdTimings;
 
   @override
-  Future<ClinicSettingsModel> getClinicSettings({String? branchId}) async =>
+  Future<ClinicSettingsModel> getClinicSettings() async =>
       const ClinicSettingsModel(
         clinicId: 'clinic-a',
         name: 'Test Clinic A',
-        branchName: 'Main OPD',
         opdTimings: 'Mon-Sat 09:00-13:00',
         defaultConsultFeePaise: 50000,
       );
-
-  @override
-  Future<List<BranchModel>> listMyBranches({String? clinicId}) async => const [
-    BranchModel(
-      id: 'clinic-a-main',
-      clinicId: 'clinic-a',
-      name: 'Main OPD',
-      code: 'MAIN',
-      isDefault: true,
-    ),
-  ];
-
-  @override
-  Future<List<BranchModel>> listClinicBranches({String? clinicId}) async =>
-      const [
-        BranchModel(
-          id: 'clinic-a-main',
-          clinicId: 'clinic-a',
-          name: 'Main OPD',
-          code: 'MAIN',
-          isDefault: true,
-        ),
-      ];
-
-  @override
-  Future<BranchModel> saveBranch({
-    String? id,
-    required String clinicId,
-    required String name,
-    required String code,
-    String? address,
-    String? phone,
-    String? opdTimings,
-    bool isDefault = false,
-    bool isActive = true,
-  }) async => BranchModel(
-    id: id ?? 'clinic-a-main',
-    clinicId: clinicId,
-    name: name,
-    code: code,
-    address: address,
-    phone: phone,
-    opdTimings: opdTimings,
-    isDefault: isDefault,
-    isActive: isActive,
-  );
 
   @override
   Future<List<ClinicSettingsModel>> listAllClinics() async => const [
     ClinicSettingsModel(
       clinicId: 'clinic-a',
       name: 'Test Clinic A',
-      branchName: 'Main OPD',
       opdTimings: 'Mon-Sat 09:00-13:00',
       defaultConsultFeePaise: 50000,
     ),
@@ -132,7 +83,6 @@ class _FakeAdminRepo implements AdminRepository {
     required String name,
     required int defaultConsultFeePaise,
     int gstRatePct = 0,
-    String? branchName,
     String? address,
     String? phone,
     String? letterheadText,
@@ -143,7 +93,6 @@ class _FakeAdminRepo implements AdminRepository {
     return ClinicSettingsModel(
       clinicId: clinicId,
       name: name,
-      branchName: branchName,
       opdTimings: opdTimings,
       defaultConsultFeePaise: defaultConsultFeePaise,
       gstRatePct: gstRatePct,
@@ -172,8 +121,6 @@ class _FakeAdminRepo implements AdminRepository {
     String? phone,
     String? regNumber,
     String? tempPassword,
-    List<String> assignedBranchIds = const [],
-    String? defaultBranchId,
   }) => throw UnimplementedError();
 
   @override
@@ -185,8 +132,6 @@ class _FakeAdminRepo implements AdminRepository {
     String? role,
     String? regNumber,
     bool? isActive,
-    List<String>? assignedBranchIds,
-    String? defaultBranchId,
   }) async {
     if (isActive != null) toggledActive = isActive;
     return StaffModel(
@@ -200,15 +145,12 @@ class _FakeAdminRepo implements AdminRepository {
   }
 
   @override
-  Future<List<AuditLogModel>> listAuditLogs({
-    String? clinicId,
-    String? branchId,
-  }) async => const [];
+  Future<List<AuditLogModel>> listAuditLogs({String? clinicId}) async =>
+      const [];
 
   @override
   Future<ClinicReportModel> getClinicReports({
     String? clinicId,
-    String? branchId,
     String? fromDate,
     String? toDate,
   }) async => const ClinicReportModel(
@@ -516,8 +458,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('OPD Timings'), findsNWidgets(2));
-      expect(find.text('Branch Name'), findsOneWidget);
+      expect(find.text('OPD Timings'), findsOneWidget);
+      expect(find.text('Branch Name'), findsNothing);
       expect(find.textContaining('PITR Active'), findsNothing);
       expect(find.textContaining('Collected: ₹750.00'), findsOneWidget);
 

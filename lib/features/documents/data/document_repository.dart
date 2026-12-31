@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
-import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/document_models.dart';
@@ -73,10 +72,9 @@ abstract class DocumentRepository {
 /// Amplify AppSync implementation of [DocumentRepository].
 class AmplifyDocumentRepository implements DocumentRepository {
   /// Creates an [AmplifyDocumentRepository].
-  AmplifyDocumentRepository(this._amplify, [this._readBranchId]);
+  AmplifyDocumentRepository(this._amplify);
 
   final AmplifyService _amplify;
-  final String? Function()? _readBranchId;
 
   @override
   Future<List<DocumentTemplateModel>> listTemplates({
@@ -153,15 +151,11 @@ class AmplifyDocumentRepository implements DocumentRepository {
   Future<List<ClinicalDocumentModel>> listPatientDocuments(
     String patientId,
   ) async {
-    final branchId = _readBranchId?.call();
     final data = await _amplify.executeGraphQL(
       document:
-          r'query($p: ID!, $b: String) { listPatientClinicalDocuments(patientId: $p, branchId: $b) }',
+          r'query($p: ID!) { listPatientClinicalDocuments(patientId: $p) }',
       fieldName: 'listPatientClinicalDocuments',
-      variables: {
-        'p': patientId,
-        if (branchId != null && branchId.isNotEmpty) 'b': branchId,
-      },
+      variables: {'p': patientId},
     );
     return (data as List<dynamic>? ?? [])
         .map(
@@ -282,10 +276,7 @@ class AmplifyDocumentRepository implements DocumentRepository {
 
 /// Repository provider for Doctor clinical certificates & referrals.
 final documentRepositoryProvider = Provider<DocumentRepository>(
-  (ref) => AmplifyDocumentRepository(
-    ref.watch(amplifyServiceProvider),
-    () => ref.read(activeBranchIdProvider),
-  ),
+  (ref) => AmplifyDocumentRepository(ref.watch(amplifyServiceProvider)),
 );
 
 /// Lists editable document templates scoped to a Doctor session.
@@ -298,12 +289,11 @@ final documentTemplatesProvider =
       return ref.watch(documentRepositoryProvider).listTemplates();
     });
 
-/// Lists clinical document versions for [patientId] scoped to Doctor session & active branch.
+/// Lists clinical document versions for [patientId] scoped to Doctor session.
 final patientDocumentsProvider = FutureProvider.autoDispose
     .family<List<ClinicalDocumentModel>, String>((ref, patientId) async {
       if (patientId.trim().isEmpty) return const [];
       final session = ref.watch(authControllerProvider).valueOrNull;
-      ref.watch(activeBranchIdProvider);
       if (session == null || session.role != ClinicRole.doctor) {
         return const [];
       }

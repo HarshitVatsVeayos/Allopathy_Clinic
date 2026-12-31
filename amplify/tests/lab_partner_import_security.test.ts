@@ -99,40 +99,26 @@ const docA: CallerContext = {
   userId: 'doc-a',
   clinicId: 'clinic-a',
   role: 'Doctor',
-  assignedBranchIds: ['clinic-a__default'],
-  defaultBranchId: 'clinic-a__default',
-};
-const docWest: CallerContext = {
-  userId: 'doc-west',
-  clinicId: 'clinic-a',
-  role: 'Doctor',
-  assignedBranchIds: ['clinic-a__west'],
-  defaultBranchId: 'clinic-a__west',
 };
 const docB: CallerContext = {
   userId: 'doc-b',
   clinicId: 'clinic-b',
   role: 'Doctor',
-  assignedBranchIds: ['clinic-b__default'],
-  defaultBranchId: 'clinic-b__default',
 };
 const recepA: CallerContext = {
   userId: 'rec-a',
   clinicId: 'clinic-a',
   role: 'Receptionist',
-  assignedBranchIds: ['clinic-a__default'],
 };
 const pharmA: CallerContext = {
   userId: 'ph-a',
   clinicId: 'clinic-a',
   role: 'Pharmacist',
-  assignedBranchIds: ['clinic-a__default'],
 };
 const platAdmin: CallerContext = {
   userId: 'plat',
   clinicId: 'VEAYOS',
   role: 'PlatformAdmin',
-  assignedBranchIds: [],
 };
 
 test('TEST CSV & JSON adapters parse quoted CSV/JSON and never invent reference ranges', () => {
@@ -204,7 +190,6 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
       {
         id: 'ord-hba1c',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
         testName: 'HbA1c',
         status: 'Ordered',
@@ -212,7 +197,6 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
       {
         id: 'ord-fbs',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
         testName: 'FBS',
         status: 'SampleCollected',
@@ -220,7 +204,6 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
       {
         id: 'ord-cbc-1',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
         testName: 'CBC',
         status: 'Ordered',
@@ -228,7 +211,6 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
       {
         id: 'ord-cbc-2',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
         testName: 'CBC',
         status: 'Ordered',
@@ -236,16 +218,14 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
       {
         id: 'ord-cancelled',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
         testName: 'TSH',
         status: 'Cancelled',
       },
       {
-        id: 'ord-west',
-        clinicId: 'clinic-a',
-        branchId: 'clinic-a__west',
-        patientId: 'pat-a1',
+        id: 'ord-other-clinic',
+        clinicId: 'clinic-b',
+        patientId: 'pat-b1',
         testName: 'ESR',
         status: 'Ordered',
       },
@@ -264,8 +244,8 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
     'EXT-3,FAKE-A1,Fake One,,CBC,13.4,13.4,g/dL,12 - 16 g/dL,12,16,2026-12-30',
     // Name-only row (missing UHID & orderId) -> held as Unmatched (never guesses!)
     'EXT-4,,Fake One,,Thyroid,3.1,3.1,mIU/L,,,,2026-12-30',
-    // Cross-branch orderId -> held as Unmatched
-    'EXT-5,FAKE-A1,Fake One,ord-west,ESR,18,18,mm/hr,,,,2026-12-30',
+    // Cross-clinic orderId -> held as Unmatched
+    'EXT-5,FAKE-A1,Fake One,ord-other-clinic,ESR,18,18,mm/hr,,,,2026-12-30',
     // Cancelled orderId -> held as Unmatched
     'EXT-6,FAKE-A1,Fake One,ord-cancelled,TSH,4.0,4.0,mIU/L,,,,2026-12-30',
   ].join('\n');
@@ -292,7 +272,7 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
   assert.equal(tables.get('MockLabOrder')!.get('ord-hba1c')!.status, 'Completed');
   assert.equal(tables.get('MockLabOrder')!.get('ord-fbs')!.status, 'Completed');
   assert.equal(tables.get('MockLabOrder')!.get('ord-cbc-1')!.status, 'Ordered');
-  assert.equal(tables.get('MockLabOrder')!.get('ord-west')!.status, 'Ordered');
+  assert.equal(tables.get('MockLabOrder')!.get('ord-other-clinic')!.status, 'Ordered');
 
   // Verify held rows include Ambiguous & Unmatched, and AuditLog contains zero patient names/values.
   const heldRows = (await handleLabImportOperation(
@@ -335,28 +315,33 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
   assert.equal(tables.get('MockLabResult')!.size, 3);
 });
 
-test('Role, cross-clinic, and cross-branch boundaries strictly block unauthorized callers', async () => {
+test('Role and cross-clinic boundaries strictly block unauthorized callers', async () => {
   const { doc } = setupMockEnv({
     MockLabImport: [
       {
         id: 'imp-a-1',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         externalResultId: 'EXT-9',
         testName: 'CBC',
         valueText: '12',
         abnormalFlag: 'NotSpecified',
         resultDate: '2026-12-30',
         matchStatus: 'Unmatched',
-        importedById: 'nurse-a',
+        importedById: 'doc-a',
       },
     ],
     MockLabOrder: [
       {
         id: 'ord-a1',
         clinicId: 'clinic-a',
-        branchId: 'clinic-a__default',
         patientId: 'pat-a1',
+        testName: 'CBC',
+        status: 'Ordered',
+      },
+      {
+        id: 'ord-b1',
+        clinicId: 'clinic-b',
+        patientId: 'pat-b1',
         testName: 'CBC',
         status: 'Ordered',
       },
@@ -403,13 +388,13 @@ test('Role, cross-clinic, and cross-branch boundaries strictly block unauthorize
     ForbiddenError,
   );
 
-  // Cross-branch Doctor (assigned only to west) cannot resolve default branch import.
+  // Clinic A Doctor cannot resolve Clinic A import against Clinic B order.
   await assert.rejects(
     () =>
       handleLabImportOperation(
-        docWest,
+        docA,
         'resolveLabPartnerImport',
-        { importId: 'imp-a-1', labOrderId: 'ord-a1' },
+        { importId: 'imp-a-1', labOrderId: 'ord-b1' },
         doc,
       ),
     ForbiddenError,
