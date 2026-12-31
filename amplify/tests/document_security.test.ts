@@ -131,10 +131,9 @@ class DocumentMockDynamo implements CareDocClient {
 }
 
 const docA: CallerContext = { userId: 'doc-a', clinicId: 'clinic-a', role: 'Doctor' };
-const nurseA: CallerContext = { userId: 'nurse-a', clinicId: 'clinic-a', role: 'Nurse' };
 const recA: CallerContext = { userId: 'rec-a', clinicId: 'clinic-a', role: 'Receptionist' };
 const pharmA: CallerContext = { userId: 'pharm-a', clinicId: 'clinic-a', role: 'Pharmacist' };
-const adm: CallerContext = { userId: 'adm', clinicId: 'VEAYOS', role: 'Admin' };
+const platAdmin: CallerContext = { userId: 'adm', clinicId: 'VEAYOS', role: 'PlatformAdmin' };
 const docB: CallerContext = { userId: 'doc-b', clinicId: 'clinic-b', role: 'Doctor' };
 
 function seedFixtures(db: DocumentMockDynamo) {
@@ -195,7 +194,7 @@ test('Clinical documents RBAC: only clinic Doctor reads, edits templates, drafts
   const db = new DocumentMockDynamo();
   seedFixtures(db);
 
-  for (const denied of [nurseA, recA, pharmA, adm]) {
+  for (const denied of [recA, pharmA, platAdmin]) {
     await assert.rejects(
       () =>
         handleDocumentOperation(
@@ -207,7 +206,7 @@ test('Clinical documents RBAC: only clinic Doctor reads, edits templates, drafts
       ForbiddenError,
     );
   }
-  for (const denied of [nurseA, recA, pharmA, adm, docB]) {
+  for (const denied of [recA, pharmA, platAdmin, docB]) {
     await assert.rejects(
       () => handleDocumentOperation(denied, 'prepareDocumentFromVisit', { visitId: 'vis-a', docType: 'MedicalCertificate' }, db),
       ForbiddenError,

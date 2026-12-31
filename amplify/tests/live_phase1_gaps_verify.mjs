@@ -73,7 +73,7 @@ function expectAllowed(name, res) {
 }
 
 async function main() {
-  const roles = ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'];
+  const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
   const tokens = { 'clinic-a': {}, 'clinic-b': {} };
   for (const clinic of ['clinic-a', 'clinic-b']) {
     for (const role of roles) {
@@ -109,18 +109,18 @@ async function main() {
       p: JSON.stringify({ uhid: sharedUhid, name: 'Clinic B Pat', ageYears: 42, sex: 'Male', phone: '9000000222', consentAccepted: true }),
     }),
   );
-  expectDenied('Patient Edit: Nurse rejected', await gql(tokens['clinic-a'].Nurse, `mutation($id: ID!, $p: AWSJSON!) { updatePatientRecord(patientId: $id, payloadJson: $p) }`, { id: patAId, p: JSON.stringify({ emergencyContact: '999' }) }));
+  expectDenied('Patient Edit: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, `mutation($id: ID!, $p: AWSJSON!) { updatePatientRecord(patientId: $id, payloadJson: $p) }`, { id: patAId, p: JSON.stringify({ emergencyContact: '999' }) }));
   expectAllowed('Patient Edit: Receptionist updates emergencyContact', await gql(tokens['clinic-a'].Receptionist, `mutation($id: ID!, $p: AWSJSON!) { updatePatientRecord(patientId: $id, payloadJson: $p) }`, { id: patAId, p: JSON.stringify({ emergencyContact: '9000000888', address: 'Phase 1 Street' }) }));
 
-  // 2. PastHistory (signed-out, cross-clinic, all 5 roles)
+  // 2. PastHistory (signed-out, cross-clinic, all 4 roles)
   const phPayload = { p: JSON.stringify({ patientId: patAId, category: 'Surgery', description: 'Appendectomy', yearOrDate: '2018' }) };
   const phMut = `mutation($p: AWSJSON!) { addPastHistoryRecord(payloadJson: $p) }`;
   expectDenied('PastHistory: Signed-out rejected', await gql(null, phMut, phPayload));
   expectDenied('PastHistory: Cross-clinic Doctor B rejected', await gql(tokens['clinic-b'].Doctor, phMut, phPayload));
-  expectDenied('PastHistory: Admin rejected', await gql(tokens['clinic-a'].Admin, phMut, phPayload));
+  expectDenied('PastHistory: PlatformAdmin rejected', await gql(veayosAdmin, phMut, phPayload));
   expectDenied('PastHistory: Receptionist rejected', await gql(tokens['clinic-a'].Receptionist, phMut, phPayload));
   expectDenied('PastHistory: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, phMut, phPayload));
-  expectAllowed('PastHistory: Nurse adds surgery entry', await gql(tokens['clinic-a'].Nurse, phMut, phPayload));
+  expectAllowed('PastHistory: Doctor adds surgery entry', await gql(tokens['clinic-a'].Doctor, phMut, phPayload));
   expectAllowed('PastHistory: Doctor adds past illness entry', await gql(tokens['clinic-a'].Doctor, phMut, { p: JSON.stringify({ patientId: patAId, category: 'PastIllness', description: 'Typhoid fever', yearOrDate: '2021' }) }));
 
   const histRes = await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId });
@@ -173,40 +173,36 @@ async function main() {
   const cancelMut = `mutation($id: ID!, $r: String) { cancelAppointment(appointmentId: $id, reason: $r) }`;
   expectDenied('Reschedule: Signed-out rejected', await gql(null, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
   expectDenied('Reschedule: Cross-clinic Receptionist B rejected', await gql(tokens['clinic-b'].Receptionist, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
-  expectDenied('Reschedule: Admin rejected', await gql(veayosAdmin, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
-  expectDenied('Reschedule: Nurse rejected', await gql(tokens['clinic-a'].Nurse, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
+  expectDenied('Reschedule: PlatformAdmin rejected', await gql(veayosAdmin, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
   expectDenied('Reschedule: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, reschMut, { id: ap1Id, at: '2026-12-30T10:30:00+05:30' }));
   expectAllowed('Reschedule: Doctor reschedules appt1', await gql(tokens['clinic-a'].Doctor, reschMut, { id: ap1Id, at: '2026-12-30T10:45:00+05:30', m: 20, r: 'Doctor slot adjusted' }));
 
   expectDenied('Cancel: Signed-out rejected', await gql(null, cancelMut, { id: ap2Id, r: 'No' }));
   expectDenied('Cancel: Cross-clinic Doctor B rejected', await gql(tokens['clinic-b'].Doctor, cancelMut, { id: ap2Id, r: 'Hack' }));
-  expectDenied('Cancel: Nurse rejected', await gql(tokens['clinic-a'].Nurse, cancelMut, { id: ap2Id, r: 'No' }));
   expectDenied('Cancel: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, cancelMut, { id: ap2Id, r: 'No' }));
-  expectDenied('Cancel: Admin rejected', await gql(veayosAdmin, cancelMut, { id: ap2Id, r: 'No' }));
+  expectDenied('Cancel: PlatformAdmin rejected', await gql(veayosAdmin, cancelMut, { id: ap2Id, r: 'No' }));
   expectAllowed('Cancel: Receptionist cancels appt2', await gql(tokens['clinic-a'].Receptionist, cancelMut, { id: ap2Id, r: 'Patient requested cancel' }));
   expectDenied('Queue: Check-in of cancelled appt2 rejected', await gql(tokens['clinic-a'].Receptionist, `mutation($p: ID!, $d: String!, $a: ID) { createQueueToken(patientId: $p, doctorId: $d, appointmentId: $a) }`, { p: patAId, d: 'doc-a', a: ap2Id }));
   expectAllowed('Queue: Check-in of rescheduled appt1 allowed', await gql(tokens['clinic-a'].Receptionist, `mutation($p: ID!, $d: String!, $a: ID) { createQueueToken(patientId: $p, doctorId: $d, appointmentId: $a) }`, { p: patAId, d: 'doc-a', a: ap1Id }));
 
-  // 6. Reports (signed-out, cross-clinic, all 5 roles, zero PII)
+  // 6. Reports (signed-out, cross-clinic, all 4 roles, zero PII)
   const repQuery = `query($c: String, $f: String, $t: String) { getClinicReports(clinicId: $c, fromDate: $f, toDate: $t) }`;
   expectDenied('Reports: Signed-out rejected', await gql(null, repQuery, {}));
   expectDenied('Reports: Receptionist rejected', await gql(tokens['clinic-a'].Receptionist, repQuery, {}));
-  expectDenied('Reports: Nurse rejected', await gql(tokens['clinic-a'].Nurse, repQuery, {}));
   expectDenied('Reports: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, repQuery, {}));
   expectDenied('Reports: Cross-clinic Doctor A asking for clinic-b rejected', await gql(tokens['clinic-a'].Doctor, repQuery, { c: 'clinic-b' }));
   const docRep = await gql(tokens['clinic-a'].Doctor, repQuery, {});
   expectAllowed('Reports: Doctor reads own clinic report', docRep);
   const admRep = await gql(veayosAdmin, repQuery, { c: 'clinic-a' });
-  expectAllowed('Reports: Admin reads Clinic A report', admRep);
+  expectAllowed('Reports: PlatformAdmin reads Clinic A report', admRep);
   const repBody = JSON.stringify(parseField(admRep, 'getClinicReports'));
   record('Reports: zero PII in payload & integer paise included', !repBody.includes('9000000') && !repBody.includes('Gap Test Pat') && repBody.includes('billedPaise'));
 
-  // 7. Backup status (signed-out, all 5 roles, live PITR)
+  // 7. Backup status (signed-out, all 4 roles, live PITR)
   const bkpQuery = `query { getBackupStatus }`;
   expectDenied('Backups: Signed-out rejected', await gql(null, bkpQuery));
   expectDenied('Backups: Doctor rejected', await gql(tokens['clinic-a'].Doctor, bkpQuery));
   expectDenied('Backups: Receptionist rejected', await gql(tokens['clinic-a'].Receptionist, bkpQuery));
-  expectDenied('Backups: Nurse rejected', await gql(tokens['clinic-a'].Nurse, bkpQuery));
   expectDenied('Backups: Pharmacist rejected', await gql(tokens['clinic-a'].Pharmacist, bkpQuery));
   const bkpRes = await gql(veayosAdmin, bkpQuery);
   expectAllowed('Backups: Admin reads live PITR status', bkpRes);

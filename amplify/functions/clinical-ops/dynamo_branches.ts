@@ -82,8 +82,8 @@ export async function validateClinicBranchIds(
 }
 
 /**
- * Handles Branch listing and Admin creation/editing with strict clinic/role boundaries.
- * Why: Staff only see their assigned active branches; Clinic Admin sees only own clinic's branches;
+ * Handles Branch listing and clinic Doctor / PlatformAdmin creation/editing with strict clinic boundaries.
+ * Why: Operational views use assigned active branches; Clinic Doctor manages own clinic branches;
  * PlatformAdmin manages branches across clinics.
  */
 export async function handleBranchOperation(
@@ -98,7 +98,7 @@ export async function handleBranchOperation(
     case 'listMyBranches': {
       requireRole(
         caller,
-        ['PlatformAdmin', 'Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'],
+        ['PlatformAdmin', 'Doctor', 'Receptionist', 'Pharmacist'],
         'list assigned branches',
       );
       if (caller.role === 'PlatformAdmin') {
@@ -143,10 +143,7 @@ export async function handleBranchOperation(
           },
         ];
       }
-      if (caller.role === 'Admin') {
-        return branches.sort((a, b) => a.name.localeCompare(b.name));
-      }
-      // Why: Operational staff only see active branches explicitly assigned to them.
+      // Why: Operational staff see only active branches explicitly assigned to them.
       const allowed = new Set(callerAssignedBranches(caller));
       return branches
         .filter((b) => b.isActive !== false && allowed.has(b.id))
@@ -154,12 +151,12 @@ export async function handleBranchOperation(
     }
 
     case 'listClinicBranches': {
-      requireRole(caller, ['PlatformAdmin', 'Admin'], 'list clinic branches');
+      requireRole(caller, ['PlatformAdmin', 'Doctor'], 'list clinic branches');
       const requestedClinic =
         typeof args.clinicId === 'string' && args.clinicId.trim()
           ? args.clinicId.trim()
           : '';
-      if (caller.role === 'Admin') {
+      if (caller.role === 'Doctor') {
         if (requestedClinic && requestedClinic !== caller.clinicId) {
           throw new ForbiddenError('Cross-clinic access is forbidden.');
         }
@@ -191,10 +188,10 @@ export async function handleBranchOperation(
     }
 
     case 'createOrUpdateBranch': {
-      requireRole(caller, ['PlatformAdmin', 'Admin'], 'manage branches');
+      requireRole(caller, ['PlatformAdmin', 'Doctor'], 'manage branches');
       const p = parseJsonObject(args.payloadJson);
       const clinicId =
-        caller.role === 'Admin'
+        caller.role === 'Doctor'
           ? String(p.clinicId ?? caller.clinicId).trim()
           : String(p.clinicId ?? '').trim();
       requireAdminClinicScope(caller, clinicId);

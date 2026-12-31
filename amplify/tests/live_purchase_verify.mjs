@@ -73,7 +73,7 @@ function expectAllowed(name, res) {
 }
 
 async function main() {
-  const roles = ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'];
+  const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
   const tokens = { 'clinic-a': {}, 'clinic-b': {} };
   for (const clinic of ['clinic-a', 'clinic-b']) {
     for (const role of roles) {
@@ -89,12 +89,14 @@ async function main() {
   const supListQ = `query { listClinicSuppliers }`;
   expectDenied('Supplier: Signed-out list rejected', await gql(null, supListQ));
   expectDenied('Supplier: Signed-out create rejected', await gql(null, supMut, { p: JSON.stringify({ name: `S-${ts}` }) }));
-  for (const r of ['Admin', 'Doctor', 'Receptionist', 'Nurse']) {
+  for (const r of ['Doctor', 'Receptionist']) {
     expectDenied(`Supplier: ${r} cannot createOrUpdateSupplier`, await gql(tokens['clinic-a'][r], supMut, { p: JSON.stringify({ name: `Denied-${r}-${ts}` }) }));
   }
-  for (const r of ['Admin', 'Receptionist', 'Nurse']) {
+  expectDenied('Supplier: PlatformAdmin cannot createOrUpdateSupplier', await gql(veayosAdmin, supMut, { p: JSON.stringify({ name: `Denied-Plat-${ts}` }) }));
+  for (const r of ['Receptionist']) {
     expectDenied(`Supplier: ${r} cannot listClinicSuppliers`, await gql(tokens['clinic-a'][r], supListQ));
   }
+  expectDenied('Supplier: PlatformAdmin cannot listClinicSuppliers', await gql(veayosAdmin, supListQ));
 
   const supRes = await gql(tokens['clinic-a'].Pharmacist, supMut, {
     p: JSON.stringify({ name: `Live Med Supply ${ts}`, gstin: '27AABCV1234F1Z5', drugLicenseNo: 'DL-20B-TEST', phone: '9000000801' }),
@@ -107,9 +109,10 @@ async function main() {
   const purMut = `mutation($p: AWSJSON!) { recordPurchaseEntry(payloadJson: $p) }`;
   const purListQ = `query { listClinicPurchases }`;
   expectDenied('Purchase: Signed-out rejected', await gql(null, purMut, { p: '{}' }));
-  for (const r of ['Admin', 'Doctor', 'Receptionist', 'Nurse']) {
+  for (const r of ['Doctor', 'Receptionist']) {
     expectDenied(`Purchase: ${r} cannot recordPurchaseEntry`, await gql(tokens['clinic-a'][r], purMut, { p: JSON.stringify({ supplierId: supA.id, invoiceNumber: `D-${r}`, invoiceDate: '2026-12-30', items: [{ medicineId: 'med-amox', batchNumber: batchNo, expiryDate: '2028-12-31', quantityPurchased: 2, purchasePricePaise: 100, mrpPaise: 200 }] }) }));
   }
+  expectDenied('Purchase: PlatformAdmin cannot recordPurchaseEntry', await gql(veayosAdmin, purMut, { p: JSON.stringify({ supplierId: supA.id, invoiceNumber: `D-Plat`, invoiceDate: '2026-12-30', items: [{ medicineId: 'med-amox', batchNumber: batchNo, expiryDate: '2028-12-31', quantityPurchased: 2, purchasePricePaise: 100, mrpPaise: 200 }] }) }));
   expectDenied(
     'Purchase: Cross-clinic Pharmacist B rejected against Clinic A supplier',
     await gql(tokens['clinic-b'].Pharmacist, purMut, { p: JSON.stringify({ supplierId: supA.id, invoiceNumber: `XB-${ts}`, invoiceDate: '2026-12-30', items: [{ medicineId: 'med-amox', batchNumber: batchNo, expiryDate: '2028-12-31', quantityPurchased: 2, purchasePricePaise: 100, mrpPaise: 200 }] }) }),
@@ -150,9 +153,10 @@ async function main() {
   const retMut = `mutation($p: AWSJSON!) { recordPurchaseReturn(payloadJson: $p) }`;
   const retListQ = `query { listClinicPurchaseReturns }`;
   expectDenied('Return: Signed-out rejected', await gql(null, retMut, { p: '{}' }));
-  for (const r of ['Admin', 'Doctor', 'Receptionist', 'Nurse']) {
+  for (const r of ['Doctor', 'Receptionist']) {
     expectDenied(`Return: ${r} cannot recordPurchaseReturn`, await gql(tokens['clinic-a'][r], retMut, { p: JSON.stringify({ supplierId: supA.id, returnDate: '2026-12-30', reason: 'Denied test', items: [{ stockBatchId, quantityReturned: 1 }] }) }));
   }
+  expectDenied('Return: PlatformAdmin cannot recordPurchaseReturn', await gql(veayosAdmin, retMut, { p: JSON.stringify({ supplierId: supA.id, returnDate: '2026-12-30', reason: 'Denied test', items: [{ stockBatchId, quantityReturned: 1 }] }) }));
   expectDenied('Return: Cross-clinic Pharmacist B rejected', await gql(tokens['clinic-b'].Pharmacist, retMut, { p: JSON.stringify({ supplierId: supA.id, returnDate: '2026-12-30', reason: 'Hack test', items: [{ stockBatchId, quantityReturned: 1 }] }) }));
 
   // Concurrent returns of 6 each against 10 on hand -> only ONE can succeed

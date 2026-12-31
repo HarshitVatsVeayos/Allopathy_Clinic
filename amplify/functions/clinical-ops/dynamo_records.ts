@@ -61,7 +61,7 @@ export async function handleRecordOperation(
 ): Promise<unknown> {
   switch (field) {
     case 'getPatientRecord': {
-      requireRole(caller, ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
+      requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'read patient');
       requireActiveClinicBranchStaff(caller);
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PATIENT'), Key: { id: String(args.patientId ?? '') } }),
@@ -148,7 +148,7 @@ export async function handleRecordOperation(
     }
 
     case 'addAllergyRecord': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'add allergy');
+      requireRole(caller, ['Doctor'], 'add allergy');
       requireActiveClinicBranchStaff(caller);
       const payload = parseJson(args.payloadJson);
       const patientId = String(payload.patientId ?? '');
@@ -224,7 +224,7 @@ export async function handleRecordOperation(
     }
 
     case 'getVisitRecord': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'read visit');
+      requireRole(caller, ['Doctor'], 'read visit');
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: String(args.visitId ?? '') } }),
       );
@@ -233,10 +233,6 @@ export async function handleRecordOperation(
       requireSameClinic(caller, visit.clinicId);
       const visitBranch = effectiveBranchId(visit.branchId, caller.clinicId);
       if (!callerAssignedBranches(caller).includes(visitBranch)) {
-        // Why: Only Doctor may read a past visit from another clinic branch, and it must be audited.
-        if (caller.role !== 'Doctor') {
-          throw new ForbiddenError('Cross-branch access is forbidden.');
-        }
         await recordCrossBranchDoctorReadAudit(doc, caller, 'Visit', visit.id, [visitBranch]);
       }
       return visit;
@@ -314,7 +310,7 @@ export async function handleRecordOperation(
     }
 
     case 'getPrescriptionRecord': {
-      requireRole(caller, ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist'], 'read prescription');
+      requireRole(caller, ['Doctor', 'Pharmacist'], 'read prescription');
       const res = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_PRESCRIPTION'), Key: { id: String(args.prescriptionId ?? '') } }),
       );

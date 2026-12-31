@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/amplify_service.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/domain/auth_models.dart';
 import '../domain/patient_models.dart';
 
 /// Contract for patient demographics and clinical history access.
@@ -40,7 +41,7 @@ abstract class PatientRepository {
     String? abhaNumber,
   }) => throw UnimplementedError();
 
-  /// Adds a past illness, surgery, or hospitalization record (Nurse & Doctor only).
+  /// Adds a past illness, surgery, or hospitalization record (Doctor only).
   Future<void> addPastHistory({
     required String patientId,
     required String category,
@@ -49,10 +50,10 @@ abstract class PatientRepository {
     String? notes,
   }) async {}
 
-  /// Loads clinical history & visit timeline (Nurse & Doctor only).
+  /// Loads clinical history & visit timeline (Doctor only).
   Future<PatientClinicalHistory> getClinicalHistory(String patientId);
 
-  /// Adds an allergy (Nurse & Doctor only).
+  /// Adds an allergy (Doctor only).
   Future<void> addAllergy({
     required String patientId,
     required String allergen,
@@ -60,21 +61,21 @@ abstract class PatientRepository {
     required String severity,
   });
 
-  /// Adds a chronic condition (Nurse & Doctor only).
+  /// Adds a chronic condition (Doctor only).
   Future<void> addChronicCondition({
     required String patientId,
     required String conditionName,
     required String status,
   });
 
-  /// Adds a family history item (Nurse & Doctor only).
+  /// Adds a family history item (Doctor only).
   Future<void> addFamilyHistory({
     required String patientId,
     required String relation,
     required String condition,
   });
 
-  /// Adds a current medicine item (Nurse & Doctor only).
+  /// Adds a current medicine item (Doctor only).
   Future<void> addCurrentMedicine({
     required String patientId,
     required String medicineName,
@@ -336,6 +337,8 @@ final patientListProvider = FutureProvider.autoDispose<List<PatientModel>>((
   ref,
 ) {
   final session = ref.watch(authControllerProvider).valueOrNull;
-  if (session == null) return const [];
+  if (session == null || session.role == ClinicRole.platformAdmin) {
+    return const [];
+  }
   return ref.watch(patientRepositoryProvider).listPatients();
 });

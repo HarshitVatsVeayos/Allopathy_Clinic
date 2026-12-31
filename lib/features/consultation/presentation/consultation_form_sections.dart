@@ -259,13 +259,13 @@ class _ConsultationFormBodyState extends State<ConsultationFormBody> {
   Widget _buildExamination(ConsultationDraft d, bool isFree) {
     final latest = widget.vitals.isNotEmpty ? widget.vitals.last : null;
     return VeayosSectionCard(
-      title: 'Examination (Nurse vitals + Doctor reading)',
+      title: 'Examination (Recorded vitals + Doctor reading)',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (latest != null) ...[
             VeayosVitalsRow(
-              label: 'Latest Nurse/Recorded BP',
+              label: 'Latest Recorded BP',
               value: (latest.bpSystolic != null && latest.bpDiastolic != null)
                   ? '${latest.bpSystolic}/${latest.bpDiastolic}'
                   : null,

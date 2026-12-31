@@ -156,7 +156,7 @@ async function listClinicLabOrders(
   rawPatientId: unknown,
   rawBranchId: unknown,
 ): Promise<LabOrderRecord[]> {
-  requireRole(caller, ['Doctor', 'Nurse', 'Receptionist'], 'list lab orders');
+  requireRole(caller, ['Doctor', 'Receptionist'], 'list lab orders');
   const patientId = typeof rawPatientId === 'string' ? rawPatientId.trim() : '';
   const requestedBranch = typeof rawBranchId === 'string' ? rawBranchId.trim() : '';
   const assignedSet = new Set(callerAssignedBranches(caller));
@@ -218,7 +218,7 @@ async function updateLabOrderStatus(
   labOrderId: string,
   status: string,
 ): Promise<LabOrderRecord> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'update lab order status');
+  requireRole(caller, ['Doctor'], 'update lab order status');
   const normalized = status.trim();
   if (!VALID_LAB_ORDER_STATUSES.has(normalized)) {
     throw new ValidationError('Invalid lab order status.');
@@ -241,7 +241,7 @@ async function getLabReportUploadUrl(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<{ uploadUrl: string; s3Key: string; contentType: string; expiresInSeconds: number }> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'request lab report upload URL');
+  requireRole(caller, ['Doctor'], 'request lab report upload URL');
   const labOrderId = String(payload.labOrderId ?? '').trim();
   if (!labOrderId) throw new ValidationError('labOrderId is required.');
 
@@ -268,7 +268,7 @@ async function recordLabResult(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<LabResultRecord> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'record lab result');
+  requireRole(caller, ['Doctor'], 'record lab result');
   const input = validateLabResultInput(caller.clinicId, payload);
   const order = await getClinicBranchLabOrder(caller, input.labOrderId);
   if (order.status === 'Cancelled') {
@@ -323,7 +323,7 @@ async function listPatientLabResults(
   rawPatientId: unknown,
   rawBranchId: unknown,
 ): Promise<LabResultRecord[]> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'read lab results');
+  requireRole(caller, ['Doctor'], 'read lab results');
   const patientId = typeof rawPatientId === 'string' ? rawPatientId.trim() : '';
   const requestedBranch = typeof rawBranchId === 'string' ? rawBranchId.trim() : '';
   const assignedSet = new Set(callerAssignedBranches(caller));
@@ -380,7 +380,7 @@ async function getLabReportViewUrl(
   caller: CallerContext,
   labResultId: string,
 ): Promise<{ viewUrl: string; s3Key: string; expiresInSeconds: number }> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'view lab report');
+  requireRole(caller, ['Doctor'], 'view lab report');
   const res = await doc.send(
     new GetCommand({ TableName: tbl('TABLE_LAB_RESULT'), Key: { id: labResultId.trim() } }),
   );
@@ -389,10 +389,6 @@ async function getLabReportViewUrl(
   requireSameClinic(caller, result.clinicId);
   const resultBranch = effectiveBranchId(result.branchId, caller.clinicId);
   if (!callerAssignedBranches(caller).includes(resultBranch)) {
-    // Why: Doctors can view past lab PDFs across clinic branches with audit logging; Nurses cannot.
-    if (caller.role !== 'Doctor') {
-      throw new ForbiddenError('Cross-branch access is forbidden.');
-    }
     await recordCrossBranchDoctorReadAudit(doc, caller, 'LabReport', result.id, [resultBranch]);
   }
   const s3Key = validateLabReportS3Key(caller.clinicId, result.reportS3Key);

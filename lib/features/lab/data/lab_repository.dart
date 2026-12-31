@@ -35,7 +35,7 @@ abstract class LabRepository {
     required LabOrderStatus status,
   });
 
-  /// Requests a short-lived pre-signed S3 `PUT` URL (Doctor/Nurse only on server).
+  /// Requests a short-lived pre-signed S3 `PUT` URL (Doctor only on server).
   Future<LabUploadTicket> getReportUploadUrl({
     required String labOrderId,
     required String fileName,
@@ -64,7 +64,7 @@ abstract class LabRepository {
     String? resultDateIso,
   });
 
-  /// Lists clinical lab results for the clinic or a specific patient (Doctor/Nurse only).
+  /// Lists clinical lab results for the clinic or a specific patient (Doctor only).
   Future<List<LabResultModel>> listResults({String? patientId});
 
   /// Requests a short-lived pre-signed S3 `GET` URL for viewing an uploaded report.
@@ -393,35 +393,33 @@ final labOrdersProvider = FutureProvider.autoDispose
       ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
       if (session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse &&
           session.role != ClinicRole.receptionist) {
         return const [];
       }
       return ref.watch(labRepositoryProvider).listOrders(patientId: patientId);
     });
 
-/// Clinical lab results scoped to the signed-in Doctor/Nurse session and branch.
+/// Clinical lab results scoped to the signed-in Doctor session and branch.
 final labResultsProvider = FutureProvider.autoDispose
     .family<List<LabResultModel>, String?>((ref, patientId) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
       ref.watch(activeBranchIdProvider);
       if (session == null) return const [];
-      // Why: Receptionist, Pharmacist, and Admin have zero clinical lab result access.
-      if (session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse) {
+      // Why: Receptionist, Pharmacist, and PlatformAdmin have zero clinical lab result access.
+      if (session.role != ClinicRole.doctor) {
         return const [];
       }
       return ref.watch(labRepositoryProvider).listResults(patientId: patientId);
     });
 
-/// Partner lab import records and unmatched hold queue scoped to signed-in Doctor/Nurse and branch.
+/// Partner lab import records and unmatched hold queue scoped to signed-in Doctor and branch.
 final labImportsProvider = FutureProvider.autoDispose<List<LabImportRowModel>>((
   ref,
 ) async {
   final session = ref.watch(authControllerProvider).valueOrNull;
   ref.watch(activeBranchIdProvider);
   if (session == null) return const [];
-  if (session.role != ClinicRole.doctor && session.role != ClinicRole.nurse) {
+  if (session.role != ClinicRole.doctor) {
     return const [];
   }
   return ref.watch(labRepositoryProvider).listLabImports();

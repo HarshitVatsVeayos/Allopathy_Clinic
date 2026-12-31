@@ -89,7 +89,7 @@ async function importLabPartnerResults(
   payload: Record<string, unknown>,
   doc: CareDocClient,
 ): Promise<Record<string, unknown>> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'import lab partner results');
+  requireRole(caller, ['Doctor'], 'import lab partner results');
   const branchId = resolveWriteBranchId(caller, payload.branchId);
   const parsed = parseLabPartnerPayload({
     format: payload.format,
@@ -279,7 +279,7 @@ async function listClinicLabImports(
   rawBranchId: unknown,
   doc: CareDocClient,
 ): Promise<LabImportRowRecord[]> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'list partner lab imports');
+  requireRole(caller, ['Doctor'], 'list partner lab imports');
   const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const statusFilter = typeof rawStatus === 'string' ? rawStatus.trim() : '';
 
@@ -302,7 +302,7 @@ async function resolveLabPartnerImport(
   labOrderId: string,
   doc: CareDocClient,
 ): Promise<LabImportRowRecord> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'resolve held partner lab result');
+  requireRole(caller, ['Doctor'], 'resolve held partner lab result');
   const cleanImportId = importId.trim();
   const cleanOrderId = labOrderId.trim();
   if (!cleanImportId || !cleanOrderId) {
@@ -432,7 +432,7 @@ async function rejectLabPartnerImport(
   rawReason: string | undefined,
   doc: CareDocClient,
 ): Promise<LabImportRowRecord> {
-  requireRole(caller, ['Doctor', 'Nurse'], 'reject held partner lab result');
+  requireRole(caller, ['Doctor'], 'reject held partner lab result');
   const cleanImportId = importId.trim();
   if (!cleanImportId) throw new ValidationError('importId is required.');
 

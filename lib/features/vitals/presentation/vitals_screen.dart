@@ -15,7 +15,7 @@ import '../../patients/data/patient_repository.dart';
 import '../data/vitals_repository.dart';
 import '../domain/vitals_models.dart';
 
-/// Vitals entry and trend charts screen (`S4`, Nurse & Doctor only).
+/// Vitals entry and trend charts screen (`S4`, Doctor & Receptionist only).
 class VitalsScreen extends ConsumerStatefulWidget {
   /// Creates a [VitalsScreen].
   const VitalsScreen({super.key});
@@ -91,13 +91,14 @@ class _VitalsScreenState extends ConsumerState<VitalsScreen> {
     final role =
         ref.watch(authControllerProvider).valueOrNull?.role ??
         ClinicRole.receptionist;
-    if (role != ClinicRole.doctor && role != ClinicRole.nurse) {
+    if (role != ClinicRole.doctor && role != ClinicRole.receptionist) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.critical,
           title: 'Access restricted',
-          message: 'Only Nurse and Doctor roles can record or view vitals.',
+          message:
+              'Only Doctor and Receptionist roles can record or view vitals.',
         ),
       );
     }

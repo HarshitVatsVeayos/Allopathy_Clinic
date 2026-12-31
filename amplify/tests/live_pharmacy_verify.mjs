@@ -70,9 +70,8 @@ async function check(label, fn) {
 }
 
 const tokens = {
-  adminA: await signIn('admin@clinic-a.veayos.test'),
+  platformAdmin: await signIn('admin@veayos.test'),
   docA: await signIn('doctor@clinic-a.veayos.test'),
-  nurseA: await signIn('nurse@clinic-a.veayos.test'),
   recA: await signIn('receptionist@clinic-a.veayos.test'),
   pharmA: await signIn('pharmacist@clinic-a.veayos.test'),
   pharmB: await signIn('pharmacist@clinic-b.veayos.test'),
@@ -110,8 +109,8 @@ let visitId;
 let rxId;
 let supersededRxId;
 
-await check('Role restrictions: Admin/Nurse/Receptionist/signed-out blocked from pharmacy', async () => {
-  for (const tok of [null, tokens.adminA, tokens.nurseA, tokens.recA]) {
+await check('Role restrictions: PlatformAdmin/Receptionist/signed-out blocked from pharmacy', async () => {
+  for (const tok of [null, tokens.platformAdmin, tokens.recA]) {
     const q1 = await gql(tok, 'query { listClinicStockBatches }');
     assert.ok(Array.isArray(q1.errors) && q1.errors.length > 0);
     const q2 = await gql(tok, 'query { listDispenseQueuePrescriptions }');

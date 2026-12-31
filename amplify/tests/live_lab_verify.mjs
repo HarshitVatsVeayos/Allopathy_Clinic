@@ -70,11 +70,10 @@ async function check(label, fn) {
 }
 
 const tokens = {
+  platformAdmin: await signIn('admin@veayos.test'),
   docA: await signIn('doctor@clinic-a.veayos.test'),
-  nurseA: await signIn('nurse@clinic-a.veayos.test'),
   recA: await signIn('receptionist@clinic-a.veayos.test'),
   pharmA: await signIn('pharmacist@clinic-a.veayos.test'),
-  adminA: await signIn('admin@clinic-a.veayos.test'),
   docB: await signIn('doctor@clinic-b.veayos.test'),
 };
 
@@ -128,8 +127,8 @@ await check('Doctor creates lab order in Clinic A', async () => {
   labOrderId = order.id;
 });
 
-await check('Signed-out, Nurse, Receptionist, Pharmacist, Admin cannot create lab order', async () => {
-  for (const tok of [null, tokens.nurseA, tokens.recA, tokens.pharmA, tokens.adminA]) {
+await check('Signed-out, Receptionist, Pharmacist, PlatformAdmin cannot create lab order', async () => {
+  for (const tok of [null, tokens.recA, tokens.pharmA, tokens.platformAdmin]) {
     const res = await gql(
       tok,
       'mutation($p: AWSJSON!) { createLabOrderRecord(payloadJson: $p) }',
@@ -139,7 +138,7 @@ await check('Signed-out, Nurse, Receptionist, Pharmacist, Admin cannot create la
   }
 });
 
-await check('Receptionist reads Clinic A order status only (notes redacted); Pharmacist & Admin blocked', async () => {
+await check('Receptionist reads Clinic A order status only (notes redacted); Pharmacist & PlatformAdmin blocked', async () => {
   const recRes = await gql(tokens.recA, 'query($p: ID) { listClinicLabOrders(patientId: $p) }', {
     p: patientId,
   });
@@ -149,13 +148,13 @@ await check('Receptionist reads Clinic A order status only (notes redacted); Pha
   assert.ok(mine);
   assert.equal(mine.notes, undefined);
 
-  for (const tok of [null, tokens.pharmA, tokens.adminA]) {
+  for (const tok of [null, tokens.pharmA, tokens.platformAdmin]) {
     const blocked = await gql(tok, 'query { listClinicLabOrders }');
     assert.ok(Array.isArray(blocked.errors) && blocked.errors.length > 0);
   }
 });
 
-await check('Nurse marks SampleCollected and Clinic B Doctor cannot access or mutate Clinic A order', async () => {
+await check('Doctor marks SampleCollected and Clinic B Doctor cannot access or mutate Clinic A order', async () => {
   const bad = await gql(
     tokens.docB,
     'mutation($id: ID!, $s: String!) { updateLabOrderStatus(labOrderId: $id, status: $s) }',
@@ -164,7 +163,7 @@ await check('Nurse marks SampleCollected and Clinic B Doctor cannot access or mu
   assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
 
   const ok = await gql(
-    tokens.nurseA,
+    tokens.docA,
     'mutation($id: ID!, $s: String!) { updateLabOrderStatus(labOrderId: $id, status: $s) }',
     { id: labOrderId, s: 'SampleCollected' },
   );
@@ -196,9 +195,9 @@ function buildValidTestPdf(label) {
   return Buffer.from(pdf, 'utf8');
 }
 
-await check('Nurse rejects non-PDF/JPEG/PNG upload and uploads real PDF to private S3 pre-signed PUT URL', async () => {
+await check('Doctor rejects non-PDF/JPEG/PNG upload and uploads real PDF to private S3 pre-signed PUT URL', async () => {
   const badType = await gql(
-    tokens.nurseA,
+    tokens.docA,
     'mutation($p: AWSJSON!) { getLabReportUploadUrl(payloadJson: $p) }',
     {
       p: JSON.stringify({
@@ -213,7 +212,7 @@ await check('Nurse rejects non-PDF/JPEG/PNG upload and uploads real PDF to priva
 
   const pdfBytes = buildValidTestPdf('VEAYOS Live Lab Verification Report');
   const ok = await gql(
-    tokens.nurseA,
+    tokens.docA,
     'mutation($p: AWSJSON!) { getLabReportUploadUrl(payloadJson: $p) }',
     {
       p: JSON.stringify({
@@ -244,7 +243,7 @@ await check('Nurse rejects non-PDF/JPEG/PNG upload and uploads real PDF to priva
 
 await check('Record result flags NotSpecified when bounds omitted and High when bounds entered', async () => {
   const noBounds = await gql(
-    tokens.nurseA,
+    tokens.docA,
     'mutation($p: AWSJSON!) { recordLabResult(payloadJson: $p) }',
     {
       p: JSON.stringify({
@@ -281,8 +280,8 @@ await check('Record result flags NotSpecified when bounds omitted and High when 
   labResultId = saved.id;
 });
 
-await check('Receptionist, Pharmacist, Admin, and Clinic B cannot view LabResult or S3 file; Doctor gets signed GET', async () => {
-  for (const tok of [null, tokens.recA, tokens.pharmA, tokens.adminA, tokens.docB]) {
+await check('Receptionist, Pharmacist, PlatformAdmin, and Clinic B cannot view LabResult or S3 file; Doctor gets signed GET', async () => {
+  for (const tok of [null, tokens.recA, tokens.pharmA, tokens.platformAdmin, tokens.docB]) {
     const rList = await gql(tok, 'query($p: ID) { listPatientLabResults(patientId: $p) }', {
       p: patientId,
     });
@@ -304,8 +303,8 @@ await check('Receptionist, Pharmacist, Admin, and Clinic B cannot view LabResult
   assert.ok(body.startsWith('%PDF-1.4'));
 });
 
-await check('Clinic A Admin AuditLog records lab activity without leaking result values or URLs', async () => {
-  const logsRes = await gql(tokens.adminA, 'query { listClinicAuditLogs }');
+await check('Clinic A Doctor AuditLog records lab activity without leaking result values or URLs', async () => {
+  const logsRes = await gql(tokens.docA, 'query { listClinicAuditLogs }');
   assert.equal(logsRes.errors, undefined);
   const logs = parseField(logsRes, 'listClinicAuditLogs');
   const raw = JSON.stringify(logs);

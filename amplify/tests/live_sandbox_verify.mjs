@@ -90,7 +90,7 @@ async function main() {
   for (const clinic of ['clinic-a', 'clinic-b']) {
     tokens[clinic] = {};
     accessTokens[clinic] = {};
-    for (const role of ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist']) {
+    for (const role of ['Doctor', 'Receptionist', 'Pharmacist']) {
       const auth = await signIn(`${role.toLowerCase()}@${clinic}.veayos.test`);
       tokens[clinic][role] = auth.idToken;
       accessTokens[clinic][role] = auth.accessToken;
@@ -110,7 +110,7 @@ async function main() {
   // 2. Raw auto-generated endpoints blocked (no bypass of clinicId/server rules)
   expectDenied('Auto-generated listPatients blocked for Doctor', await gql(tokens['clinic-a'].Doctor, `query { listPatients { items { id } } }`));
   expectDenied('Auto-generated createBill blocked for Receptionist', await gql(tokens['clinic-a'].Receptionist, `mutation { createBill(input: { clinicId: "clinic-a", patientId: "x", billNumber: "1", itemsJson: "[]", totalPaise: 1, paidPaise: 0, refundedPaise: 0, duePaise: 1, status: Unpaid }) { id } }`));
-  expectDenied('Auto-generated createAuditLog blocked for Admin', await gql(tokens['clinic-a'].Admin, `mutation { createAuditLog(input: { clinicId: "clinic-a", actorId: "x", actorRole: "Admin", action: "X", resourceType: "X", resourceId: "X", outcome: Allowed, summary: "X", timestamp: "2026-12-29T00:00:00Z" }) { id } }`));
+  expectDenied('Auto-generated createAuditLog blocked for Doctor', await gql(tokens['clinic-a'].Doctor, `mutation { createAuditLog(input: { clinicId: "clinic-a", actorId: "x", actorRole: "Doctor", action: "X", resourceType: "X", resourceId: "X", outcome: Allowed, summary: "X", timestamp: "2026-12-29T00:00:00Z" }) { id } }`));
   expectDenied('Auto-generated updateStockBatch blocked for Pharmacist', await gql(tokens['clinic-a'].Pharmacist, `mutation { updateStockBatch(input: { id: "x", quantityOnHand: 999 }) { id } }`));
 
   // 3. Cross-clinic isolation
@@ -147,24 +147,25 @@ async function main() {
     await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createPatientRecord(payloadJson: $p) }`, { p: JSON.stringify({ uhid: uhidA.toLowerCase(), name: 'Dup UHID Pat', ageYears: 34, sex: 'Female', phone: '9000000001', consentAccepted: true }) }),
   );
 
-  const nursePatRes = await gql(tokens['clinic-a'].Nurse, `query($id: ID!) { getPatientRecord(patientId: $id) }`, { id: patAId });
-  expectAllowed('DPDP Masking: Nurse reads Patient A', nursePatRes);
-  const nursePat = parseField(nursePatRes, 'getPatientRecord');
+  const pharmPatRes = await gql(tokens['clinic-a'].Pharmacist, `query($id: ID!) { getPatientRecord(patientId: $id) }`, { id: patAId });
+  expectAllowed('DPDP Masking: Pharmacist reads Patient A', pharmPatRes);
+  const pharmPat = parseField(pharmPatRes, 'getPatientRecord');
   record(
-    'DPDP Masking: Nurse sees full name/UHID and masked phone/ABHA',
-    nursePat?.name === 'Test Pat A' && nursePat?.uhid === uhidA && nursePat?.phone === '••••••0001' && nursePat?.abhaNumber === '••••••0001',
-    `name=${nursePat?.name}, phone=${nursePat?.phone}`,
+    'DPDP Masking: Pharmacist sees full name/UHID and masked phone/ABHA',
+    pharmPat?.name === 'Test Pat A' && pharmPat?.uhid === uhidA && pharmPat?.phone === '••••••0001' && pharmPat?.abhaNumber === '••••••0001',
+    `name=${pharmPat?.name}, phone=${pharmPat?.phone}`,
   );
 
   // Role denials
-  expectDenied('Admin: cannot addAllergyRecord', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, allergen: 'Penicillin' }) }));
-  expectDenied('Admin: cannot createVisitRecord', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createVisitRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('PlatformAdmin: cannot addAllergyRecord', await gql(veayosAdmin, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, allergen: 'Penicillin' }) }));
+  expectDenied('PlatformAdmin: cannot createVisitRecord', await gql(veayosAdmin, `mutation($p: AWSJSON!) { createVisitRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
   expectDenied('Receptionist: cannot addAllergyRecord', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, allergen: 'Penicillin' }) }));
-  expectDenied('Nurse: cannot createPrescriptionDraft', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { createPrescriptionDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
-  expectDenied('Doctor: cannot listClinicAuditLogs', await gql(tokens['clinic-a'].Doctor, `query { listClinicAuditLogs }`));
+  expectDenied('Receptionist: cannot createPrescriptionDraft', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createPrescriptionDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('Pharmacist: cannot createPrescriptionDraft', await gql(tokens['clinic-a'].Pharmacist, `mutation($p: AWSJSON!) { createPrescriptionDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('Receptionist: cannot listClinicAuditLogs', await gql(tokens['clinic-a'].Receptionist, `query { listClinicAuditLogs }`));
 
   // 5. Allergy + Visit + PrivateNote + Signed Visit immutability + Correction superseding Rx
-  expectAllowed('Nurse: adds Penicillin allergy', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, allergen: 'Penicillin', type: 'Drug', severity: 'Severe' }) }));
+  expectAllowed('Doctor: adds Penicillin allergy', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, allergen: 'Penicillin', type: 'Drug', severity: 'Severe' }) }));
 
   const visitRes = await gql(
     tokens['clinic-a'].Doctor,
@@ -179,7 +180,7 @@ async function main() {
   const pnoteRes = await gql(tokens['clinic-a'].Doctor, `mutation($v: ID!, $t: String!) { writePrivateNote(visitId: $v, noteText: $t) }`, { v: visitId, t: 'Doctor private note' });
   expectAllowed('Doctor: writes VisitPrivateNote', pnoteRes);
   const pnoteId = parseField(pnoteRes, 'writePrivateNote')?.id;
-  expectDenied('Nurse: cannot readPrivateNote', await gql(tokens['clinic-a'].Nurse, `query($id: ID!) { readPrivateNote(noteId: $id) }`, { id: pnoteId }));
+  expectDenied('Receptionist: cannot readPrivateNote', await gql(tokens['clinic-a'].Receptionist, `query($id: ID!) { readPrivateNote(noteId: $id) }`, { id: pnoteId }));
   expectDenied('Pharmacist: cannot readPrivateNote', await gql(tokens['clinic-a'].Pharmacist, `query($id: ID!) { readPrivateNote(noteId: $id) }`, { id: pnoteId }));
 
   // 6. Prescription allergy check + Pharmacist Draft vs Signed + Dispense + Superseded
@@ -248,59 +249,61 @@ async function main() {
   expectDenied('Cross-clinic Dispensing: Pharmacist B cannot dispensePrescription in Clinic A', await gql(tokens['clinic-b'].Pharmacist, `mutation($id: ID!, $items: AWSJSON!) { dispensePrescription(prescriptionId: $id, itemsJson: $items) }`, { id: rxId, items: JSON.stringify([{ medicineId: 'med-amox', stockBatchId: batchId, quantityDispensed: 1 }]) }));
   expectDenied('Cross-clinic Billing: Receptionist B cannot createOrPayBill for patA', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, items: [{ description: 'Consult', qty: 1, unitPricePaise: 50000, discountPaise: 0, gstPct: 0 }] }) }));
 
-  // 8. A4 Operations: VEAYOS Admin (Clinics, Doctors/Staff across clinics), Patient List, History, Appointments, Queue Status, Vitals
+  // 8. A4 Operations: PlatformAdmin + Doctor Clinic Admin (Clinics, Staff), Patient List, History, Appointments, Queue Status, Vitals
   expectDenied('Signed-out: getClinicSettings rejected', await gql(null, `query { getClinicSettings }`));
   expectAllowed('Clinic Settings: Doctor reads own clinic', await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`));
-  expectDenied('Clinic Settings: Doctor cannot createOrUpdateClinic', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Hack', defaultConsultFeePaise: 100 }) }));
-  expectAllowed('VEAYOS Admin: creates/updates Clinic A', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000 }) }));
-  expectAllowed('VEAYOS Admin: lists all Clinics', await gql(tokens['clinic-a'].Admin, `query { listAllClinics }`));
+  expectDenied('Cross-clinic Settings: Doctor A cannot createOrUpdateClinic for clinic-b', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-b', name: 'Hack', defaultConsultFeePaise: 100 }) }));
+  expectAllowed('Doctor Clinic Admin: updates own Clinic A', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000 }) }));
+  expectAllowed('PlatformAdmin: lists all Clinics', await gql(veayosAdmin, `query { listAllClinics }`));
 
   expectDenied('Staff: Receptionist cannot listClinicStaff', await gql(tokens['clinic-a'].Receptionist, `query { listClinicStaff }`));
-  expectDenied('Admin: cannot listClinicPatients (no patient/clinical data)', await gql(tokens['clinic-a'].Admin, `query { listClinicPatients }`));
-  const staffCreateRes = await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Nurse', email: `nurse-test-${Date.now()}@clinic-a.veayos.test`, role: 'Nurse', provisionCognito: false }) });
-  expectAllowed('VEAYOS Admin: registers Staff without clinical access', staffCreateRes);
+  expectDenied('PlatformAdmin: cannot listClinicPatients (no patient/clinical data)', await gql(veayosAdmin, `query { listClinicPatients }`));
+  const staffCreateRes = await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Rec Staff', email: `rec-test-${Date.now()}@clinic-a.veayos.test`, role: 'Receptionist', provisionCognito: false }) });
+  expectAllowed('Doctor Clinic Admin: registers own clinic Staff', staffCreateRes);
   const createdStaffId = parseField(staffCreateRes, 'createClinicStaff')?.id;
   if (createdStaffId) {
-    expectAllowed('VEAYOS Admin: updates Doctor/Staff details', await gql(tokens['clinic-a'].Admin, `mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }`, { id: createdStaffId, p: JSON.stringify({ role: 'Doctor', regNumber: 'MP/2026/9999', syncCognito: false }) }));
+    expectAllowed('Doctor Clinic Admin: updates Doctor/Staff details', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }`, { id: createdStaffId, p: JSON.stringify({ role: 'Doctor', regNumber: 'MP/2026/9999', syncCognito: false }) }));
+    await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }`, { id: createdStaffId, p: JSON.stringify({ isActive: false, syncCognito: false }) });
   }
-  expectAllowed('VEAYOS Admin: lists Staff across clinics', await gql(tokens['clinic-a'].Admin, `query { listClinicStaff }`));
+  expectAllowed('Doctor Clinic Admin: lists own clinic Staff', await gql(tokens['clinic-a'].Doctor, `query { listClinicStaff }`));
 
-  const patListA = await gql(tokens['clinic-a'].Nurse, `query { listClinicPatients }`);
-  expectAllowed('Patients: Nurse lists Clinic A patients', patListA);
+  const patListA = await gql(tokens['clinic-a'].Pharmacist, `query { listClinicPatients }`);
+  expectAllowed('Patients: Pharmacist lists Clinic A patients', patListA);
   const patListItems = parseField(patListA, 'listClinicPatients') ?? [];
-  record('Patients: listClinicPatients excludes clinic-b and masks Nurse PII', patListItems.every((x) => x.clinicId === 'clinic-a') && patListItems.some((x) => x.phone === '••••••0001'), `count=${patListItems.length}`);
+  record('Patients: listClinicPatients excludes clinic-b and masks Pharmacist PII', patListItems.every((x) => x.clinicId === 'clinic-a') && patListItems.some((x) => x.phone === '••••••0001'), `count=${patListItems.length}`);
 
   // Clinical history (ChronicCondition, FamilyHistory, CurrentMedicine)
   expectDenied('History: Receptionist cannot addChronicConditionRecord', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, conditionName: 'Diabetes', status: 'Active' }) }));
-  expectDenied('History: Admin cannot getPatientClinicalHistory', await gql(tokens['clinic-a'].Admin, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId }));
+  expectDenied('History: PlatformAdmin cannot getPatientClinicalHistory', await gql(veayosAdmin, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId }));
   expectDenied('Cross-clinic History: Doctor B cannot getPatientClinicalHistory for patA', await gql(tokens['clinic-b'].Doctor, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId }));
-  expectAllowed('History: Nurse adds ChronicCondition', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, conditionName: 'Diabetes', status: 'Active' }) }));
+  expectAllowed('History: Doctor adds ChronicCondition', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, conditionName: 'Diabetes', status: 'Active' }) }));
   expectAllowed('History: Doctor adds FamilyHistory', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { addFamilyHistoryRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, relation: 'Father', condition: 'Hypertension' }) }));
-  expectAllowed('History: Nurse adds CurrentMedicine', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { addCurrentMedicineRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, medicineName: 'Metformin 500', dose: '500mg', frequency: '1-0-1', isActive: true }) }));
+  expectAllowed('History: Doctor adds CurrentMedicine', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { addCurrentMedicineRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, medicineName: 'Metformin 500', dose: '500mg', frequency: '1-0-1', isActive: true }) }));
   const histRes = await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getPatientClinicalHistory(patientId: $id) }`, { id: patAId });
   expectAllowed('History: Doctor reads clinical history', histRes);
 
   // Appointments & Queue list/status
   expectDenied('Appointments: Pharmacist cannot createAppointmentRecord', await gql(tokens['clinic-a'].Pharmacist, `mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, doctorId: 'user-a-doc', scheduledAt: '2026-12-30T10:00:00Z' }) }));
   expectAllowed('Appointments: Receptionist creates Appointment', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { createAppointmentRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, doctorId: 'user-a-doc', scheduledAt: '2026-12-30T10:00:00Z' }) }));
-  expectAllowed('Queue: Nurse lists Clinic A queue', await gql(tokens['clinic-a'].Nurse, `query { listClinicQueueEntries }`));
+  expectAllowed('Queue: Receptionist lists Clinic A queue', await gql(tokens['clinic-a'].Receptionist, `query { listClinicQueueEntries }`));
   if (qAId) {
     expectAllowed('Queue: Doctor updates queue status to InConsult', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!, $s: String!) { updateQueueEntryStatus(queueEntryId: $id, status: $s) }`, { id: qAId, s: 'InConsult' }));
   }
 
-  // Vitals
-  expectDenied('Vitals: Receptionist cannot recordVitalsRecord', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
-  expectDenied('Vitals: Admin cannot getVitalsHistory', await gql(tokens['clinic-a'].Admin, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
-  expectDenied('Cross-clinic Vitals: Nurse B cannot recordVitalsRecord for patA', await gql(tokens['clinic-b'].Nurse, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
-  const vitRes = await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 128, bpDiastolic: 84, pulseBpm: 82, tempF: 98.4, spo2Pct: 98, weightKg: 62, heightCm: 165 }) });
-  expectAllowed('Vitals: Nurse records Vitals (BMI auto-calculated)', vitRes);
+  // Vitals (Doctor & Receptionist)
+  expectDenied('Vitals: Pharmacist cannot recordVitalsRecord', await gql(tokens['clinic-a'].Pharmacist, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
+  expectDenied('Vitals: PlatformAdmin cannot getVitalsHistory', await gql(veayosAdmin, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
+  expectDenied('Cross-clinic Vitals: Receptionist B cannot recordVitalsRecord for patA', await gql(tokens['clinic-b'].Receptionist, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 120, bpDiastolic: 80 }) }));
+  const vitRes = await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, bpSystolic: 128, bpDiastolic: 84, pulseBpm: 82, tempF: 98.4, spo2Pct: 98, weightKg: 62, heightCm: 165 }) });
+  expectAllowed('Vitals: Receptionist records Vitals (BMI auto-calculated)', vitRes);
   const vit = parseField(vitRes, 'recordVitalsRecord');
   record('Persistence: Vitals BMI auto-calculated', typeof vit?.bmi === 'number' && vit.bmi > 20, `bmi=${vit?.bmi}`);
+  expectAllowed('Vitals: Receptionist reads Vitals history', await gql(tokens['clinic-a'].Receptionist, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
   expectAllowed('Vitals: Doctor reads Vitals history', await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getVitalsHistory(patientId: $id) }`, { id: patAId }));
 
   // 9. Consultation workspace operations (Draft, Bundle, PrivateNote isolation, SignVisit, Templates)
   expectDenied('Consult: Signed-out saveConsultationDraft rejected', await gql(null, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
-  expectDenied('Consult: Nurse cannot saveConsultationDraft', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
+  expectDenied('Consult: Receptionist cannot saveConsultationDraft', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
   expectDenied('Cross-clinic Consult: Doctor B cannot saveConsultationDraft for patA', await gql(tokens['clinic-b'].Doctor, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId }) }));
   const draftVisitRes = await gql(
     tokens['clinic-a'].Doctor,
@@ -312,14 +315,13 @@ async function main() {
   if (draftVisitId) {
     const docBundle = await gql(tokens['clinic-a'].Doctor, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId });
     expectAllowed('Consult: Doctor reads consultation bundle', docBundle);
-    const nurseBundle = await gql(tokens['clinic-a'].Nurse, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId });
-    expectAllowed('Consult: Nurse reads non-private consultation bundle', nurseBundle);
-    record('Consult: Nurse bundle excludes privateNote', parseField(nurseBundle, 'getConsultationBundle')?.privateNote === null, 'privateNote=null');
+    expectDenied('Consult: Receptionist denied getConsultationBundle', await gql(tokens['clinic-a'].Receptionist, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId }));
+    expectDenied('Consult: Pharmacist denied getConsultationBundle', await gql(tokens['clinic-a'].Pharmacist, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId }));
     expectDenied('Cross-clinic Consult: Doctor B cannot getConsultationBundle', await gql(tokens['clinic-b'].Doctor, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: draftVisitId }));
     expectAllowed('Consult: Doctor signs visit', await gql(tokens['clinic-a'].Doctor, `mutation($id: ID!) { signVisit(visitId: $id) }`, { id: draftVisitId }));
     expectDenied('Consult: Doctor cannot edit Signed Visit via saveConsultationDraft', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { saveConsultationDraft(payloadJson: $p) }`, { p: JSON.stringify({ patientId: patAId, visitId: draftVisitId, chiefComplaint: 'Tamper' }) }));
   }
-  expectDenied('Templates: Nurse cannot savePrescriptionTemplate', await gql(tokens['clinic-a'].Nurse, `mutation($p: AWSJSON!) { savePrescriptionTemplate(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Fever Kit' }) }));
+  expectDenied('Templates: Receptionist cannot savePrescriptionTemplate', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { savePrescriptionTemplate(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Fever Kit' }) }));
   expectAllowed('Templates: Doctor saves & lists template', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { savePrescriptionTemplate(payloadJson: $p) }`, { p: JSON.stringify({ name: 'Viral Fever Template', advice: 'Rest and warm fluids', items: [] }) }));
   expectAllowed('Templates: Doctor lists own templates', await gql(tokens['clinic-a'].Doctor, `query { listDoctorTemplates }`));
 
@@ -333,7 +335,7 @@ async function main() {
   record('Persistence: Bill server-calculated totalPaise == 50000', bill?.totalPaise === 50000, `totalPaise=${bill?.totalPaise}`);
 
   // 10. Live Billing (Server GST, Part-Payments, Refunds, Cross-clinic/Role checks)
-  expectAllowed('VEAYOS Admin: sets Clinic A GST Rate 5% + GSTIN', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 5, gstin: '27TESTG1234F1Z5' }) }));
+  expectAllowed('Doctor Clinic Admin: sets Clinic A GST Rate 5% + GSTIN', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 5, gstin: '27TESTG1234F1Z5' }) }));
   const gstBillRes = await gql(
     tokens['clinic-a'].Receptionist,
     `mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }`,
@@ -345,7 +347,8 @@ async function main() {
 
   if (gstBill?.id) {
     expectDenied('Billing: Signed-out cannot listClinicBills', await gql(null, `query { listClinicBills }`));
-    expectDenied('Billing: Nurse cannot listClinicBills', await gql(tokens['clinic-a'].Nurse, `query { listClinicBills }`));
+    expectDenied('Billing: PlatformAdmin cannot listClinicBills', await gql(veayosAdmin, `query { listClinicBills }`));
+    expectAllowed('Billing: Doctor lists Clinic A bills', await gql(tokens['clinic-a'].Doctor, `query { listClinicBills }`));
     expectAllowed('Billing: Receptionist lists Clinic A bills', await gql(tokens['clinic-a'].Receptionist, `query { listClinicBills }`));
 
     expectDenied('Billing: UPI payment requires referenceNumber (UTR)', await gql(tokens['clinic-a'].Receptionist, `mutation($p: AWSJSON!) { recordBillPayment(payloadJson: $p) }`, { p: JSON.stringify({ billId: gstBill.id, mode: 'UPI', amountPaise: 20000 }) }));
@@ -360,13 +363,13 @@ async function main() {
   }
 
   // Restore Clinic A GST Rate to 0% default after GST verification
-  expectAllowed('VEAYOS Admin: restores Clinic A default GST Rate 0%', await gql(tokens['clinic-a'].Admin, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 0 }) }));
+  expectAllowed('Doctor Clinic Admin: restores Clinic A default GST Rate 0%', await gql(tokens['clinic-a'].Doctor, `mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }`, { p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 0 }) }));
   const settingsDoc = await gql(tokens['clinic-a'].Doctor, `query { getClinicSettings }`);
   const parsedSettings = parseField(settingsDoc, 'getClinicSettings');
   record('ClinicSettings: includes gstRatePct & doctor letterhead fields', typeof parsedSettings?.gstRatePct === 'number' && 'doctorName' in (parsedSettings ?? {}), `gstRatePct=${parsedSettings?.gstRatePct}, doc=${parsedSettings?.doctorName}`);
 
-  const auditRes = await gql(tokens['clinic-a'].Admin, `query { listClinicAuditLogs }`);
-  expectAllowed('Admin: reads AuditLog from DynamoDB', auditRes);
+  const auditRes = await gql(tokens['clinic-a'].Doctor, `query { listClinicAuditLogs }`);
+  expectAllowed('Doctor Clinic Admin: reads own AuditLog from DynamoDB', auditRes);
   const audits = parseField(auditRes, 'listClinicAuditLogs') ?? [];
   record('Persistence: Server-written AuditLogs stored in DynamoDB', audits.length >= 5, `count=${audits.length}`);
 

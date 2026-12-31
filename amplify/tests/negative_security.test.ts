@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { ClinicalOpsService } from '../functions/clinical-ops/service.ts';
 import { ForbiddenError, ValidationError } from '../functions/clinical-ops/types.ts';
-import { SEED_CALLERS, seedFakeClinics } from '../seed/seed_clinics.ts';
+import { SEED_CALLERS, SEED_PLATFORM_ADMIN, seedFakeClinics } from '../seed/seed_clinics.ts';
 
 function setup() {
   const store = seedFakeClinics();
@@ -37,23 +37,26 @@ test('Clinic A cannot read or mutate Clinic B data', () => {
   assert.throws(() => svc.createQueueToken(aRec, 'pat-b1', 'user-b-doc'), ForbiddenError);
 });
 
-test('Admin manages staff & audit log, but reads NO clinical data', () => {
+test('PlatformAdmin & Clinic Doctor manage staff & audit logs; PlatformAdmin reads NO clinical data', () => {
   const { svc } = setup();
-  const aAdmin = SEED_CALLERS.clinicA.Admin;
+  const aDoc = SEED_CALLERS.clinicA.Doctor;
 
-  // Allowed: Staff & AuditLog
-  assert.equal(svc.listStaff(aAdmin).length, 5);
-  assert.ok(svc.listAuditLogs(aAdmin).length >= 1);
+  // Allowed: PlatformAdmin manages across clinics; Doctor manages own clinic staff & audit log
+  assert.equal(svc.listStaff(SEED_PLATFORM_ADMIN).length, 6);
+  assert.equal(svc.listStaff(aDoc).length, 3);
+  assert.ok(svc.listAuditLogs(SEED_PLATFORM_ADMIN).length >= 1);
+  assert.ok(svc.listAuditLogs(aDoc).length >= 1);
 
-  // Refused: all clinical data
-  assert.throws(() => svc.listAllergies(aAdmin, 'pat-a1'), ForbiddenError);
-  assert.throws(() => svc.getVisit(aAdmin, 'visit-a-signed'), ForbiddenError);
-  assert.throws(() => svc.readPrivateNote(aAdmin, 'pnote-a1'), ForbiddenError);
-  assert.throws(() => svc.getPrescription(aAdmin, 'rx-a-signed'), ForbiddenError);
-  assert.throws(() => svc.getLabResult(aAdmin, 'labres-a1'), ForbiddenError);
+  // Refused: PlatformAdmin cannot read or write any clinical data
+  assert.throws(() => svc.getPatient(SEED_PLATFORM_ADMIN, 'pat-a1'), ForbiddenError);
+  assert.throws(() => svc.listAllergies(SEED_PLATFORM_ADMIN, 'pat-a1'), ForbiddenError);
+  assert.throws(() => svc.getVisit(SEED_PLATFORM_ADMIN, 'visit-a-signed'), ForbiddenError);
+  assert.throws(() => svc.readPrivateNote(SEED_PLATFORM_ADMIN, 'pnote-a1'), ForbiddenError);
+  assert.throws(() => svc.getPrescription(SEED_PLATFORM_ADMIN, 'rx-a-signed'), ForbiddenError);
+  assert.throws(() => svc.getLabResult(SEED_PLATFORM_ADMIN, 'labres-a1'), ForbiddenError);
   assert.throws(
     () =>
-      svc.recordVitals(aAdmin, {
+      svc.recordVitals(SEED_PLATFORM_ADMIN, {
         patientId: 'pat-a1',
         recordedAt: '2026-12-29T10:00:00Z',
       }),
@@ -61,10 +64,24 @@ test('Admin manages staff & audit log, but reads NO clinical data', () => {
   );
 });
 
-test('Receptionist cannot add allergies or conditions, and cannot read clinical notes', () => {
+test('Receptionist records vitals and views demographics only; strictly blocked from diagnosis, notes, allergies, or prescriptions', () => {
   const { svc } = setup();
   const aRec = SEED_CALLERS.clinicA.Receptionist;
 
+  // Allowed: vitals + unmasked patient demographics
+  const pat = svc.getPatient(aRec, 'pat-a1');
+  assert.equal(pat.name, 'Test Patient A1');
+  assert.equal(pat.phone, '9000000001');
+
+  const vit = svc.recordVitals(aRec, {
+    patientId: 'pat-a1',
+    bpSystolic: 120,
+    bpDiastolic: 80,
+    recordedAt: '2026-12-29T10:00:00Z',
+  });
+  assert.equal(vit.bpSystolic, 120);
+
+  // Refused: clinical history, diagnosis, Rx, private notes, lab results, audit logs
   assert.throws(
     () =>
       svc.addAllergy(aRec, {
@@ -84,44 +101,21 @@ test('Receptionist cannot add allergies or conditions, and cannot read clinical 
       }),
     ForbiddenError,
   );
-  assert.throws(() => svc.getVisit(aRec, 'visit-a-signed'), ForbiddenError);
-  assert.throws(() => svc.readPrivateNote(aRec, 'pnote-a1'), ForbiddenError);
-  assert.throws(() => svc.getLabResult(aRec, 'labres-a1'), ForbiddenError);
-  assert.throws(() => svc.listAuditLogs(aRec), ForbiddenError);
-});
-
-test('Nurse records vitals & allergies, sees masked PII, cannot write diagnosis/Rx/privateNote', () => {
-  const { svc } = setup();
-  const aNurse = SEED_CALLERS.clinicA.Nurse;
-
-  // Allowed: vitals + masked patient (name/age/UHID visible; phone/address/ABHA masked)
-  const pat = svc.getPatient(aNurse, 'pat-a1');
-  assert.equal(pat.name, 'Test Patient A1');
-  assert.equal(pat.uhid, 'TEST-A-001');
-  assert.equal(pat.phone, '••••••0001');
-  assert.equal(pat.abhaNumber, '••••••0001');
-
-  const vit = svc.recordVitals(aNurse, {
-    patientId: 'pat-a1',
-    bpSystolic: 120,
-    bpDiastolic: 80,
-    recordedAt: '2026-12-29T10:00:00Z',
-  });
-  assert.equal(vit.bpSystolic, 120);
-
-  // Refused: diagnosis, Rx signing, private notes, audit log
   assert.throws(
     () =>
-      svc.addDiagnosis(aNurse, {
+      svc.addDiagnosis(aRec, {
         visitId: 'visit-a-signed',
         description: 'Viral fever',
         type: 'Provisional',
       }),
     ForbiddenError,
   );
-  assert.throws(() => svc.signPrescription(aNurse, 'rx-a-draft-allergic'), ForbiddenError);
-  assert.throws(() => svc.readPrivateNote(aNurse, 'pnote-a1'), ForbiddenError);
-  assert.throws(() => svc.listAuditLogs(aNurse), ForbiddenError);
+  assert.throws(() => svc.getVisit(aRec, 'visit-a-signed'), ForbiddenError);
+  assert.throws(() => svc.readPrivateNote(aRec, 'pnote-a1'), ForbiddenError);
+  assert.throws(() => svc.getPrescription(aRec, 'rx-a-signed'), ForbiddenError);
+  assert.throws(() => svc.signPrescription(aRec, 'rx-a-draft-allergic'), ForbiddenError);
+  assert.throws(() => svc.getLabResult(aRec, 'labres-a1'), ForbiddenError);
+  assert.throws(() => svc.listAuditLogs(aRec), ForbiddenError);
 });
 
 test('Pharmacist sees finalised Rx, allergies & masked patient, NOT notes or Draft/Superseded Rx', () => {

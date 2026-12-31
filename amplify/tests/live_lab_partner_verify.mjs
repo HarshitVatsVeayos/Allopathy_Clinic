@@ -61,9 +61,7 @@ function parseField(res, fieldName) {
 async function run() {
   const ts = Date.now();
   const platformAdmin = await signIn('admin@veayos.test');
-  const adminA = await signIn('admin@clinic-a.veayos.test');
   const docA = await signIn('doctor@clinic-a.veayos.test');
-  const nurseA = await signIn('nurse@clinic-a.veayos.test');
   const recA = await signIn('receptionist@clinic-a.veayos.test');
   const pharmA = await signIn('pharmacist@clinic-a.veayos.test');
   const docB = await signIn('doctor@clinic-b.veayos.test');
@@ -82,7 +80,6 @@ async function run() {
 
   for (const [roleLabel, tok] of [
     ['PlatformAdmin', platformAdmin],
-    ['Admin', adminA],
     ['Receptionist', recA],
     ['Pharmacist', pharmA],
   ]) {
@@ -152,7 +149,7 @@ async function run() {
   );
   assert.ok(ordHba1c?.id && ordFbs?.id && ordTsh?.id);
 
-  // 4. Nurse imports TEST CSV: 1 explicit order match (no bounds -> NotSpecified), 1 UHID+test match (High), 1 unmatched held
+  // 4. Doctor imports TEST CSV: 1 explicit order match (no bounds -> NotSpecified), 1 UHID+test match (High), 1 unmatched held
   const csv = [
     'externalResultId,uhid,patientName,labOrderId,testName,valueText,valueNumeric,unit,referenceRange,referenceLow,referenceHigh,resultDate',
     `LIVE-CSV-1-${ts},${patUhid},${patSecretName},${ordHba1c.id},HbA1c,7.4,7.4,%,,,,2026-12-30`,
@@ -161,7 +158,7 @@ async function run() {
   ].join('\n');
 
   const csvRes = await gql(
-    nurseA,
+    docA,
     'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }',
     { p: JSON.stringify({ format: 'TEST_CSV_V1', rawPayload: csv, branchId: 'clinic-a__default' }) },
   );
@@ -180,7 +177,7 @@ async function run() {
   assert.equal(fbsSaved?.abnormalFlag, 'High', 'Entered bounds 70..99 must flag 118 as High');
   console.log('PASS | TEST_CSV_V1 auto-matched HbA1c (NotSpecified) & FBS (High), held UNKNOWN UHID');
 
-  // 5. Nurse imports TEST JSON with duplicate externalResultId & name-only row -> both held
+  // 5. Doctor imports TEST JSON with duplicate externalResultId & name-only row -> both held
   const jsonPayload = JSON.stringify({
     formatVersion: 'veayos-lab-test-v1',
     partnerCode: 'LIVE_TEST_JSON',
@@ -207,7 +204,7 @@ async function run() {
     ],
   });
   const jsonRes = await gql(
-    nurseA,
+    docA,
     'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }',
     { p: JSON.stringify({ format: 'TEST_JSON_V1', rawPayload: jsonPayload, branchId: 'clinic-a__default' }) },
   );
@@ -239,49 +236,50 @@ async function run() {
   );
   console.log('PASS | Cross-clinic isolation verified');
 
-  // 7. Cross-branch isolation: West Branch Nurse cannot access Main Branch held imports
-  await gql(adminA, 'mutation($p: AWSJSON!) { createOrUpdateBranch(payloadJson: $p) }', {
+  // 7. Cross-branch isolation: West Branch Doctor cannot access Main Branch held imports
+  await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateBranch(payloadJson: $p) }', {
     p: JSON.stringify({ id: 'clinic-a__west', clinicId: 'clinic-a', name: 'West Branch', code: 'WEST', isActive: true }),
   });
-  const westNurseEmail = `west-nurse-${ts}@clinic-a.veayos.test`;
-  const wNurseRes = await gql(adminA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
+  const westDocEmail = `west-doc-${ts}@clinic-a.veayos.test`;
+  const wDocRes = await gql(docA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
     p: JSON.stringify({
       clinicId: 'clinic-a',
-      name: `West Nurse ${ts}`,
-      email: westNurseEmail,
-      role: 'Nurse',
+      name: `West Doctor ${ts}`,
+      email: westDocEmail,
+      role: 'Doctor',
+      regNumber: `MP/W/${ts}`,
       assignedBranchIds: ['clinic-a__west'],
       defaultBranchId: 'clinic-a__west',
       tempPassword: PASSWORD,
       provisionCognito: true,
     }),
   });
-  assert.ok(wNurseRes.ok, `West nurse seed failed: ${JSON.stringify(wNurseRes.json)}`);
-  const westNurseStaffId = parseField(wNurseRes, 'createClinicStaff').id;
+  assert.ok(wDocRes.ok, `West doctor seed failed: ${JSON.stringify(wDocRes.json)}`);
+  const westDocStaffId = parseField(wDocRes, 'createClinicStaff').id;
   try {
-    const westNurse = await signIn(westNurseEmail);
-    const wList = parseField(await gql(westNurse, 'query { listClinicLabImports }'), 'listClinicLabImports') ?? [];
-    assert.ok(!wList.some((i) => i.id === heldCsvRow.id), 'West branch Nurse must not see Main branch import');
+    const westDoc = await signIn(westDocEmail);
+    const wList = parseField(await gql(westDoc, 'query { listClinicLabImports }'), 'listClinicLabImports') ?? [];
+    assert.ok(!wList.some((i) => i.id === heldCsvRow.id), 'West branch Doctor must not see Main branch import');
     assert.ok(
-      !(await gql(westNurse, 'mutation($i: ID!, $o: ID!) { resolveLabPartnerImport(importId: $i, labOrderId: $o) }', {
+      !(await gql(westDoc, 'mutation($i: ID!, $o: ID!) { resolveLabPartnerImport(importId: $i, labOrderId: $o) }', {
         i: heldCsvRow.id,
         o: ordTsh.id,
       })).ok,
-      'West nurse cannot resolve Main branch held import',
+      'West doctor cannot resolve Main branch held import',
     );
     assert.ok(
-      !(await gql(westNurse, 'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }', {
+      !(await gql(westDoc, 'mutation($p: AWSJSON!) { importLabPartnerResults(payloadJson: $p) }', {
         p: JSON.stringify({
           format: 'TEST_CSV_V1',
           rawPayload: 'testName,valueText\nTSH,3.1',
           branchId: 'clinic-a__default',
         }),
       })).ok,
-      'West nurse cannot import into unassigned Main branch',
+      'West doctor cannot import into unassigned Main branch',
     );
   } finally {
-    await gql(adminA, 'mutation($s: ID!, $a: Boolean!) { setStaffActiveStatus(staffId: $s, isActive: $a) }', {
-      s: westNurseStaffId,
+    await gql(docA, 'mutation($s: ID!, $a: Boolean!) { setStaffActiveStatus(staffId: $s, isActive: $a) }', {
+      s: westDocStaffId,
       a: false,
     });
   }
@@ -305,7 +303,7 @@ async function run() {
   assert.equal(parseField(rejected, 'rejectLabPartnerImport').matchStatus, 'Rejected');
 
   // 9. Verify AuditLog contains partner actions & ZERO PII/values
-  const auditsRes = await gql(adminA, 'query { listClinicAuditLogs }');
+  const auditsRes = await gql(docA, 'query { listClinicAuditLogs }');
   assert.ok(auditsRes.ok);
   const audits = parseField(auditsRes, 'listClinicAuditLogs') ?? [];
   const actions = new Set(audits.map((a) => a.action));

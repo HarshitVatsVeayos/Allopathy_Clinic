@@ -30,7 +30,7 @@ import { type CallerContext, ForbiddenError, ValidationError } from './types.ts'
 
 const defaultDoc: CareDocClient = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const cognito = new CognitoIdentityProviderClient({});
-const CLINIC_ROLES = new Set(['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist']);
+const CLINIC_ROLES = new Set(['Doctor', 'Receptionist', 'Pharmacist']);
 
 function tbl(envKey: string): string {
   const name = process.env[envKey];
@@ -50,8 +50,8 @@ function parseStringArray(raw: unknown): string[] {
 }
 
 /**
- * Handles VEAYOS PlatformAdmin and clinic-scoped Admin operations with zero patient clinical access.
- * Why: PlatformAdmin manages all clinics/branches/staff; clinic Admin manages only own clinicId.
+ * Handles VEAYOS PlatformAdmin and clinic Doctor admin operations with zero cross-clinic exposure.
+ * Why: PlatformAdmin manages all clinics/branches/staff; clinic Doctor manages only own clinicId.
  */
 export async function handleAdminOperation(
   caller: CallerContext,
@@ -59,13 +59,13 @@ export async function handleAdminOperation(
   args: Record<string, unknown>,
   doc: CareDocClient = defaultDoc,
 ): Promise<unknown> {
-  requireRole(caller, ['PlatformAdmin', 'Admin'], `execute ${String(field)}`);
+  requireRole(caller, ['PlatformAdmin', 'Doctor'], `execute ${String(field)}`);
   const now = new Date().toISOString();
 
   switch (field) {
     case 'listAllClinics': {
-      if (caller.role === 'Admin') {
-        // Why: A clinic Admin must never enumerate or read other clinics on the platform.
+      if (caller.role === 'Doctor') {
+        // Why: A clinic Doctor managing own clinic must never enumerate or read other clinics.
         const ownRes = await doc.send(
           new ScanCommand({
             TableName: tbl('TABLE_CLINIC'),
@@ -82,12 +82,12 @@ export async function handleAdminOperation(
     case 'createOrUpdateClinic': {
       const p = parseJson(args.payloadJson);
       const clinicId =
-        caller.role === 'Admin'
+        caller.role === 'Doctor'
           ? String(p.clinicId ?? caller.clinicId).trim()
           : String(p.clinicId ?? '').trim();
       const name = String(p.name ?? '').trim();
       if (!clinicId || !name) throw new ValidationError('clinicId and name are required.');
-      // Why: Clinic Admin can only update its own clinic; PlatformAdmin can onboard any clinic.
+      // Why: Clinic Doctor can only update own clinic; PlatformAdmin can onboard any clinic.
       requireAdminClinicScope(caller, clinicId);
       if (clinicId === 'VEAYOS') {
         throw new ValidationError('VEAYOS is reserved for platform identity.');
@@ -105,7 +105,7 @@ export async function handleAdminOperation(
       const existingClinic = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_CLINIC'), Key: { id: clinicId } }),
       );
-      if (caller.role === 'Admin' && !existingClinic.Item) {
+      if (caller.role === 'Doctor' && !existingClinic.Item) {
         throw new ForbiddenError('Only PlatformAdmin can onboard new clinics.');
       }
 
@@ -155,7 +155,7 @@ export async function handleAdminOperation(
     case 'listClinicStaff': {
       const requestedClinic =
         typeof args.clinicId === 'string' && args.clinicId.trim() ? args.clinicId.trim() : null;
-      if (caller.role === 'Admin') {
+      if (caller.role === 'Doctor') {
         if (requestedClinic && requestedClinic !== caller.clinicId) {
           throw new ForbiddenError('Cross-clinic access is forbidden.');
         }
@@ -166,7 +166,12 @@ export async function handleAdminOperation(
             ExpressionAttributeValues: { ':c': caller.clinicId },
           }),
         );
-        return (res.Items ?? []).filter((s) => s.role !== 'PlatformAdmin');
+        return (res.Items ?? []).filter(
+          (s) =>
+            s.role !== 'PlatformAdmin' &&
+            s.role !== 'Admin' &&
+            s.role !== 'Nurse',
+        );
       }
       const res = await doc.send(
         new ScanCommand(
@@ -179,13 +184,15 @@ export async function handleAdminOperation(
             : { TableName: tbl('TABLE_STAFF') },
         ),
       );
-      return res.Items ?? [];
+      return (res.Items ?? []).filter(
+        (s) => s.role !== 'Admin' && s.role !== 'Nurse',
+      );
     }
 
     case 'createClinicStaff': {
       const p = parseJson(args.payloadJson);
       const targetClinic =
-        caller.role === 'Admin'
+        caller.role === 'Doctor'
           ? String(p.clinicId ?? caller.clinicId).trim()
           : String(p.clinicId ?? '').trim();
       requireAdminClinicScope(caller, targetClinic);
@@ -198,7 +205,7 @@ export async function handleAdminOperation(
         throw new ValidationError('clinicId, name, email, and role are required.');
       }
       if (role === 'PlatformAdmin') {
-        // Why: Clinic Admins can never elevate or provision platform-wide VEAYOS accounts.
+        // Why: Clinic Doctors can never elevate or provision platform-wide VEAYOS accounts.
         if (caller.role !== 'PlatformAdmin') {
           throw new ForbiddenError('Only PlatformAdmin can create PlatformAdmin accounts.');
         }
@@ -305,7 +312,10 @@ export async function handleAdminOperation(
       requireAdminClinicScope(caller, nextClinic);
       const nextRole = String(p.role ?? existing.role).trim();
       if (nextRole === 'PlatformAdmin' && caller.role !== 'PlatformAdmin') {
-        throw new ForbiddenError('Clinic Admin cannot assign PlatformAdmin role.');
+        throw new ForbiddenError('Clinic Doctor cannot assign PlatformAdmin role.');
+      }
+      if (nextRole !== 'PlatformAdmin' && !CLINIC_ROLES.has(nextRole)) {
+        throw new ValidationError('Invalid clinic role.');
       }
       const nextReg = typeof p.regNumber === 'string' ? p.regNumber : existing.regNumber;
       const nextActive = typeof p.isActive === 'boolean' ? p.isActive : Boolean(existing.isActive);
@@ -400,12 +410,12 @@ export async function handleAdminOperation(
         typeof args.clinicId === 'string' && args.clinicId.trim() ? args.clinicId.trim() : null;
       const requestedBranch =
         typeof args.branchId === 'string' && args.branchId.trim() ? args.branchId.trim() : null;
-      if (caller.role === 'Admin') {
+      if (caller.role === 'Doctor') {
         if (requestedClinic && requestedClinic !== caller.clinicId) {
           throw new ForbiddenError('Cross-clinic access is forbidden.');
         }
       }
-      const targetClinic = caller.role === 'Admin' ? caller.clinicId : requestedClinic;
+      const targetClinic = caller.role === 'Doctor' ? caller.clinicId : requestedClinic;
       const res = await doc.send(
         new ScanCommand(
           targetClinic

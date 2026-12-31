@@ -3,14 +3,12 @@
 
 /** Supported roles enforced by Cognito groups and server checks.
  * PlatformAdmin = global VEAYOS operator (zero clinical/patient data).
- * Admin = clinic-scoped administrator (own clinicId only, zero patient clinical data).
+ * Doctor = clinic practitioner who also owns clinic Admin operations for own clinicId only.
  */
 export type Role =
   | 'PlatformAdmin'
-  | 'Admin'
   | 'Doctor'
   | 'Receptionist'
-  | 'Nurse'
   | 'Pharmacist';
 
 /** Verified identity extracted strictly from Cognito token claims and server Staff lookup. */

@@ -8,7 +8,7 @@ enum LabOrderStatus {
   /// Ordered during consultation or lab desk, awaiting sample.
   ordered('Ordered', 'Ordered'),
 
-  /// Sample collected by nurse or clinician.
+  /// Sample collected for ordered diagnostic test.
   sampleCollected('SampleCollected', 'Sample collected'),
 
   /// Report/values recorded.
@@ -46,7 +46,7 @@ enum LabAbnormalFlag {
   /// Value is above entered upper bound.
   high('High', 'High'),
 
-  /// Explicitly flagged Critical by the clinician/nurse.
+  /// Explicitly flagged Critical by the clinician.
   critical('Critical', 'Critical');
 
   const LabAbnormalFlag(this.apiValue, this.label);

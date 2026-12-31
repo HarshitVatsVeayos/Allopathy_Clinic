@@ -73,7 +73,7 @@ export async function handleA4Operation(
     case 'getClinicSettings': {
       requireRole(
         caller,
-        ['PlatformAdmin', 'Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'],
+        ['PlatformAdmin', 'Doctor', 'Receptionist', 'Pharmacist'],
         'read clinic settings',
       );
       if (caller.role === 'PlatformAdmin') {
@@ -89,7 +89,7 @@ export async function handleA4Operation(
         typeof args.branchId === 'string' && args.branchId.trim()
           ? args.branchId.trim()
           : caller.defaultBranchId;
-      if (requestedBranch && caller.role !== 'Admin') {
+      if (requestedBranch) {
         requireAllowedBranch(caller, requestedBranch);
       }
 
@@ -147,7 +147,7 @@ export async function handleA4Operation(
     }
 
     case 'listClinicPatients': {
-      requireRole(caller, ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'list patients');
+      requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'list patients');
       if (callerAssignedBranches(caller).length === 0) {
         throw new ForbiddenError('No active branch assigned to this staff account.');
       }
@@ -165,7 +165,7 @@ export async function handleA4Operation(
     case 'addChronicConditionRecord':
     case 'addFamilyHistoryRecord':
     case 'addCurrentMedicineRecord': {
-      requireRole(caller, ['Doctor', 'Nurse'], `execute ${field}`);
+      requireRole(caller, ['Doctor'], `execute ${field}`);
       const p = parseJson(args.payloadJson);
       await verifyPatientInClinic(caller, String(p.patientId ?? ''));
       const tableKey =
@@ -186,7 +186,7 @@ export async function handleA4Operation(
     }
 
     case 'addPastHistoryRecord': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'add past history');
+      requireRole(caller, ['Doctor'], 'add past history');
       const p = parseJson(args.payloadJson);
       await verifyPatientInClinic(caller, String(p.patientId ?? ''));
       const description = String(p.description ?? '').trim();
@@ -213,7 +213,7 @@ export async function handleA4Operation(
     }
 
     case 'getPatientClinicalHistory': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'read clinical history');
+      requireRole(caller, ['Doctor'], 'read clinical history');
       const patientId = String(args.patientId ?? '');
       await verifyPatientInClinic(caller, patientId);
       const filter = 'clinicId = :c AND patientId = :p';
@@ -228,26 +228,18 @@ export async function handleA4Operation(
       ]);
 
       const assignedSet = new Set(callerAssignedBranches(caller));
-      const allVisits = visits.Items ?? [];
-      let visibleVisits = allVisits;
-      if (caller.role === 'Doctor') {
-        const crossBranches = allVisits
-          .map((v) => effectiveBranchId(v.branchId, caller.clinicId))
-          .filter((b) => !assignedSet.has(b));
-        if (crossBranches.length > 0) {
-          // Why: Record audit log when Doctor reviews past visits originating from other clinic branches.
-          await recordCrossBranchDoctorReadAudit(
-            doc,
-            caller,
-            'ClinicalHistory',
-            patientId,
-            crossBranches,
-          );
-        }
-      } else {
-        // Why: Nurses see visits only within their assigned branches.
-        visibleVisits = allVisits.filter((v) =>
-          assignedSet.has(effectiveBranchId(v.branchId, caller.clinicId)),
+      const visibleVisits = visits.Items ?? [];
+      const crossBranches = visibleVisits
+        .map((v) => effectiveBranchId(v.branchId, caller.clinicId))
+        .filter((b) => !assignedSet.has(b));
+      if (crossBranches.length > 0) {
+        // Why: Record audit log when Doctor reviews past visits originating from other clinic branches.
+        await recordCrossBranchDoctorReadAudit(
+          doc,
+          caller,
+          'ClinicalHistory',
+          patientId,
+          crossBranches,
         );
       }
 
@@ -336,7 +328,7 @@ export async function handleA4Operation(
     }
 
     case 'listClinicAppointments': {
-      requireRole(caller, ['Receptionist', 'Doctor', 'Nurse'], 'list appointments');
+      requireRole(caller, ['Receptionist', 'Doctor'], 'list appointments');
       const branchIds = new Set(resolveReadBranchIds(caller, args.branchId));
       const res = await doc.send(
         new ScanCommand({
@@ -351,7 +343,7 @@ export async function handleA4Operation(
     }
 
     case 'listClinicQueueEntries': {
-      requireRole(caller, ['Receptionist', 'Doctor', 'Nurse'], 'list queue');
+      requireRole(caller, ['Receptionist', 'Doctor'], 'list queue');
       const branchIds = new Set(resolveReadBranchIds(caller, args.branchId));
       const queueDate =
         typeof args.queueDate === 'string' && args.queueDate ? args.queueDate : formatIstDate();
@@ -368,7 +360,7 @@ export async function handleA4Operation(
     }
 
     case 'updateQueueEntryStatus': {
-      requireRole(caller, ['Receptionist', 'Doctor', 'Nurse'], 'update queue status');
+      requireRole(caller, ['Receptionist', 'Doctor'], 'update queue status');
       const id = String(args.queueEntryId ?? '');
       const status = String(args.status ?? '');
       if (!['Waiting', 'InConsult', 'Done', 'NoShow'].includes(status)) {
@@ -393,7 +385,7 @@ export async function handleA4Operation(
     }
 
     case 'recordVitalsRecord': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'record vitals');
+      requireRole(caller, ['Doctor', 'Receptionist'], 'record vitals');
       const p = parseJson(args.payloadJson);
       const branchId = resolveWriteBranchId(caller, p.branchId);
       await verifyPatientInClinic(caller, String(p.patientId ?? ''));
@@ -419,7 +411,7 @@ export async function handleA4Operation(
     }
 
     case 'getVitalsHistory': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'read vitals');
+      requireRole(caller, ['Doctor', 'Receptionist'], 'read vitals');
       const patientId = String(args.patientId ?? '');
       await verifyPatientInClinic(caller, patientId);
       // Why: Vitals trends support clinic-level chronic Diabetes/BP follow-ups across branches.

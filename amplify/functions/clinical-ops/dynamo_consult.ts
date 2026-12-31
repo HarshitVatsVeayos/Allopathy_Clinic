@@ -51,7 +51,7 @@ export async function handleConsultOperation(
   const now = new Date().toISOString();
   switch (field) {
     case 'getConsultationBundle': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'read consultation bundle');
+      requireRole(caller, ['Doctor'], 'read consultation bundle');
       const visitId = String(args.visitId ?? '');
       const vRes = await doc.send(
         new GetCommand({ TableName: tbl('TABLE_VISIT'), Key: { id: visitId } }),
@@ -61,10 +61,6 @@ export async function handleConsultOperation(
       requireSameClinic(caller, visit.clinicId);
       const visitBranch = effectiveBranchId(visit.branchId, caller.clinicId);
       if (!callerAssignedBranches(caller).includes(visitBranch)) {
-        // Why: Only Doctor may read a consultation bundle from another branch of the same clinic, logged to AuditLog.
-        if (caller.role !== 'Doctor') {
-          throw new ForbiddenError('Cross-branch access is forbidden.');
-        }
         await recordCrossBranchDoctorReadAudit(doc, caller, 'ConsultationBundle', visit.id, [
           visitBranch,
         ]);
@@ -87,16 +83,13 @@ export async function handleConsultOperation(
             ExpressionAttributeValues: vals,
           }),
         ),
-        // Why: Only Doctors can read VisitPrivateNote; Nurses receive null.
-        caller.role === 'Doctor'
-          ? doc.send(
-              new ScanCommand({
-                TableName: tbl('TABLE_PRIVATE_NOTE'),
-                FilterExpression: filter,
-                ExpressionAttributeValues: vals,
-              }),
-            )
-          : Promise.resolve({ Items: [] }),
+        doc.send(
+          new ScanCommand({
+            TableName: tbl('TABLE_PRIVATE_NOTE'),
+            FilterExpression: filter,
+            ExpressionAttributeValues: vals,
+          }),
+        ),
       ]);
       return {
         visit,
@@ -260,7 +253,7 @@ export async function handleConsultOperation(
     }
 
     case 'listClinicMedicines': {
-      requireRole(caller, ['Doctor', 'Nurse', 'Pharmacist'], 'list medicines');
+      requireRole(caller, ['Doctor', 'Pharmacist'], 'list medicines');
       if (callerAssignedBranches(caller).length === 0) {
         throw new ForbiddenError('No active branch assigned to this staff account.');
       }

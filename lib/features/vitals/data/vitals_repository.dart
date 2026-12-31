@@ -12,7 +12,7 @@ import '../domain/vitals_models.dart';
 
 /// Contract for recording and reading patient vitals.
 abstract class VitalsRepository {
-  /// Records a new vitals entry (Nurse or Doctor only).
+  /// Records a new vitals entry (Doctor or Receptionist only).
   Future<VitalsModel> recordVitals({
     required String patientId,
     int? bpSystolic,
@@ -26,7 +26,7 @@ abstract class VitalsRepository {
     String? sugarType,
   });
 
-  /// Lists historical vitals for a patient (Nurse or Doctor only).
+  /// Lists historical vitals for a patient (Doctor or Receptionist only).
   Future<List<VitalsModel>> getVitalsHistory(String patientId);
 }
 

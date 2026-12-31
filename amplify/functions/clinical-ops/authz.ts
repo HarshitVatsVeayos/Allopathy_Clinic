@@ -79,21 +79,21 @@ export function requirePlatformAdmin(
 }
 
 /**
- * Enforces clinic ownership for Admin operations.
- * Why: A clinic-scoped Admin can only view/manage their own clinic; PlatformAdmin manages all clinics.
+ * Enforces clinic ownership for platform/clinic administration operations.
+ * Why: Doctors hold clinic-admin scope strictly for their own clinicId; PlatformAdmin manages all clinics.
  */
 export function requireAdminClinicScope(
   caller: CallerContext,
   targetClinicId: string,
 ): void {
   if (caller.role === 'PlatformAdmin' && caller.clinicId === 'VEAYOS') return;
-  if (caller.role === 'Admin' && caller.clinicId !== 'VEAYOS') {
+  if (caller.role === 'Doctor' && caller.clinicId !== 'VEAYOS') {
     if (!targetClinicId || targetClinicId !== caller.clinicId) {
       throw new ForbiddenError('Cross-clinic access is forbidden.');
     }
     return;
   }
-  throw new ForbiddenError('Admin permission is required.');
+  throw new ForbiddenError('PlatformAdmin or Clinic Doctor permission is required.');
 }
 
 /**
@@ -184,15 +184,15 @@ export function resolveReadBranchIds(
 }
 
 /**
- * Masks sensitive DPDP contact/ID fields for Nurse and Pharmacist roles.
- * Why: Nurse and Pharmacist need full name, age, and UHID to avoid wrong-patient errors,
+ * Masks sensitive DPDP contact/ID fields for Pharmacist roles.
+ * Why: Pharmacists need full name, age, and UHID to avoid wrong-patient errors,
  * while phone, address, and ABHA are masked to minimize PII exposure.
  */
 export function maskPatientForRole(
   patient: PatientRecord,
   role: Role,
 ): PatientRecord {
-  if (role !== 'Nurse' && role !== 'Pharmacist') {
+  if (role !== 'Pharmacist') {
     return patient;
   }
   return {

@@ -1,5 +1,5 @@
 // File: lib/features/lab/presentation/lab_results_and_trends_panel.dart
-// Purpose: Doctor/Nurse lab result cards, private PDF/JPEG/PNG report viewer, and unit-safe trend charts.
+// Purpose: Doctor lab result cards, private PDF/JPEG/PNG report viewer, and unit-safe trend charts.
 
 import 'dart:typed_data';
 

@@ -73,7 +73,7 @@ function expectAllowed(name, res) {
 }
 
 async function main() {
-  const roles = ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'];
+  const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
   const tokens = { 'clinic-a': {}, 'clinic-b': {} };
   for (const clinic of ['clinic-a', 'clinic-b']) {
     for (const role of roles) {
@@ -121,7 +121,7 @@ async function main() {
   const visitId = parseField(visRes, 'saveConsultationDraft')?.id;
   assert.ok(visitId);
 
-  // 1. RBAC negative checks across signed-out, Nurse, Receptionist, Pharmacist, Admin, and Clinic B
+  // 1. RBAC negative checks across signed-out, Receptionist, Pharmacist, PlatformAdmin, and Clinic B
   const tplListQ = `query($dt: String) { listClinicDocumentTemplates(docType: $dt) }`;
   const tplSaveMut = `mutation($p: AWSJSON!) { saveClinicDocumentTemplate(payloadJson: $p) }`;
   const prepQ = `query($v: ID!, $dt: String!, $t: ID) { prepareDocumentFromVisit(visitId: $v, docType: $dt, templateId: $t) }`;
@@ -134,8 +134,7 @@ async function main() {
   expectDenied('Docs: Signed-out list templates rejected', await gql(null, tplListQ, {}));
   expectDenied('Docs: Signed-out prepare from visit rejected', await gql(null, prepQ, { v: visitId, dt: 'MedicalCertificate' }));
   for (const [label, tok] of [
-    ['Admin', veayosAdmin],
-    ['Nurse', tokens['clinic-a'].Nurse],
+    ['PlatformAdmin', veayosAdmin],
     ['Receptionist', tokens['clinic-a'].Receptionist],
     ['Pharmacist', tokens['clinic-a'].Pharmacist],
     ['Doctor B', tokens['clinic-b'].Doctor],
@@ -187,7 +186,7 @@ async function main() {
   const v1 = parseField(draftRes, 'saveClinicalDocumentDraft');
   record('Document: starts Draft v1', v1?.status === 'Draft' && v1?.version === 1);
 
-  expectDenied('Sign: Nurse cannot sign clinical document', await gql(tokens['clinic-a'].Nurse, signDocMut, { id: v1.id, s: 'Nurse sig' }));
+  expectDenied('Sign: Receptionist cannot sign clinical document', await gql(tokens['clinic-a'].Receptionist, signDocMut, { id: v1.id, s: 'Rec sig' }));
   expectDenied('Sign: Doctor B cannot sign Clinic A document', await gql(tokens['clinic-b'].Doctor, signDocMut, { id: v1.id, s: 'Clinic B sig' }));
 
   const signRes = await gql(tokens['clinic-a'].Doctor, signDocMut, { id: v1.id, s: `Dr. Test Signature ${ts}` });

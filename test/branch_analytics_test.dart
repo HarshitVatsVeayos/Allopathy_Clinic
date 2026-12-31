@@ -1,5 +1,5 @@
 // File: test/branch_analytics_test.dart
-// Purpose: Widget & unit tests for PlatformAdmin vs ClinicAdmin separation, branch switcher, and Doctor-only diagnoses analytics.
+// Purpose: Widget & unit tests for PlatformAdmin vs Doctor Clinic Admin separation, branch switcher, and Doctor-only diagnoses analytics.
 
 import 'package:allopathy_veayos/core/network/connectivity_provider.dart';
 import 'package:allopathy_veayos/core/router/app_shell.dart';
@@ -255,13 +255,20 @@ class _FakeBranchAdminRepo implements AdminRepository {
 }
 
 void main() {
-  test('ClinicRole parses PlatformAdmin vs Admin accurately', () {
-    expect(ClinicRole.fromString('PlatformAdmin'), ClinicRole.platformAdmin);
-    expect(ClinicRole.fromString('Admin'), ClinicRole.admin);
-  });
+  test(
+    'ClinicRole parses PlatformAdmin vs Doctor and safely falls back for removed roles',
+    () {
+      expect(ClinicRole.fromString('PlatformAdmin'), ClinicRole.platformAdmin);
+      expect(ClinicRole.fromString('Doctor'), ClinicRole.doctor);
+      expect(ClinicRole.fromString('Receptionist'), ClinicRole.receptionist);
+      expect(ClinicRole.fromString('Pharmacist'), ClinicRole.pharmacist);
+      expect(ClinicRole.fromString('Admin'), ClinicRole.receptionist);
+      expect(ClinicRole.fromString('Nurse'), ClinicRole.receptionist);
+    },
+  );
 
   testWidgets(
-    'Clinic Admin stays locked to own clinic with no diagnoses/backups; PlatformAdmin sees PITR & cross-clinic UI',
+    'Doctor Clinic Admin stays locked to own clinic with no diagnoses/backups; PlatformAdmin sees PITR & cross-clinic UI',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1200);
       tester.view.devicePixelRatio = 1.0;
@@ -285,19 +292,22 @@ void main() {
         ),
       );
 
-      // 1. Clinic Admin view
+      // 1. Doctor Clinic Admin view
       await tester.pumpWidget(
         buildAdmin(
           const AuthSession(
-            userId: 'adm-a',
-            email: 'admin@clinic-a.veayos.test',
+            userId: 'doc-a',
+            email: 'doctor@clinic-a.veayos.test',
             clinicId: 'clinic-a',
-            role: ClinicRole.admin,
+            role: ClinicRole.doctor,
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Own Clinic Only'), findsOneWidget);
+      expect(
+        find.textContaining('Clinic Admin (Doctor) · clinic-a'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('OWN CLINIC SETTINGS (CLINIC-A)'),
         findsOneWidget,
@@ -419,10 +429,10 @@ void main() {
             authRepositoryProvider.overrideWithValue(
               _SessionAuthRepo(
                 const AuthSession(
-                  userId: 'adm-a',
-                  email: 'admin@clinic-a.veayos.test',
+                  userId: 'doc-a',
+                  email: 'doctor@clinic-a.veayos.test',
                   clinicId: 'clinic-a',
-                  role: ClinicRole.admin,
+                  role: ClinicRole.doctor,
                 ),
               ),
             ),

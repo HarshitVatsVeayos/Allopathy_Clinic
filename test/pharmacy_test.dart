@@ -359,7 +359,7 @@ void main() {
   );
 
   testWidgets(
-    'Inventory shows low-stock & expiry alerts and Doctor is read-only; Admin/Receptionist blocked',
+    'Inventory shows low-stock & expiry alerts and Doctor is read-only; PlatformAdmin/Receptionist blocked',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -401,20 +401,20 @@ void main() {
       expect(find.text('Expiring Soon (1)'), findsOneWidget);
       expect(find.text('All (2)'), findsOneWidget);
 
-      const admin = AuthSession(
+      const platformAdmin = AuthSession(
         userId: 'adm-a',
         email: 'admin@veayos.test',
         clinicId: 'VEAYOS',
-        role: ClinicRole.admin,
+        role: ClinicRole.platformAdmin,
       );
-      await tester.pumpWidget(_wrapPharmacy(admin, repo));
+      await tester.pumpWidget(_wrapPharmacy(platformAdmin, repo));
       await tester.pumpAndSettle();
       expect(find.text('Pharmacy access restricted'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Pharmacist login lands on /pharmacy while Admin route access is denied',
+    'Pharmacist login lands on /pharmacy while PlatformAdmin route access is denied',
     (tester) async {
       final authRepo = _SwitchableAuthRepo(
         const AuthSession(

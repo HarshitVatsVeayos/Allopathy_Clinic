@@ -142,14 +142,14 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
       return q.status == _statusFilter;
     }).toList();
 
-    if (role == ClinicRole.admin || role == ClinicRole.pharmacist) {
+    if (role == ClinicRole.platformAdmin || role == ClinicRole.pharmacist) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.info,
           title: 'Queue access restricted',
           message:
-              'Receptionist, Nurse, and Doctor roles manage appointments and queue.',
+              'Receptionist and Doctor roles manage appointments and queue.',
         ),
       );
     }

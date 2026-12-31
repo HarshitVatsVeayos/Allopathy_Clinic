@@ -195,7 +195,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final canWrite =
         role == ClinicRole.receptionist ||
         role == ClinicRole.pharmacist ||
-        role == ClinicRole.admin;
+        role == ClinicRole.doctor;
     final patients = ref.watch(patientListProvider).valueOrNull ?? [];
     final patientMap = {for (final p in patients) p.id: p};
     final billsAsync = ref.watch(billListProvider);
@@ -212,13 +212,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       return b.status == _statusFilter;
     }).toList();
 
-    if (role == ClinicRole.nurse) {
+    if (role == ClinicRole.platformAdmin) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.info,
           title: 'Billing access restricted',
-          message: 'Receptionist, Pharmacist, and Doctor handle clinic bills.',
+          message: 'Doctor, Receptionist, and Pharmacist handle clinic bills.',
         ),
       );
     }
@@ -264,16 +264,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             ),
           ),
           const SizedBox(height: VeayosSpace.s4),
-          if (!canWrite || role == ClinicRole.admin) ...[
+          if (!canWrite || role == ClinicRole.platformAdmin) ...[
             const VeayosAlertBanner(
               severity: VeayosAlertSeverity.info,
               title: 'Read-only billing view',
               message:
-                  'Bills and Cash/UPI payments are created by this clinic\'s Receptionist or Pharmacist.',
+                  'Bills and Cash/UPI payments are created by this clinic\'s Doctor, Receptionist, or Pharmacist.',
             ),
             const SizedBox(height: VeayosSpace.s3),
           ],
-          if (canWrite && role != ClinicRole.admin) ...[
+          if (canWrite && role != ClinicRole.platformAdmin) ...[
             VeayosSectionCard(
               title:
                   'Create Bill (Integer Paise · Server Calculates GST & Totals)',

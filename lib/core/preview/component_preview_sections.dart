@@ -217,7 +217,7 @@ Widget buildClinicalPreviewSection(BuildContext context) {
               uhid: 'TEST-0001',
               phone: '9000000001',
               abhaNumber: '99-0000-0000-0001',
-              maskedByRole: 'Nurse',
+              maskedByRole: 'Pharmacist',
               allergies: ['Penicillin'],
             ),
           ],

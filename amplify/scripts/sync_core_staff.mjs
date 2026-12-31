@@ -52,7 +52,7 @@ for (const b of branchRes.Items ?? []) {
   }
 }
 
-const roles = ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist', 'Admin'];
+const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
 let created = 0;
 const now = new Date().toISOString();
 

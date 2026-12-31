@@ -23,7 +23,7 @@ class VeayosHeaderVital {
 }
 
 /// Patient header bar enforcing DPDP identity masking while keeping clinical safety visible.
-/// Nurse and Pharmacist roles see full name, age, and UHID; phone, address, and ABHA are masked.
+/// Pharmacist role sees full name, age, and UHID; phone, address, and ABHA are masked.
 class VeayosPatientHeader extends StatelessWidget {
   /// Creates a [VeayosPatientHeader].
   const VeayosPatientHeader({

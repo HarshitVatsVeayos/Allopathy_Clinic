@@ -59,7 +59,7 @@ In `amplify/functions/clinical-ops/lab_partner_adapters.ts`:
 
 ## 3. Clinical & Security Rules Enforced on Server
 
-1. **Role & Scope:** Only `Doctor` and `Nurse` in the signed-in `clinicId` and active `assignedBranchIds` may import, view held rows, resolve, or reject. Signed-out callers, other clinics, other branches, `Receptionist`, `Pharmacist`, `Admin`, and `PlatformAdmin` are rejected (`ForbiddenError`).
+1. **Role & Scope:** Only `Doctor` in the signed-in `clinicId` and active `assignedBranchIds` may import, view held rows, resolve, or reject. Signed-out callers, other clinics, other branches, `Receptionist`, `Pharmacist`, and `PlatformAdmin` are rejected (`ForbiddenError`).
 2. **Never Auto-Guess Patients or Orders:**
    - **By `labOrderId`:** Order must exist in caller clinic + branch, not `Cancelled` or `Completed`, and if `uhid` is also given, it must match the patient's `uhid` on that order.
    - **By `uhid` + `testName`:** Matches only if `uhid` resolves to 1 clinic patient and **exactly 1** open (`Ordered` or `SampleCollected`) `LabOrder` with matching case-insensitive `testName` exists in caller branch.

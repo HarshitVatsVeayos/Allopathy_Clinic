@@ -41,7 +41,7 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
       _history = null;
       _actionError = null;
     });
-    if (role != ClinicRole.doctor && role != ClinicRole.nurse) return;
+    if (role != ClinicRole.doctor) return;
     setState(() => _historyLoading = true);
     try {
       final hist = await ref
@@ -143,10 +143,10 @@ class _PatientsScreenState extends ConsumerState<PatientsScreen> {
         ref.watch(authControllerProvider).valueOrNull?.role ??
         ClinicRole.receptionist;
     final listAsync = ref.watch(patientListProvider);
-    final isClinical = role == ClinicRole.doctor || role == ClinicRole.nurse;
+    final isClinical = role == ClinicRole.doctor;
     final canRegister =
         role == ClinicRole.receptionist || role == ClinicRole.doctor;
-    final isMasked = role == ClinicRole.nurse || role == ClinicRole.pharmacist;
+    final isMasked = role == ClinicRole.pharmacist;
 
     final filtered = (listAsync.valueOrNull ?? []).where((p) {
       final q = _search.trim().toLowerCase();

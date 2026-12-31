@@ -273,7 +273,7 @@ Widget _wrapCare(_SwitchAuthRepo authRepo, _FakePreventiveRepo careRepo) {
 
 void main() {
   testWidgets(
-    'Doctor logs Diabetes/BP review date, checks overdue list & readings; Nurse creates Draft vaccine; Doctor approves & Nurse records given date',
+    'Doctor logs Diabetes/BP review date, checks overdue list & readings, approves clinic vaccine schedule, and records given date',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1100);
       tester.view.devicePixelRatio = 1.0;
@@ -313,21 +313,11 @@ void main() {
       expect(find.text('Meera Test (UHID-DM-1)'), findsOneWidget);
       expect(find.text('Overdue 10d'), findsOneWidget);
 
-      // Switch to Nurse: Vaccination Schedule starts empty (no invented schedules)
-      auth.session = const AuthSession(
-        userId: 'nurse-1',
-        email: 'nurse@clinic-a.veayos.test',
-        clinicId: 'clinic-a',
-        role: ClinicRole.nurse,
-      );
-      await tester.pumpWidget(_wrapCare(auth, careRepo));
-      await tester.pumpAndSettle();
-
       await tester.tap(find.textContaining('Vaccination Schedule'));
       await tester.pumpAndSettle();
       expect(find.text('No Doctor-Approved Schedule Yet'), findsOneWidget);
 
-      // Nurse adds Draft clinic vaccine schedule row & cannot see Approve button
+      // Doctor adds clinic vaccine schedule row as Draft, then approves it
       await tester.tap(find.text('Add Schedule Row'));
       await tester.pumpAndSettle();
       await tester.enterText(_fieldInput('Vaccine Name'), 'Tdap TEST');
@@ -335,19 +325,6 @@ void main() {
       await tester.tap(find.text('Save as Draft'));
       await tester.pumpAndSettle();
       expect(careRepo.schedule.single.status, 'Draft');
-      expect(find.text('Approve'), findsNothing);
-
-      // Switch to Doctor -> Approve row -> Assign patient vaccine -> Mark Given
-      auth.session = const AuthSession(
-        userId: 'doc-1',
-        email: 'doctor@clinic-a.veayos.test',
-        clinicId: 'clinic-a',
-        role: ClinicRole.doctor,
-      );
-      await tester.pumpWidget(_wrapCare(auth, careRepo));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Vaccination Schedule'));
-      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Approve'));
       await tester.tap(find.text('Approve'));
@@ -376,27 +353,34 @@ void main() {
     },
   );
 
-  testWidgets('Admin & Pharmacist are blocked from Preventive Care UI', (
-    tester,
-  ) async {
-    final careRepo = _FakePreventiveRepo();
-    for (final denied in [
-      const AuthSession(
-        userId: 'adm-1',
-        email: 'admin@veayos.test',
-        clinicId: 'VEAYOS',
-        role: ClinicRole.admin,
-      ),
-      const AuthSession(
-        userId: 'pharm-1',
-        email: 'pharmacist@clinic-a.veayos.test',
-        clinicId: 'clinic-a',
-        role: ClinicRole.pharmacist,
-      ),
-    ]) {
-      await tester.pumpWidget(_wrapCare(_SwitchAuthRepo(denied), careRepo));
-      await tester.pumpAndSettle();
-      expect(find.text('Preventive care restricted'), findsOneWidget);
-    }
-  });
+  testWidgets(
+    'PlatformAdmin, Receptionist & Pharmacist are blocked from Preventive Care UI',
+    (tester) async {
+      final careRepo = _FakePreventiveRepo();
+      for (final denied in [
+        const AuthSession(
+          userId: 'adm-1',
+          email: 'admin@veayos.test',
+          clinicId: 'VEAYOS',
+          role: ClinicRole.platformAdmin,
+        ),
+        const AuthSession(
+          userId: 'rec-1',
+          email: 'receptionist@clinic-a.veayos.test',
+          clinicId: 'clinic-a',
+          role: ClinicRole.receptionist,
+        ),
+        const AuthSession(
+          userId: 'pharm-1',
+          email: 'pharmacist@clinic-a.veayos.test',
+          clinicId: 'clinic-a',
+          role: ClinicRole.pharmacist,
+        ),
+      ]) {
+        await tester.pumpWidget(_wrapCare(_SwitchAuthRepo(denied), careRepo));
+        await tester.pumpAndSettle();
+        expect(find.text('Preventive care restricted'), findsOneWidget);
+      }
+    },
+  );
 }

@@ -498,10 +498,10 @@ void main() {
             authRepositoryProvider.overrideWithValue(
               _FakeAuthRepo(
                 const AuthSession(
-                  userId: 'adm-1',
-                  email: 'admin@clinic-a.veayos.test',
+                  userId: 'doc-1',
+                  email: 'doctor@clinic-a.veayos.test',
                   clinicId: 'clinic-a',
-                  role: ClinicRole.admin,
+                  role: ClinicRole.doctor,
                 ),
               ),
             ),

@@ -385,18 +385,18 @@ void main() {
     'LabScreen Partner Import tab displays TEST format banner, holds unmatched rows, and resolves orders',
     (tester) async {
       final repo = _TestLabPartnerRepo();
-      const nurseSession = AuthSession(
-        userId: 'nurse-a',
-        email: 'nurse@clinic-a.veayos.test',
+      const doctorSession = AuthSession(
+        userId: 'doc-a',
+        email: 'doctor@clinic-a.veayos.test',
         clinicId: 'clinic-a',
-        role: ClinicRole.nurse,
+        role: ClinicRole.doctor,
       );
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             authRepositoryProvider.overrideWithValue(
-              _TestAuthRepo(nurseSession),
+              _TestAuthRepo(doctorSession),
             ),
             patientRepositoryProvider.overrideWithValue(_TestPatientsRepo()),
             labRepositoryProvider.overrideWithValue(repo),
@@ -489,6 +489,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Partner Import'), findsNothing);
-    expect(find.textContaining('Order status only'), findsOneWidget);
+    expect(
+      find.textContaining('Order status & slip copy only'),
+      findsOneWidget,
+    );
   });
 }

@@ -102,7 +102,7 @@ class _PharmacyScreenState extends ConsumerState<PharmacyScreen> {
           severity: VeayosAlertSeverity.critical,
           title: 'Pharmacy access restricted',
           message:
-              'Admin, Receptionist, and Nurse cannot access Pharmacy stock or dispensing.',
+              'PlatformAdmin and Receptionist cannot access Pharmacy stock or dispensing.',
         ),
       );
     }

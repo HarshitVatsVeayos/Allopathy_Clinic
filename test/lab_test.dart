@@ -580,53 +580,55 @@ void main() {
     },
   );
 
-  testWidgets('Receptionist sees order status only; Pharmacist is restricted', (
-    tester,
-  ) async {
-    const recep = AuthSession(
-      userId: 'rec-a',
-      email: 'receptionist@clinic-a.veayos.test',
-      clinicId: 'clinic-a',
-      role: ClinicRole.receptionist,
-    );
-    final repo = _FakeLabRepo(() => recep);
-    await tester.pumpWidget(
-      _wrapScreen(session: recep, labRepo: repo, child: const LabScreen()),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'Receptionist sees order status & slip copy only; Pharmacist is restricted',
+    (tester) async {
+      const recep = AuthSession(
+        userId: 'rec-a',
+        email: 'receptionist@clinic-a.veayos.test',
+        clinicId: 'clinic-a',
+        role: ClinicRole.receptionist,
+      );
+      final repo = _FakeLabRepo(() => recep);
+      await tester.pumpWidget(
+        _wrapScreen(session: recep, labRepo: repo, child: const LabScreen()),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Order status only'), findsOneWidget);
-    expect(find.text('Haemoglobin'), findsOneWidget);
-    expect(find.text('Clinical note hidden from reception'), findsNothing);
-    expect(find.text('Upload / Enter Result'), findsNothing);
-    expect(find.byType(LabResultsListSection), findsNothing);
+      expect(find.text('Order status & slip copy only'), findsOneWidget);
+      expect(find.text('Print Order Slip Copy'), findsOneWidget);
+      expect(find.text('Haemoglobin'), findsOneWidget);
+      expect(find.text('Clinical note hidden from reception'), findsNothing);
+      expect(find.text('Upload / Enter Result'), findsNothing);
+      expect(find.byType(LabResultsListSection), findsNothing);
 
-    const pharm = AuthSession(
-      userId: 'pharm-a',
-      email: 'pharmacist@clinic-a.veayos.test',
-      clinicId: 'clinic-a',
-      role: ClinicRole.pharmacist,
-    );
-    await tester.pumpWidget(
-      _wrapScreen(session: pharm, labRepo: repo, child: const LabScreen()),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Lab access restricted'), findsOneWidget);
-  });
+      const pharm = AuthSession(
+        userId: 'pharm-a',
+        email: 'pharmacist@clinic-a.veayos.test',
+        clinicId: 'clinic-a',
+        role: ClinicRole.pharmacist,
+      );
+      await tester.pumpWidget(
+        _wrapScreen(session: pharm, labRepo: repo, child: const LabScreen()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Lab access restricted'), findsOneWidget);
+    },
+  );
 
   testWidgets('LabScreen rejects unsupported picked file and blocks upload', (
     tester,
   ) async {
-    const nurse = AuthSession(
-      userId: 'nurse-a',
-      email: 'nurse@clinic-a.veayos.test',
+    const doc = AuthSession(
+      userId: 'doc-a',
+      email: 'doctor@clinic-a.veayos.test',
       clinicId: 'clinic-a',
-      role: ClinicRole.nurse,
+      role: ClinicRole.doctor,
     );
-    final repo = _FakeLabRepo(() => nurse);
+    final repo = _FakeLabRepo(() => doc);
     await tester.pumpWidget(
       _wrapScreen(
-        session: nurse,
+        session: doc,
         labRepo: repo,
         pickedFile: SelectedLabFile(
           fileName: 'notes.txt',

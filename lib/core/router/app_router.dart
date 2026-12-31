@@ -44,7 +44,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       if (loc.startsWith('/admin') &&
           session.role != ClinicRole.platformAdmin &&
-          session.role != ClinicRole.admin) {
+          session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/analytics') && session.role != ClinicRole.doctor) {
@@ -57,33 +57,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
       if (loc.startsWith('/vitals') &&
           session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse) {
+          session.role != ClinicRole.receptionist) {
         return _homeForRole(session.role);
       }
-      if (loc.startsWith('/consult') &&
-          session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse) {
+      if (loc.startsWith('/consult') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/queue') &&
-          (session.role == ClinicRole.admin ||
-              session.role == ClinicRole.platformAdmin ||
+          (session.role == ClinicRole.platformAdmin ||
               session.role == ClinicRole.pharmacist)) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/patients') &&
-          (session.role == ClinicRole.admin ||
-              session.role == ClinicRole.platformAdmin)) {
+          session.role == ClinicRole.platformAdmin) {
         return '/admin';
       }
       if (loc.startsWith('/billing') &&
-          (session.role == ClinicRole.nurse ||
-              session.role == ClinicRole.platformAdmin)) {
+          session.role == ClinicRole.platformAdmin) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/lab') &&
           session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse &&
           session.role != ClinicRole.receptionist) {
         return _homeForRole(session.role);
       }
@@ -92,9 +86,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
-      if (loc.startsWith('/care') &&
-          session.role != ClinicRole.doctor &&
-          session.role != ClinicRole.nurse) {
+      if (loc.startsWith('/care') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/documents') && session.role != ClinicRole.doctor) {
@@ -171,7 +163,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 String _homeForRole(ClinicRole role) => switch (role) {
-  ClinicRole.platformAdmin || ClinicRole.admin => '/admin',
+  ClinicRole.platformAdmin => '/admin',
   ClinicRole.pharmacist => '/pharmacy',
   _ => '/queue',
 };

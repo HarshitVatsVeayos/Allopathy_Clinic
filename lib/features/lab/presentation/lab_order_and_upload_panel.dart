@@ -1,5 +1,5 @@
 // File: lib/features/lab/presentation/lab_order_and_upload_panel.dart
-// Purpose: Lab order creation (Doctor), order queue list, and PDF/JPEG/PNG result entry panel (Doctor/Nurse).
+// Purpose: Lab order creation & result entry panel (Doctor) and lab order status + requisition slip copy queue (Receptionist).
 
 import 'dart:typed_data';
 
@@ -190,6 +190,7 @@ class LabOrdersQueueSection extends StatelessWidget {
     required this.isOffline,
     required this.onMarkSampleCollected,
     required this.onSelectForResult,
+    this.onPrintOrderCopy,
   });
 
   final List<LabOrderModel> orders;
@@ -198,14 +199,23 @@ class LabOrdersQueueSection extends StatelessWidget {
   final bool isOffline;
   final ValueChanged<LabOrderModel> onMarkSampleCollected;
   final ValueChanged<LabOrderModel> onSelectForResult;
+  final VoidCallback? onPrintOrderCopy;
 
   @override
   Widget build(BuildContext context) {
     final c = context.veayosColors;
-    final canEdit = role == ClinicRole.doctor || role == ClinicRole.nurse;
+    final canEdit = role == ClinicRole.doctor;
 
     return VeayosSectionCard(
       title: 'Lab orders (${orders.length})',
+      trailing: onPrintOrderCopy == null
+          ? null
+          : VeayosButton(
+              label: 'Print Order Slip Copy',
+              size: VeayosButtonSize.sm,
+              variant: VeayosButtonVariant.secondary,
+              onPressed: onPrintOrderCopy,
+            ),
       state: orders.isEmpty
           ? VeayosSectionState.empty
           : VeayosSectionState.normal,

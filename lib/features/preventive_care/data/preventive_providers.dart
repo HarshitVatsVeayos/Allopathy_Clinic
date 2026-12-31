@@ -14,9 +14,7 @@ final chronicPatientSummaryProvider = FutureProvider.autoDispose
     .family<ChronicCarePatientSummaryModel?, String>((ref, patientId) async {
       if (patientId.trim().isEmpty) return null;
       final session = ref.watch(authControllerProvider).valueOrNull;
-      if (session == null ||
-          (session.role != ClinicRole.doctor &&
-              session.role != ClinicRole.nurse)) {
+      if (session == null || session.role != ClinicRole.doctor) {
         return null;
       }
       return ref
@@ -28,9 +26,7 @@ final chronicPatientSummaryProvider = FutureProvider.autoDispose
 final patientVaccinationsProvider = FutureProvider.autoDispose
     .family<List<PatientVaccinationModel>, String?>((ref, patientId) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      if (session == null ||
-          (session.role != ClinicRole.doctor &&
-              session.role != ClinicRole.nurse)) {
+      if (session == null || session.role != ClinicRole.doctor) {
         return const [];
       }
       final pid = (patientId == null || patientId.trim().isEmpty)

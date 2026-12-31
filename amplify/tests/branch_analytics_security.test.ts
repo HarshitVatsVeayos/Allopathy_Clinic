@@ -122,12 +122,12 @@ function setupEnvAndMockDoc(seed: Record<string, Array<Record<string, unknown>>>
   return { doc, tables };
 }
 
-test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation', async () => {
-  // Verify identity token guard prevents Clinic Admin claiming VEAYOS or PlatformAdmin claiming clinicId
+test('PlatformAdmin vs Clinic Doctor identity and cross-clinic admin separation', async () => {
+  // Verify identity token guard prevents Doctor claiming VEAYOS or PlatformAdmin claiming clinicId
   assert.equal(
     extractCallerFromIdentity({
       sub: 'u1',
-      groups: ['Admin'],
+      groups: ['Doctor'],
       claims: { 'custom:clinicId': 'VEAYOS' },
     }),
     null,
@@ -147,10 +147,10 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
   });
   assert.equal(pa?.role, 'PlatformAdmin');
 
-  const clinicAdminA: CallerContext = {
-    userId: 'adm-a',
+  const clinicDocA: CallerContext = {
+    userId: 'doc-adm-a',
     clinicId: 'clinic-a',
-    role: 'Admin',
+    role: 'Doctor',
     assignedBranchIds: ['clinic-a__default'],
     defaultBranchId: 'clinic-a__default',
   };
@@ -181,15 +181,15 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
     ],
   });
 
-  // Clinic Admin sees ONLY own clinic, own staff, own branches, own audit log
-  const clinicsA = (await handleAdminOperation(clinicAdminA, 'listAllClinics', {}, doc)) as Array<Record<string, unknown>>;
+  // Clinic Doctor sees ONLY own clinic, own staff, own branches, own audit log
+  const clinicsA = (await handleAdminOperation(clinicDocA, 'listAllClinics', {}, doc)) as Array<Record<string, unknown>>;
   assert.equal(clinicsA.length, 1);
   assert.equal(clinicsA[0].clinicId, 'clinic-a');
 
   await assert.rejects(
     () =>
       handleAdminOperation(
-        clinicAdminA,
+        clinicDocA,
         'createOrUpdateClinic',
         { payloadJson: JSON.stringify({ clinicId: 'clinic-b', name: 'Hacked B' }) },
         doc,
@@ -197,15 +197,15 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
     ForbiddenError,
   );
   await assert.rejects(
-    () => handleAdminOperation(clinicAdminA, 'listClinicStaff', { clinicId: 'clinic-b' }, doc),
+    () => handleAdminOperation(clinicDocA, 'listClinicStaff', { clinicId: 'clinic-b' }, doc),
     ForbiddenError,
   );
   await assert.rejects(
     () =>
       handleAdminOperation(
-        clinicAdminA,
+        clinicDocA,
         'createClinicStaff',
-        { payloadJson: JSON.stringify({ clinicId: 'clinic-b', name: 'X', email: 'x@b.test', role: 'Nurse', provisionCognito: false }) },
+        { payloadJson: JSON.stringify({ clinicId: 'clinic-b', name: 'X', email: 'x@b.test', role: 'Receptionist', provisionCognito: false }) },
         doc,
       ),
     ForbiddenError,
@@ -213,7 +213,7 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
   await assert.rejects(
     () =>
       handleAdminOperation(
-        clinicAdminA,
+        clinicDocA,
         'createClinicStaff',
         { payloadJson: JSON.stringify({ clinicId: 'clinic-a', name: 'Escalated', email: 'e@a.test', role: 'PlatformAdmin', provisionCognito: false }) },
         doc,
@@ -221,17 +221,17 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
     ForbiddenError,
   );
   await assert.rejects(
-    () => handleAdminOperation(clinicAdminA, 'listClinicAuditLogs', { clinicId: 'clinic-b' }, doc),
+    () => handleAdminOperation(clinicDocA, 'listClinicAuditLogs', { clinicId: 'clinic-b' }, doc),
     ForbiddenError,
   );
   await assert.rejects(
-    () => handleBranchOperation(clinicAdminA, 'listClinicBranches', { clinicId: 'clinic-b' }, doc),
+    () => handleBranchOperation(clinicDocA, 'listClinicBranches', { clinicId: 'clinic-b' }, doc),
     ForbiddenError,
   );
 
-  // Clinic Admin can update Doctor details and assigned branches without mutating immutable Cognito clinicId
+  // Clinic Doctor can update Doctor details and assigned branches without mutating immutable Cognito clinicId
   const updatedDoc = (await handleAdminOperation(
-    clinicAdminA,
+    clinicDocA,
     'updateClinicStaff',
     {
       staffId: 'st-a1',
@@ -267,13 +267,13 @@ test('PlatformAdmin vs Clinic Admin identity and cross-clinic admin separation',
     delete process.env.USER_POOL_ID;
   }
   await assert.rejects(
-    () => handleReportsOperation(clinicAdminA, 'getBackupStatus', {}, doc),
+    () => handleReportsOperation(clinicDocA, 'getBackupStatus', {}, doc),
     ForbiddenError,
   );
 
   // PlatformAdmin sees both clinics & creates cross-clinic branch cleanly
-  assert.throws(() => requirePlatformAdmin(clinicAdminA, 'check'), ForbiddenError);
-  assert.throws(() => requireAdminClinicScope(clinicAdminA, 'clinic-b'), ForbiddenError);
+  assert.throws(() => requirePlatformAdmin(clinicDocA, 'check'), ForbiddenError);
+  assert.throws(() => requireAdminClinicScope(clinicDocA, 'clinic-b'), ForbiddenError);
   const allClinics = (await handleAdminOperation(platformAdmin, 'listAllClinics', {}, doc)) as Array<Record<string, unknown>>;
   assert.equal(allClinics.length, 2);
 });
@@ -398,12 +398,6 @@ test('Analytics isolates cross-branch Doctor, keeps commonDiagnoses Doctor-only,
     assignedBranchIds: ['clinic-a__default'],
     defaultBranchId: 'clinic-a__default',
   };
-  const clinicAdminA: CallerContext = {
-    userId: 'adm-a',
-    clinicId: 'clinic-a',
-    role: 'Admin',
-    assignedBranchIds: ['clinic-a__default', 'branch-a2'],
-  };
   const platformAdmin: CallerContext = {
     userId: 'plat',
     clinicId: 'VEAYOS',
@@ -468,11 +462,7 @@ test('Analytics isolates cross-branch Doctor, keeps commonDiagnoses Doctor-only,
   assert.ok(!serialized.includes('pat-secret-1'));
   assert.ok(!serialized.includes('v-a1'));
 
-  // Clinic Admin & PlatformAdmin get visits/revenue/dues but empty commonDiagnoses
-  const admRes = (await handleReportsOperation(clinicAdminA, 'getClinicReports', {}, doc)) as Record<string, unknown>;
-  assert.equal(admRes.billedPaise, 140000);
-  assert.deepEqual(admRes.commonDiagnoses, []);
-
+  // PlatformAdmin gets visits/revenue/dues across clinics with empty commonDiagnoses
   const platRes = (await handleReportsOperation(platformAdmin, 'getClinicReports', {}, doc)) as Record<string, unknown>;
   assert.equal(platRes.visitsTotal, 4);
   assert.deepEqual(platRes.commonDiagnoses, []);

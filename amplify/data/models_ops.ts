@@ -42,10 +42,8 @@ export const opsModels = {
     phone: a.string(),
     role: a.enum([
       'PlatformAdmin',
-      'Admin',
       'Doctor',
       'Receptionist',
-      'Nurse',
       'Pharmacist',
     ]),
     regNumber: a.string(),

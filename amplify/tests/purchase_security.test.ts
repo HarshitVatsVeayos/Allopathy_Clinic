@@ -141,19 +141,18 @@ function makeCallers() {
   return {
     pharmA: { userId: 'pharm-a', clinicId: 'clinic-a', role: 'Pharmacist' } as CallerContext,
     docA: { userId: 'doc-a', clinicId: 'clinic-a', role: 'Doctor' } as CallerContext,
-    adminA: { userId: 'adm-a', clinicId: 'clinic-a', role: 'Admin' } as CallerContext,
-    nurseA: { userId: 'nur-a', clinicId: 'clinic-a', role: 'Nurse' } as CallerContext,
+    platAdmin: { userId: 'plat-adm', clinicId: 'VEAYOS', role: 'PlatformAdmin' } as CallerContext,
     recA: { userId: 'rec-a', clinicId: 'clinic-a', role: 'Receptionist' } as CallerContext,
     pharmB: { userId: 'pharm-b', clinicId: 'clinic-b', role: 'Pharmacist' } as CallerContext,
   };
 }
 
-test('Suppliers & Purchases RBAC: Pharmacist mutates, Doctor read-only, Admin/Nurse/Receptionist/ClinicB blocked', async () => {
+test('Suppliers & Purchases RBAC: Pharmacist mutates, Doctor read-only, PlatformAdmin/Receptionist/ClinicB blocked', async () => {
   const doc = new ConcurrentPurchaseMockDynamo();
-  const { pharmA, docA, adminA, nurseA, recA, pharmB } = makeCallers();
+  const { pharmA, docA, platAdmin, recA, pharmB } = makeCallers();
 
   // Only Pharmacist can create suppliers
-  for (const denied of [docA, adminA, nurseA, recA]) {
+  for (const denied of [docA, platAdmin, recA]) {
     await assert.rejects(
       () => handlePurchaseOperation(denied, 'createOrUpdateSupplier', { payloadJson: JSON.stringify({ name: 'Acme Pharma TEST' }) }, doc),
       ForbiddenError,
@@ -167,10 +166,10 @@ test('Suppliers & Purchases RBAC: Pharmacist mutates, Doctor read-only, Admin/Nu
   )) as Record<string, unknown>;
   assert.ok(supA.id);
 
-  // Doctor may read lists, but Admin/Nurse/Receptionist cannot
+  // Doctor may read lists, but PlatformAdmin/Receptionist cannot
   const docList = (await handlePurchaseOperation(docA, 'listClinicSuppliers', {}, doc)) as unknown[];
   assert.equal(docList.length, 1);
-  for (const denied of [adminA, nurseA, recA]) {
+  for (const denied of [platAdmin, recA]) {
     await assert.rejects(() => handlePurchaseOperation(denied, 'listClinicSuppliers', {}, doc), ForbiddenError);
     await assert.rejects(() => handlePurchaseOperation(denied, 'listClinicPurchases', {}, doc), ForbiddenError);
     await assert.rejects(() => handlePurchaseOperation(denied, 'listClinicPurchaseReturns', {}, doc), ForbiddenError);

@@ -66,8 +66,8 @@ async function createBill(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  // Why: Only clinic Admin, Receptionist, or Pharmacist can create bills; PlatformAdmin blocked.
-  requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist'], 'create bill');
+  // Why: Only Doctor, Receptionist, or Pharmacist can create bills; PlatformAdmin is blocked.
+  requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'create bill');
   let branchId = resolveWriteBranchId(caller, payload.branchId);
   const patientId = String(payload.patientId ?? '');
   const patRes = await doc.send(
@@ -141,7 +141,7 @@ async function listClinicBills(
   caller: CallerContext,
   rawBranchId: unknown,
 ): Promise<unknown[]> {
-  requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist', 'Doctor'], 'list bills');
+  requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'list bills');
   const branchIds = new Set(resolveReadBranchIds(caller, rawBranchId));
   const [billsRes, paymentsRes] = await Promise.all([
     doc.send(
@@ -188,7 +188,7 @@ async function recordBillPayment(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist'], 'record payment');
+  requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'record payment');
   const billId = String(payload.billId ?? '');
   const mode = String(payload.mode ?? 'Cash');
   const amountPaise = Number(payload.amountPaise ?? 0);
@@ -274,7 +274,7 @@ async function recordBillRefund(
   caller: CallerContext,
   payload: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  requireRole(caller, ['Admin', 'Receptionist', 'Pharmacist'], 'issue refund');
+  requireRole(caller, ['Doctor', 'Receptionist', 'Pharmacist'], 'issue refund');
   const billId = String(payload.billId ?? '');
   const mode = String(payload.mode ?? 'Cash');
   const amountPaise = Number(payload.amountPaise ?? 0);

@@ -206,37 +206,35 @@ class AppShell extends ConsumerWidget {
     ClinicRole role,
   ) {
     final items = <({String route, String label, IconData icon})>[];
-    if (role == ClinicRole.receptionist ||
-        role == ClinicRole.doctor ||
-        role == ClinicRole.nurse) {
+    if (role == ClinicRole.receptionist || role == ClinicRole.doctor) {
       items.add((
         route: '/queue',
         label: 'Queue',
         icon: Icons.format_list_numbered,
       ));
     }
-    if (role != ClinicRole.admin && role != ClinicRole.platformAdmin) {
+    if (role != ClinicRole.platformAdmin) {
       items.add((
         route: '/patients',
         label: 'Patients',
         icon: Icons.people_outline,
       ));
     }
-    if (role == ClinicRole.doctor || role == ClinicRole.nurse) {
+    if (role == ClinicRole.doctor || role == ClinicRole.receptionist) {
       items.add((
         route: '/vitals',
         label: 'Vitals',
         icon: Icons.monitor_heart_outlined,
       ));
+    }
+    if (role == ClinicRole.doctor) {
       items.add((
         route: '/care',
         label: 'Care',
         icon: Icons.event_repeat_outlined,
       ));
     }
-    if (role == ClinicRole.doctor ||
-        role == ClinicRole.nurse ||
-        role == ClinicRole.receptionist) {
+    if (role == ClinicRole.doctor || role == ClinicRole.receptionist) {
       items.add((route: '/lab', label: 'Lab', icon: Icons.biotech_outlined));
     }
     if (role == ClinicRole.pharmacist || role == ClinicRole.doctor) {
@@ -246,7 +244,7 @@ class AppShell extends ConsumerWidget {
         icon: Icons.local_pharmacy_outlined,
       ));
     }
-    if (role != ClinicRole.nurse && role != ClinicRole.platformAdmin) {
+    if (role != ClinicRole.platformAdmin) {
       items.add((
         route: '/billing',
         label: 'Billing',
@@ -264,8 +262,13 @@ class AppShell extends ConsumerWidget {
         label: 'Analytics',
         icon: Icons.analytics_outlined,
       ));
+      items.add((
+        route: '/admin',
+        label: 'Clinic Admin',
+        icon: Icons.admin_panel_settings_outlined,
+      ));
     }
-    if (role == ClinicRole.admin || role == ClinicRole.platformAdmin) {
+    if (role == ClinicRole.platformAdmin) {
       items.add((
         route: '/admin',
         label: 'Admin',

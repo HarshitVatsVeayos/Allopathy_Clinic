@@ -69,7 +69,7 @@ export async function handleChronicOperation(
 
   switch (field) {
     case 'saveChronicFollowUpPlan': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'save chronic follow-up plan');
+      requireRole(caller, ['Doctor'], 'save chronic follow-up plan');
       const v = validateChronicFollowUpInput(parseJsonObject(args.payloadJson), caller.role);
 
       const patRes = await doc.send(
@@ -130,7 +130,7 @@ export async function handleChronicOperation(
     }
 
     case 'getChronicCarePatientSummary': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'view Diabetes & BP follow-up summary');
+      requireRole(caller, ['Doctor'], 'view Diabetes & BP follow-up summary');
       const patientId = String(args.patientId ?? '').trim();
       if (!patientId) throw new ValidationError('patientId is required.');
 
@@ -180,7 +180,7 @@ export async function handleChronicOperation(
     }
 
     case 'listChronicOverdueFollowUps': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'list chronic overdue follow-ups');
+      requireRole(caller, ['Doctor'], 'list chronic overdue follow-ups');
       const programFilter = typeof args.program === 'string' && args.program.trim() ? args.program.trim() : null;
       const filterMode = typeof args.filter === 'string' && args.filter.trim() ? args.filter.trim() : 'Overdue';
 

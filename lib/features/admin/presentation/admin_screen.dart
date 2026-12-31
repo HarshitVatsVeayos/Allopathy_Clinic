@@ -17,7 +17,7 @@ import 'admin_audit_panel.dart';
 import 'admin_branches_staff_panel.dart';
 import 'admin_reports_panel.dart';
 
-/// Admin workspace separated into VEAYOS [PlatformAdmin] vs single-clinic [ClinicRole.admin].
+/// Admin workspace separated into VEAYOS [PlatformAdmin] vs clinic [ClinicRole.doctor].
 class AdminScreen extends ConsumerStatefulWidget {
   /// Creates an [AdminScreen].
   const AdminScreen({super.key});
@@ -74,7 +74,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     setState(() {
       _loading = true;
       _loadError = null;
-      if (session?.role == ClinicRole.admin && session!.clinicId.isNotEmpty) {
+      if (session?.role == ClinicRole.doctor && session!.clinicId.isNotEmpty) {
         _clinicIdCtrl.text = session.clinicId;
       } else if (_clinicIdCtrl.text.isEmpty) {
         _clinicIdCtrl.text = 'clinic-a';
@@ -92,7 +92,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         _branches = branches;
         _staff = staff;
         _audits = audits;
-        if (session?.role == ClinicRole.admin && clinics.isNotEmpty) {
+        if (session?.role == ClinicRole.doctor && clinics.isNotEmpty) {
           _prefillClinic(clinics.first);
         }
       });
@@ -152,14 +152,14 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     final session = ref.watch(authControllerProvider).valueOrNull;
     final role = session?.role;
     if (role == null ||
-        (role != ClinicRole.platformAdmin && role != ClinicRole.admin)) {
+        (role != ClinicRole.platformAdmin && role != ClinicRole.doctor)) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.critical,
           title: 'Admin access only',
           message:
-              'Only PlatformAdmin or Clinic Admin accounts can open Admin settings.',
+              'Only PlatformAdmin or Clinic Doctor accounts can open Admin settings.',
         ),
       );
     }
@@ -187,10 +187,10 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                   : VeayosAlertSeverity.success,
               title: isPlatformAdmin
                   ? 'VEAYOS Platform Admin (Cross-Clinic · Zero Patient Data)'
-                  : 'Clinic Admin · $ownClinicId (Own Clinic Only · Zero Clinical Data)',
+                  : 'Clinic Admin (Doctor) · $ownClinicId',
               message: isPlatformAdmin
                   ? 'Manages clinics, branches, staff accounts, aggregate totals, and PITR backups across clinics.'
-                  : 'Scoped strictly to $ownClinicId branches, staff, audit logs, and non-clinical totals.',
+                  : 'Manages $ownClinicId settings, branches, staff accounts, audit logs, and clinic analytics.',
             ),
             const SizedBox(height: VeayosSpace.s3),
             if (_actionError != null) ...[

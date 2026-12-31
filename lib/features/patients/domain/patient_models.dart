@@ -160,7 +160,7 @@ class VisitTimelineItem {
   final String followUpDate;
 }
 
-/// Clinical history bundle for Nurse and Doctor roles.
+/// Clinical history bundle for Doctor role.
 class PatientClinicalHistory {
   /// Creates a [PatientClinicalHistory].
   const PatientClinicalHistory({

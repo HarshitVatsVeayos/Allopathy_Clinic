@@ -51,14 +51,13 @@ class ConsultationScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(authControllerProvider).valueOrNull?.role;
-    if (role != ClinicRole.doctor && role != ClinicRole.nurse) {
+    if (role != ClinicRole.doctor) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.critical,
           title: 'Consultation restricted',
-          message:
-              'Only Doctors and Nurses can open the Consultation workspace.',
+          message: 'Only Doctors can open the Consultation workspace.',
         ),
       );
     }

@@ -1,5 +1,5 @@
 // File: lib/features/lab/presentation/lab_partner_import_panel.dart
-// Purpose: Replaceable TEST CSV/JSON lab partner importer and unmatched hold review queue for Doctor/Nurse.
+// Purpose: Replaceable TEST CSV/JSON lab partner importer and unmatched hold review queue for Doctor.
 
 import 'dart:typed_data';
 

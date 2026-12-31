@@ -79,14 +79,14 @@ class _PreventiveScreenState extends ConsumerState<PreventiveScreen> {
   @override
   Widget build(BuildContext context) {
     final role = ref.watch(authControllerProvider).valueOrNull?.role;
-    if (role != ClinicRole.doctor && role != ClinicRole.nurse) {
+    if (role != ClinicRole.doctor) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.critical,
           title: 'Preventive care restricted',
           message:
-              'Admin, Receptionist, and Pharmacist cannot access Diabetes/BP follow-ups or clinical vaccination records.',
+              'PlatformAdmin, Receptionist, and Pharmacist cannot access Diabetes/BP follow-ups or clinical vaccination records.',
         ),
       );
     }

@@ -9,7 +9,7 @@ import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../domain/patient_models.dart';
 
-/// Displays and allows Nurse/Doctor editing of clinical history and visit timeline.
+/// Displays and allows Doctor editing of clinical history and visit timeline.
 class PatientHistoryPanel extends StatefulWidget {
   /// Creates a [PatientHistoryPanel].
   const PatientHistoryPanel({

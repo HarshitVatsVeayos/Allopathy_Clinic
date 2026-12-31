@@ -75,8 +75,7 @@ class CareMockDynamo implements CareDocClient {
 }
 
 const docA: CallerContext = { userId: 'doc-a', clinicId: 'clinic-a', role: 'Doctor' };
-const nurseA: CallerContext = { userId: 'nurse-a', clinicId: 'clinic-a', role: 'Nurse' };
-const adminA: CallerContext = { userId: 'adm', clinicId: 'VEAYOS', role: 'Admin' };
+const platAdmin: CallerContext = { userId: 'adm', clinicId: 'VEAYOS', role: 'PlatformAdmin' };
 const recA: CallerContext = { userId: 'rec-a', clinicId: 'clinic-a', role: 'Receptionist' };
 const pharmA: CallerContext = { userId: 'pharm-a', clinicId: 'clinic-a', role: 'Pharmacist' };
 const docB: CallerContext = { userId: 'doc-b', clinicId: 'clinic-b', role: 'Doctor' };
@@ -131,11 +130,11 @@ function seedPatientAndReadings(db: CareMockDynamo) {
   });
 }
 
-test('Diabetes/BP follow-up RBAC, DPDP masking, Doctor-only targetNote, and overdue calculation', async () => {
+test('Diabetes/BP follow-up RBAC, Doctor-only access, and overdue calculation', async () => {
   const db = new CareMockDynamo();
   seedPatientAndReadings(db);
 
-  for (const denied of [adminA, recA, pharmA, docB]) {
+  for (const denied of [platAdmin, recA, pharmA, docB]) {
     await assert.rejects(
       () =>
         handleChronicOperation(
@@ -151,18 +150,6 @@ test('Diabetes/BP follow-up RBAC, DPDP masking, Doctor-only targetNote, and over
       ForbiddenError,
     );
   }
-
-  // Nurse cannot write clinical targetNote
-  await assert.rejects(
-    () =>
-      handleChronicOperation(
-        nurseA,
-        'saveChronicFollowUpPlan',
-        { payloadJson: JSON.stringify({ patientId: 'pat-a', program: 'Diabetes', nextReviewDate: '2026-12-01', targetNote: 'HbA1c < 7%' }) },
-        db,
-      ),
-    ForbiddenError,
-  );
 
   // Doctor saves overdue plan with explicit targetNote (never pre-seeded)
   const plan = (await handleChronicOperation(
@@ -182,9 +169,9 @@ test('Diabetes/BP follow-up RBAC, DPDP masking, Doctor-only targetNote, and over
   assert.equal(plan.dueBucket, 'Overdue');
   assert.ok(Number(plan.daysOverdue) > 100);
 
-  // Nurse can update nextReviewDate without overwriting Doctor's targetNote, and gets masked phone
-  const updatedByNurse = (await handleChronicOperation(
-    nurseA,
+  // Doctor updates nextReviewDate without losing targetNote
+  const updatedByDoc = (await handleChronicOperation(
+    docA,
     'saveChronicFollowUpPlan',
     {
       payloadJson: JSON.stringify({
@@ -196,26 +183,24 @@ test('Diabetes/BP follow-up RBAC, DPDP masking, Doctor-only targetNote, and over
     },
     db,
   )) as Record<string, unknown>;
-  assert.equal(updatedByNurse.targetNote, 'Follow up after 3 months');
+  assert.equal(updatedByDoc.targetNote, 'Follow up after 3 months');
 
-  const nurseSummary = (await handleChronicOperation(
-    nurseA,
+  const summary = (await handleChronicOperation(
+    docA,
     'getChronicCarePatientSummary',
     { patientId: 'pat-a' },
     db,
   )) as { patient: Record<string, unknown>; vitals: Array<Record<string, unknown>> };
-  assert.equal(nurseSummary.patient.name, 'Meera Test');
-  assert.equal(nurseSummary.patient.phone, '••••••4321');
-  assert.equal(nurseSummary.vitals.length, 2);
+  assert.equal(summary.patient.name, 'Meera Test');
+  assert.equal(summary.vitals.length, 2);
 
   const overdueList = (await handleChronicOperation(
-    nurseA,
+    docA,
     'listChronicOverdueFollowUps',
     { program: 'Diabetes', filter: 'Overdue' },
     db,
   )) as Array<Record<string, unknown>>;
   assert.equal(overdueList.length, 1);
-  assert.equal(overdueList[0].patientPhoneMasked, '••••••4321');
   assert.equal(overdueList[0].latestBp, '136/84 mmHg');
 
   const dayTiming = computeFollowUpTiming('Active', '2026-12-20', '2026-12-30');
@@ -228,7 +213,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
 
   // Never pre-seeded
   const emptySchedule = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'listClinicVaccineSchedule',
     {},
     db,
@@ -236,7 +221,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
   assert.equal(emptySchedule.length, 0);
 
   // RBAC check
-  for (const denied of [adminA, recA, pharmA]) {
+  for (const denied of [platAdmin, recA, pharmA]) {
     await assert.rejects(
       () =>
         handleVaccineOperation(
@@ -249,9 +234,9 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
     );
   }
 
-  // Nurse saves schedule -> must be Draft
+  // Saved schedule starts in Draft
   const draft = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'saveClinicVaccineScheduleItem',
     { payloadJson: JSON.stringify({ vaccineName: 'Tdap TEST', doseLabel: 'Booster', scheduleNote: 'Clinic custom row' }) },
     db,
@@ -263,7 +248,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
   await assert.rejects(
     () =>
       handleVaccineOperation(
-        nurseA,
+        docA,
         'recordPatientVaccination',
         { payloadJson: JSON.stringify({ patientId: 'pat-a', scheduleItemId: draft.id, dueDate: '2026-12-15' }) },
         db,
@@ -271,9 +256,9 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
     ValidationError,
   );
 
-  // Nurse & Clinic B Doctor cannot approve
+  // Non-Doctors and Clinic B Doctor cannot approve
   await assert.rejects(
-    () => handleVaccineOperation(nurseA, 'approveClinicVaccineScheduleItem', { scheduleId: draft.id, decision: 'Approved' }, db),
+    () => handleVaccineOperation(recA, 'approveClinicVaccineScheduleItem', { scheduleId: draft.id, decision: 'Approved' }, db),
     ForbiddenError,
   );
   await assert.rejects(
@@ -295,7 +280,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
   await assert.rejects(
     () =>
       handleVaccineOperation(
-        nurseA,
+        docA,
         'recordPatientVaccination',
         { payloadJson: JSON.stringify({ patientId: 'pat-a', scheduleItemId: draft.id, dueDate: '2026-12-15', givenDate: '2099-01-01' }) },
         db,
@@ -305,7 +290,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
 
   // Assign overdue vaccine then mark Given
   const dueRec = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'recordPatientVaccination',
     { payloadJson: JSON.stringify({ patientId: 'pat-a', scheduleItemId: draft.id, dueDate: '2020-02-01' }) },
     db,
@@ -314,7 +299,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
   assert.equal(dueRec.vaccineName, 'Tdap TEST');
 
   const givenRec = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'recordPatientVaccination',
     {
       payloadJson: JSON.stringify({
@@ -330,7 +315,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
   assert.equal(givenRec.computedStatus, 'Given');
 
   const vaxList = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'listClinicPatientVaccinations',
     { patientId: 'pat-a' },
     db,
@@ -340,7 +325,7 @@ test('Clinic vaccine schedule starts empty, requires Doctor approval, resets Dra
 
   // Editing an Approved schedule item resets it to Draft requiring re-approval
   const edited = (await handleVaccineOperation(
-    nurseA,
+    docA,
     'saveClinicVaccineScheduleItem',
     {
       payloadJson: JSON.stringify({

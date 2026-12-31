@@ -1,5 +1,5 @@
 // File: lib/features/lab/presentation/lab_result_entry_card.dart
-// Purpose: Doctor/Nurse panel to upload PDF/JPEG/PNG lab reports and enter values with report bounds.
+// Purpose: Doctor panel to upload PDF/JPEG/PNG lab reports and enter values with report bounds.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +11,7 @@ import '../../../core/widgets/veayos_widgets.dart';
 import '../domain/lab_models.dart';
 import 'lab_order_and_upload_panel.dart';
 
-/// Allows Doctor or Nurse to attach a PDF/JPEG/PNG report and enter lab result values.
+/// Allows Doctor to attach a PDF/JPEG/PNG report and enter lab result values.
 class LabResultEntryCard extends ConsumerStatefulWidget {
   /// Creates a [LabResultEntryCard].
   const LabResultEntryCard({

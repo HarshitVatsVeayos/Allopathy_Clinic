@@ -113,7 +113,7 @@ class _ChronicFollowUpPanelState extends State<ChronicFollowUpPanel> {
       program: _program,
       nextReviewDate: dt,
       status: _status,
-      // Why: Only Doctor passes targetNote; Nurse updates review dates without overwriting Doctor notes.
+      // Why: Only Doctor accesses preventive care & passes targetNote.
       targetNote: widget.isDoctor ? _targetCtrl.text : null,
       notes: _notesCtrl.text,
     );
@@ -293,7 +293,7 @@ class _ChronicFollowUpPanelState extends State<ChronicFollowUpPanel> {
                 Padding(
                   padding: const EdgeInsets.only(top: VeayosSpace.s2),
                   child: Text(
-                    'Doctor approval required to set clinical targets; Nurses can update next review dates.',
+                    'Doctor approval is required to set clinical targets and approve vaccine schedules.',
                     style: VeayosTypography.caption.copyWith(
                       color: c.textSecondary,
                     ),

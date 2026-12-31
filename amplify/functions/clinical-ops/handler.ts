@@ -35,10 +35,8 @@ interface AppSyncEvent {
 
 const VALID_ROLES: readonly Role[] = [
   'PlatformAdmin',
-  'Admin',
   'Doctor',
   'Receptionist',
-  'Nurse',
   'Pharmacist',
 ];
 
@@ -58,9 +56,9 @@ export function extractCallerFromIdentity(
     VALID_ROLES.includes(g as Role),
   );
   if (!group) return null;
-  // Why: Only PlatformAdmin belongs to the global VEAYOS tenant; clinic Admins must stay scoped to a clinic.
+  // Why: Only PlatformAdmin belongs to the global VEAYOS tenant; clinic staff must stay scoped to a clinic.
   if (group === 'PlatformAdmin' && clinicId !== 'VEAYOS') return null;
-  if (group === 'Admin' && clinicId === 'VEAYOS') return null;
+  if (group !== 'PlatformAdmin' && clinicId === 'VEAYOS') return null;
   const rawBranches = identity.claims?.['custom:assignedBranchIds'];
   const assignedBranchIds = Array.isArray(rawBranches)
     ? rawBranches.map((b) => String(b))
@@ -185,9 +183,9 @@ async function resolveCaller(
   }
 
   if (!clinicId) return null;
-  // Why: Never elevate a clinic Admin without custom:clinicId='VEAYOS' or vice versa.
+  // Why: Never elevate clinic staff to VEAYOS platform identity or let PlatformAdmin run inside a clinic.
   if (group === 'PlatformAdmin' && clinicId !== 'VEAYOS') return null;
-  if (group === 'Admin' && clinicId === 'VEAYOS') return null;
+  if (group !== 'PlatformAdmin' && clinicId === 'VEAYOS') return null;
 
   const staffBranches = await resolveStaffBranches(
     clinicId,

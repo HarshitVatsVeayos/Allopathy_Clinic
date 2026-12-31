@@ -115,10 +115,10 @@ export class ClinicalOpsService {
     }
   }
 
-  /** Reads a patient; applies DPDP masking for Nurse and Pharmacist. */
+  /** Reads a patient; applies DPDP masking for Pharmacist. */
   getPatient(caller: CallerContext | null, patientId: string): PatientRecord {
     return this.guard(caller, 'READ', 'Patient', patientId, (c) => {
-      requireRole(c, ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'], 'read patient');
+      requireRole(c, ['Doctor', 'Receptionist', 'Pharmacist'], 'read patient');
       const patient = this.store.patients.get(patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -126,13 +126,13 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Adds an allergy; restricted to Nurse and Doctor (Receptionist and Admin blocked). */
+  /** Adds an allergy; restricted to Doctor only (Receptionist and PlatformAdmin blocked). */
   addAllergy(
     caller: CallerContext | null,
     input: Omit<AllergyRecord, 'id' | 'clinicId' | 'recordedById'>,
   ): AllergyRecord {
     return this.guard(caller, 'CREATE', 'Allergy', input.patientId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'add allergy');
+      requireRole(c, ['Doctor'], 'add allergy');
       const patient = this.store.patients.get(input.patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -147,10 +147,10 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Reads allergies; Admin is blocked from all clinical data. */
+  /** Reads allergies; Receptionist and PlatformAdmin are blocked from clinical data. */
   listAllergies(caller: CallerContext | null, patientId: string): AllergyRecord[] {
     return this.guard(caller, 'READ', 'Allergy', patientId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse', 'Pharmacist'], 'read allergies');
+      requireRole(c, ['Doctor', 'Pharmacist'], 'read allergies');
       const patient = this.store.patients.get(patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -160,13 +160,13 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Adds a chronic condition; restricted to Nurse and Doctor. */
+  /** Adds a chronic condition; restricted to Doctor only. */
   addChronicCondition(
     caller: CallerContext | null,
     input: Omit<ChronicConditionRecord, 'id' | 'clinicId'>,
   ): ChronicConditionRecord {
     return this.guard(caller, 'CREATE', 'ChronicCondition', input.patientId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'add chronic condition');
+      requireRole(c, ['Doctor'], 'add chronic condition');
       const patient = this.store.patients.get(input.patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -223,13 +223,13 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Records vitals; Nurse or Doctor only. */
+  /** Records vitals; Doctor or Receptionist only. */
   recordVitals(
     caller: CallerContext | null,
     input: Omit<VitalsRecord, 'id' | 'clinicId' | 'recordedById'>,
   ): VitalsRecord {
     return this.guard(caller, 'CREATE', 'Vitals', input.patientId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'record vitals');
+      requireRole(c, ['Doctor', 'Receptionist'], 'record vitals');
       const patient = this.store.patients.get(input.patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -244,10 +244,10 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Reads a Visit; Pharmacist and Admin are blocked. */
+  /** Reads a Visit; Pharmacist, Receptionist, and PlatformAdmin are blocked. */
   getVisit(caller: CallerContext | null, visitId: string): VisitRecord {
     return this.guard(caller, 'READ', 'Visit', visitId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'read visit');
+      requireRole(c, ['Doctor'], 'read visit');
       const visit = this.store.visits.get(visitId);
       if (!visit) throw new ValidationError('Visit not found.');
       requireSameClinic(c, visit.clinicId);
@@ -393,10 +393,10 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Reads a Prescription; Pharmacist only sees Signed (finalised) prescriptions. */
+  /** Reads a Prescription; Pharmacist only sees Signed (finalised) prescriptions; Receptionist blocked. */
   getPrescription(caller: CallerContext | null, prescriptionId: string): PrescriptionRecord {
     return this.guard(caller, 'READ', 'Prescription', prescriptionId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse', 'Receptionist', 'Pharmacist'], 'read prescription');
+      requireRole(c, ['Doctor', 'Pharmacist'], 'read prescription');
       const rx = this.store.prescriptions.get(prescriptionId);
       if (!rx) throw new ValidationError('Prescription not found.');
       requireSameClinic(c, rx.clinicId);
@@ -407,10 +407,10 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Reads lab results; Admin, Receptionist, and Pharmacist are blocked. */
+  /** Reads lab results; Receptionist, Pharmacist, and PlatformAdmin are blocked. */
   getLabResult(caller: CallerContext | null, resultId: string): LabResultRecord {
     return this.guard(caller, 'READ', 'LabResult', resultId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'read lab result');
+      requireRole(c, ['Doctor'], 'read lab result');
       const res = this.store.labResults.get(resultId);
       if (!res) throw new ValidationError('Lab result not found.');
       requireSameClinic(c, res.clinicId);
@@ -421,7 +421,7 @@ export class ClinicalOpsService {
   /** Lists clinic lab orders; Receptionist sees order status only (notes redacted). */
   listLabOrders(caller: CallerContext | null, patientId?: string): LabOrderRecord[] {
     return this.guard(caller, 'READ', 'LabOrder', patientId ?? '*', (c) => {
-      requireRole(c, ['Doctor', 'Nurse', 'Receptionist'], 'list lab orders');
+      requireRole(c, ['Doctor', 'Receptionist'], 'list lab orders');
       const items = [...this.store.labOrders.values()].filter(
         (o) => o.clinicId === c.clinicId && (!patientId || o.patientId === patientId),
       );
@@ -465,14 +465,14 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Updates lab order status; Doctor or Nurse only. */
+  /** Updates lab order status; Doctor only. */
   updateLabOrderStatus(
     caller: CallerContext | null,
     labOrderId: string,
     status: string,
   ): LabOrderRecord {
     return this.guard(caller, 'UPDATE', 'LabOrder', labOrderId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'update lab order status');
+      requireRole(c, ['Doctor'], 'update lab order status');
       if (!VALID_LAB_ORDER_STATUSES.has(status)) {
         throw new ValidationError('Invalid lab order status.');
       }
@@ -485,13 +485,13 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Validates upload file type/size and returns clinic-scoped S3 key; Doctor or Nurse only. */
+  /** Validates upload file type/size and returns clinic-scoped S3 key; Doctor only. */
   requestLabReportUpload(
     caller: CallerContext | null,
     params: { labOrderId: string; fileName: string; contentType: string; byteSize?: number },
   ): { s3Key: string; contentType: string } {
     return this.guard(caller, 'UPLOAD', 'LabResult', params.labOrderId, (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'request lab report upload URL');
+      requireRole(c, ['Doctor'], 'request lab report upload URL');
       const order = this.store.labOrders.get(params.labOrderId);
       if (!order) throw new ValidationError('Lab order not found.');
       requireSameClinic(c, order.clinicId);
@@ -506,13 +506,13 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Records lab result and sets abnormalFlag strictly against entered bounds; Doctor or Nurse only. */
+  /** Records lab result and sets abnormalFlag strictly against entered bounds; Doctor only. */
   recordLabResult(
     caller: CallerContext | null,
     payload: Record<string, unknown>,
   ): LabResultRecord {
     return this.guard(caller, 'CREATE', 'LabResult', String(payload.labOrderId ?? ''), (c) => {
-      requireRole(c, ['Doctor', 'Nurse'], 'record lab result');
+      requireRole(c, ['Doctor'], 'record lab result');
       const input = validateLabResultInput(c.clinicId, payload);
       const order = this.store.labOrders.get(input.labOrderId);
       if (!order) throw new ValidationError('Lab order not found.');
@@ -673,7 +673,7 @@ export class ClinicalOpsService {
     items: BillLineItem[],
   ): BillRecord {
     return this.guard(caller, 'CREATE', 'Bill', patientId, (c) => {
-      requireRole(c, ['Admin', 'Receptionist', 'Pharmacist'], 'create bill');
+      requireRole(c, ['Doctor', 'Receptionist', 'Pharmacist'], 'create bill');
       const patient = this.store.patients.get(patientId);
       if (!patient) throw new ValidationError('Patient not found.');
       requireSameClinic(c, patient.clinicId);
@@ -694,19 +694,23 @@ export class ClinicalOpsService {
     });
   }
 
-  /** Lists Staff for the caller's clinic; Admin only. */
+  /** Lists Staff for the caller's clinic (or all clinics for PlatformAdmin). */
   listStaff(caller: CallerContext | null): StaffRecord[] {
     return this.guard(caller, 'READ', 'Staff', 'list', (c) => {
-      requireRole(c, ['Admin'], 'manage staff');
-      return [...this.store.staff.values()].filter((s) => s.clinicId === c.clinicId);
+      requireRole(c, ['PlatformAdmin', 'Doctor'], 'manage staff');
+      return c.role === 'PlatformAdmin'
+        ? [...this.store.staff.values()]
+        : [...this.store.staff.values()].filter((s) => s.clinicId === c.clinicId);
     });
   }
 
-  /** Reads AuditLog for the caller's clinic; Admin only. */
+  /** Reads AuditLog for the caller's clinic (or all clinics for PlatformAdmin). */
   listAuditLogs(caller: CallerContext | null): AuditLogRecord[] {
     return this.guard(caller, 'READ', 'AuditLog', 'list', (c) => {
-      requireRole(c, ['Admin'], 'read audit log');
-      return this.store.auditLogs.filter((a) => a.clinicId === c.clinicId);
+      requireRole(c, ['PlatformAdmin', 'Doctor'], 'read audit log');
+      return c.role === 'PlatformAdmin'
+        ? this.store.auditLogs
+        : this.store.auditLogs.filter((a) => a.clinicId === c.clinicId);
     });
   }
 }

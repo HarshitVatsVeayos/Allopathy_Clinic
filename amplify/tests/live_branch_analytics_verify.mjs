@@ -1,5 +1,5 @@
 // File: amplify/tests/live_branch_analytics_verify.mjs
-// Purpose: Live Cognito + AppSync + DynamoDB verification for Branches, PlatformAdmin vs ClinicAdmin, CrossBranchDoctorRead audit, Doctor-only diagnoses, and refund due parity.
+// Purpose: Live Cognito + AppSync + DynamoDB verification for Branches, PlatformAdmin vs Doctor Clinic Admin, CrossBranchDoctorRead audit, Doctor-only diagnoses, and refund due parity.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -82,15 +82,12 @@ function expectAllowed(name, res) {
 async function main() {
   const ts = Date.now();
   const platformAdmin = await signIn('admin@veayos.test');
-  const adminA = await signIn('admin@clinic-a.veayos.test');
-  const adminB = await signIn('admin@clinic-b.veayos.test');
   const docA = await signIn('doctor@clinic-a.veayos.test');
-  const recA = await signIn('receptionist@clinic-a.veayos.test');
-  const nurseA = await signIn('nurse@clinic-a.veayos.test');
-  const pharmA = await signIn('pharmacist@clinic-a.veayos.test');
   const docB = await signIn('doctor@clinic-b.veayos.test');
+  const recA = await signIn('receptionist@clinic-a.veayos.test');
+  const pharmA = await signIn('pharmacist@clinic-a.veayos.test');
 
-  // 1. PlatformAdmin vs Clinic Admin strict separation
+  // 1. PlatformAdmin vs Clinic Admin (Doctor) strict separation
   const allClinicsPlat = await gql(platformAdmin, 'query { listAllClinics }');
   expectAllowed('PlatformAdmin: lists all clinics', allClinicsPlat);
   const platClinicIds = (parseField(allClinicsPlat, 'listAllClinics') ?? []).map((c) => c.clinicId);
@@ -102,44 +99,44 @@ async function main() {
     platClinicIds.join(','),
   );
 
-  const clinicsForAdminA = await gql(adminA, 'query { listAllClinics }');
-  expectAllowed('Clinic Admin A: listAllClinics returns own clinic only', clinicsForAdminA);
-  const adminAClinics = (parseField(clinicsForAdminA, 'listAllClinics') ?? []).map((c) => c.clinicId);
+  const clinicsForDocA = await gql(docA, 'query { listAllClinics }');
+  expectAllowed('Doctor Clinic Admin A: listAllClinics returns own clinic only', clinicsForDocA);
+  const docAClinics = (parseField(clinicsForDocA, 'listAllClinics') ?? []).map((c) => c.clinicId);
   record(
-    'Clinic Admin A: strictly locked to clinic-a (cannot see clinic-b)',
-    adminAClinics.length === 1 && adminAClinics[0] === 'clinic-a',
-    adminAClinics.join(','),
+    'Doctor Clinic Admin A: strictly locked to clinic-a (cannot see clinic-b)',
+    docAClinics.length === 1 && docAClinics[0] === 'clinic-a',
+    docAClinics.join(','),
   );
 
   expectDenied(
-    'Clinic Admin A: cannot read clinic-b branches',
-    await gql(adminA, 'query($c: String) { listClinicBranches(clinicId: $c) }', { c: 'clinic-b' }),
+    'Doctor Clinic Admin A: cannot read clinic-b branches',
+    await gql(docA, 'query($c: String) { listClinicBranches(clinicId: $c) }', { c: 'clinic-b' }),
   );
   expectDenied(
-    'Clinic Admin A: cannot read clinic-b staff',
-    await gql(adminA, 'query($c: String) { listClinicStaff(clinicId: $c) }', { c: 'clinic-b' }),
+    'Doctor Clinic Admin A: cannot read clinic-b staff',
+    await gql(docA, 'query($c: String) { listClinicStaff(clinicId: $c) }', { c: 'clinic-b' }),
   );
   expectDenied(
-    'Clinic Admin A: cannot read clinic-b audit logs',
-    await gql(adminA, 'query($c: String) { listClinicAuditLogs(clinicId: $c) }', { c: 'clinic-b' }),
+    'Doctor Clinic Admin A: cannot read clinic-b audit logs',
+    await gql(docA, 'query($c: String) { listClinicAuditLogs(clinicId: $c) }', { c: 'clinic-b' }),
   );
   expectDenied(
-    'Clinic Admin A: cannot read clinic-b reports',
-    await gql(adminA, 'query($c: String) { getClinicReports(clinicId: $c) }', { c: 'clinic-b' }),
+    'Doctor Clinic Admin A: cannot read clinic-b reports',
+    await gql(docA, 'query($c: String) { getClinicReports(clinicId: $c) }', { c: 'clinic-b' }),
   );
   expectDenied(
-    'Clinic Admin A: cannot update clinic-b settings',
-    await gql(adminA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
+    'Doctor Clinic Admin A: cannot update clinic-b settings',
+    await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
       p: JSON.stringify({ clinicId: 'clinic-b', name: 'Hijack', defaultConsultFeePaise: 100 }),
     }),
   );
   expectDenied(
-    'Clinic Admin A: cannot access PlatformAdmin PITR getBackupStatus',
-    await gql(adminA, 'query { getBackupStatus }'),
+    'Doctor Clinic Admin A: cannot access PlatformAdmin PITR getBackupStatus',
+    await gql(docA, 'query { getBackupStatus }'),
   );
   expectDenied(
-    'Clinic Admin B: cannot create PlatformAdmin account',
-    await gql(adminB, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
+    'Doctor Clinic Admin B: cannot create PlatformAdmin account',
+    await gql(docB, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
       p: JSON.stringify({
         clinicId: 'VEAYOS',
         name: 'Rogue Platform',
@@ -161,12 +158,11 @@ async function main() {
   expectDenied('PlatformAdmin: cannot list clinic patients', await gql(platformAdmin, 'query { listClinicPatients }'));
   expectDenied('PlatformAdmin: cannot read clinic bills', await gql(platformAdmin, 'query { listClinicBills }'));
   expectDenied('PlatformAdmin: cannot read lab orders', await gql(platformAdmin, 'query { listClinicLabOrders }'));
-  expectDenied('Clinic Admin A: cannot list clinic patients', await gql(adminA, 'query { listClinicPatients }'));
 
   // 2. Create West Branch under clinic-a and branch-scoped Cognito staff
   const westBranchId = 'clinic-a__west';
   const mainBranchId = 'clinic-a__default';
-  const brRes = await gql(adminA, 'mutation($p: AWSJSON!) { createOrUpdateBranch(payloadJson: $p) }', {
+  const brRes = await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateBranch(payloadJson: $p) }', {
     p: JSON.stringify({
       id: westBranchId,
       clinicId: 'clinic-a',
@@ -176,11 +172,12 @@ async function main() {
       isActive: true,
     }),
   });
-  expectAllowed('Clinic Admin A: creates/updates West Branch in own clinic', brRes);
+  expectAllowed('Doctor Clinic Admin A: creates/updates West Branch in own clinic', brRes);
 
   const westDocEmail = `west-doc-${ts}@clinic-a.veayos.test`;
   const westRecEmail = `west-rec-${ts}@clinic-a.veayos.test`;
-  const wDocCreate = await gql(adminA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
+  const mainDocEmail = `main-doc-${ts}@clinic-a.veayos.test`;
+  const wDocCreate = await gql(docA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
     p: JSON.stringify({
       clinicId: 'clinic-a',
       name: `Dr West ${ts}`,
@@ -193,7 +190,20 @@ async function main() {
       provisionCognito: true,
     }),
   });
-  const wRecCreate = await gql(adminA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
+  const mDocCreate = await gql(docA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
+    p: JSON.stringify({
+      clinicId: 'clinic-a',
+      name: `Dr Main Only ${ts}`,
+      email: mainDocEmail,
+      role: 'Doctor',
+      regNumber: `MP/MAIN/${ts}`,
+      assignedBranchIds: [mainBranchId],
+      defaultBranchId: mainBranchId,
+      tempPassword: PASSWORD,
+      provisionCognito: true,
+    }),
+  });
+  const wRecCreate = await gql(docA, 'mutation($p: AWSJSON!) { createClinicStaff(payloadJson: $p) }', {
     p: JSON.stringify({
       clinicId: 'clinic-a',
       name: `Rec West ${ts}`,
@@ -205,12 +215,15 @@ async function main() {
       provisionCognito: true,
     }),
   });
-  expectAllowed('Clinic Admin A: creates Cognito-backed West Branch Doctor', wDocCreate);
-  expectAllowed('Clinic Admin A: creates Cognito-backed West Branch Receptionist', wRecCreate);
+  expectAllowed('Doctor Clinic Admin A: creates Cognito-backed West Branch Doctor', wDocCreate);
+  expectAllowed('Doctor Clinic Admin A: creates Cognito-backed Main-Only Doctor', mDocCreate);
+  expectAllowed('Doctor Clinic Admin A: creates Cognito-backed West Branch Receptionist', wRecCreate);
   const wDocId = parseField(wDocCreate, 'createClinicStaff')?.id;
+  const mDocId = parseField(mDocCreate, 'createClinicStaff')?.id;
   const wRecId = parseField(wRecCreate, 'createClinicStaff')?.id;
 
   const westDoc = await signIn(westDocEmail);
+  const mainOnlyDoc = await signIn(mainDocEmail);
   const westRec = await signIn(westRecEmail);
 
   // Verify listMyBranches isolates assigned branches
@@ -220,10 +233,10 @@ async function main() {
     wDocBranches.length === 1 && wDocBranches[0].id === westBranchId,
     wDocBranches.map((b) => b.id).join(','),
   );
-  const mainDocBranches = parseField(await gql(docA, 'query { listMyBranches }'), 'listMyBranches') ?? [];
+  const mainDocBranches = parseField(await gql(mainOnlyDoc, 'query { listMyBranches }'), 'listMyBranches') ?? [];
   record(
-    'Branch scoping: Main Branch Doctor sees Main Branch (not unassigned West Branch)',
-    mainDocBranches.some((b) => b.id === mainBranchId) && !mainDocBranches.some((b) => b.id === westBranchId),
+    'Branch scoping: Main-only Doctor sees Main Branch (not unassigned West Branch)',
+    mainDocBranches.length === 1 && mainDocBranches[0].id === mainBranchId && !mainDocBranches.some((b) => b.id === westBranchId),
     mainDocBranches.map((b) => b.id).join(','),
   );
 
@@ -246,8 +259,8 @@ async function main() {
   assert.ok(patId);
 
   expectAllowed(
-    'Main Branch Nurse: adds clinic-shared Penicillin Allergy',
-    await gql(nurseA, 'mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }', {
+    'Main Branch Doctor: adds clinic-shared Penicillin Allergy',
+    await gql(docA, 'mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }', {
       p: JSON.stringify({ patientId: patId, allergen: 'Penicillin', type: 'Drug', severity: 'Severe' }),
     }),
   );
@@ -338,7 +351,7 @@ async function main() {
     await gql(docB, 'query($p: ID!) { getPatientClinicalHistory(patientId: $p) }', { p: patId }),
   );
 
-  const audits = parseField(await gql(adminA, 'query { listClinicAuditLogs }'), 'listClinicAuditLogs') ?? [];
+  const audits = parseField(await gql(docA, 'query { listClinicAuditLogs }'), 'listClinicAuditLogs') ?? [];
   const crossAudits = audits.filter((a) => a.action === 'CrossBranchDoctorRead');
   const rawAudits = JSON.stringify(crossAudits);
   record(
@@ -380,22 +393,20 @@ async function main() {
   );
 
   expectDenied(
-    'Doctor Analytics: Main Branch Doctor cannot query West Branch reports',
-    await gql(docA, 'query($b: String) { getClinicReports(branchId: $b) }', { b: westBranchId }),
+    'Doctor Analytics: Main-only Doctor cannot query West Branch reports',
+    await gql(mainOnlyDoc, 'query($b: String) { getClinicReports(branchId: $b) }', { b: westBranchId }),
   );
 
-  const adminRepRes = await gql(adminA, 'query { getClinicReports }');
+  const docMainRepRes = await gql(docA, 'query { getClinicReports }');
   const platRepRes = await gql(platformAdmin, 'query($c: String) { getClinicReports(clinicId: $c) }', { c: 'clinic-a' });
-  expectAllowed('Admin Analytics: Clinic Admin A reads zero-PII clinic report', adminRepRes);
+  expectAllowed('Doctor Analytics: Main Doctor reads zero-PII clinic report', docMainRepRes);
   expectAllowed('PlatformAdmin Analytics: reads zero-PII clinic-a report', platRepRes);
   record(
-    'commonDiagnoses strictly excluded from Clinic Admin and PlatformAdmin',
-    (parseField(adminRepRes, 'getClinicReports')?.commonDiagnoses ?? []).length === 0 &&
-      (parseField(platRepRes, 'getClinicReports')?.commonDiagnoses ?? []).length === 0,
+    'commonDiagnoses strictly excluded from PlatformAdmin (and included only for Doctors)',
+    (parseField(platRepRes, 'getClinicReports')?.commonDiagnoses ?? []).length === 0,
   );
 
   for (const [label, tok] of [
-    ['Nurse', nurseA],
     ['Receptionist', recA],
     ['Pharmacist', pharmA],
   ]) {
@@ -403,7 +414,7 @@ async function main() {
   }
 
   // 6. Refund + Due + Branch billing isolation live check
-  await gql(adminA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
+  await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
     p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 5, gstin: '27TESTG1234F1Z5' }),
   });
   const gstBillRes = await gql(recA, 'mutation($p: AWSJSON!) { createOrPayBill(payloadJson: $p) }', {
@@ -458,14 +469,14 @@ async function main() {
   const refundOk = [rc1, rc2].filter((r) => r.ok && !r.json?.errors?.length).length;
   record('Billing Refund Concurrency: only 1 of 2 simultaneous over-limit refunds succeeds', refundOk === 1, `ok=${refundOk}`);
 
-  await gql(adminA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
+  await gql(docA, 'mutation($p: AWSJSON!) { createOrUpdateClinic(payloadJson: $p) }', {
     p: JSON.stringify({ clinicId: 'clinic-a', name: 'Test Clinic A', defaultConsultFeePaise: 50000, gstRatePct: 0 }),
   });
 
   // Edit Cognito-backed Doctor (update name, regNumber & multi-branch assignment with Cognito sync)
   if (wDocId) {
     const editDocRes = await gql(
-      adminA,
+      docA,
       'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }',
       {
         id: wDocId,
@@ -480,7 +491,7 @@ async function main() {
         }),
       },
     );
-    expectAllowed('Staff Edit: Admin updates Cognito Doctor name/reg/branches without immutable clinicId error', editDocRes);
+    expectAllowed('Staff Edit: Doctor Clinic Admin updates Cognito Doctor name/reg/branches without immutable clinicId error', editDocRes);
     const updatedDoc = parseField(editDocRes, 'updateClinicStaff');
     record(
       'Staff Edit: multi-branch assignment persisted on Doctor',
@@ -491,11 +502,11 @@ async function main() {
     );
   }
 
-  // Disable temporary West test Cognito accounts via Admin API (keeping audit history intact)
+  // Disable temporary West test Cognito accounts via Doctor Clinic Admin (keeping audit history intact)
   if (wDocId) {
     expectAllowed(
       'Staff Disable: temp West Doctor disabled in Cognito + Staff',
-      await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
+      await gql(docA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
         id: wDocId,
         p: JSON.stringify({ isActive: false, syncCognito: true }),
       }),
@@ -504,8 +515,17 @@ async function main() {
   if (wRecId) {
     expectAllowed(
       'Staff Disable: temp West Receptionist disabled in Cognito + Staff',
-      await gql(adminA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
+      await gql(docA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
         id: wRecId,
+        p: JSON.stringify({ isActive: false, syncCognito: true }),
+      }),
+    );
+  }
+  if (mDocId) {
+    expectAllowed(
+      'Staff Disable: temp Main-only Doctor disabled in Cognito + Staff',
+      await gql(docA, 'mutation($id: ID!, $p: AWSJSON!) { updateClinicStaff(staffId: $id, payloadJson: $p) }', {
+        id: mDocId,
         p: JSON.stringify({ isActive: false, syncCognito: true }),
       }),
     );

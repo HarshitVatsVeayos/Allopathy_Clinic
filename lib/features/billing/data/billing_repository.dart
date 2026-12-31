@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/amplify_service.dart';
 import '../../admin/data/branch_state.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/domain/auth_models.dart';
 import '../domain/billing_models.dart';
 
 /// Pre-filled billing draft handed over from a Pharmacy dispense transaction.
@@ -169,6 +170,8 @@ final billingRepositoryProvider = Provider<BillingRepository>(
 final billListProvider = FutureProvider.autoDispose<List<BillModel>>((ref) {
   final session = ref.watch(authControllerProvider).valueOrNull;
   ref.watch(activeBranchIdProvider);
-  if (session == null) return const [];
+  if (session == null || session.role == ClinicRole.platformAdmin) {
+    return const [];
+  }
   return ref.watch(billingRepositoryProvider).listBills();
 });

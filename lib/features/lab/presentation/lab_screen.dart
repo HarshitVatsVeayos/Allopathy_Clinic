@@ -3,15 +3,19 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:printing/printing.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/admin_repository.dart';
+import '../../admin/domain/admin_models.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
 import '../../patients/domain/patient_models.dart';
+import '../data/lab_order_slip_pdf.dart';
 import '../data/lab_repository.dart';
 import '../domain/lab_models.dart';
 import '../domain/lab_partner_models.dart';
@@ -292,19 +296,39 @@ class _LabScreenState extends ConsumerState<LabScreen> {
     }
   }
 
+  Future<void> _handlePrintOrderSlip(
+    List<LabOrderModel> orders,
+    PatientModel? patient,
+  ) async {
+    final clinic =
+        ref.read(clinicSettingsProvider).valueOrNull ??
+        const ClinicSettingsModel(
+          clinicId: 'clinic',
+          name: 'VEAYOS Clinic',
+          defaultConsultFeePaise: 50000,
+        );
+    final bytes = await LabOrderSlipPdfBuilder.buildSlip(
+      clinic: clinic,
+      patient: patient,
+      orders: orders,
+    );
+    await Printing.layoutPdf(
+      name: 'Lab-Order-Slip-${patient?.uhid ?? 'Clinic'}.pdf',
+      onLayout: (_) async => bytes,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = ref.watch(authControllerProvider).valueOrNull?.role;
-    if (role != ClinicRole.doctor &&
-        role != ClinicRole.nurse &&
-        role != ClinicRole.receptionist) {
+    if (role != ClinicRole.doctor && role != ClinicRole.receptionist) {
       return const Padding(
         padding: EdgeInsets.all(VeayosSpace.s6),
         child: VeayosAlertBanner(
           severity: VeayosAlertSeverity.critical,
           title: 'Lab access restricted',
           message:
-              'Lab records are available to Doctor and Nurse (orders & results) and Receptionist (order status only).',
+              'Lab records are available to Doctor (orders, results & imports) and Receptionist (order status & slip copy only).',
         ),
       );
     }
@@ -312,8 +336,7 @@ class _LabScreenState extends ConsumerState<LabScreen> {
 
     final conn = ref.watch(connectivityProvider);
     final isOffline = conn == VeayosConnectionState.offline;
-    final canViewClinical =
-        role == ClinicRole.doctor || role == ClinicRole.nurse;
+    final canViewClinical = role == ClinicRole.doctor;
 
     final patients =
         ref.watch(patientListProvider).valueOrNull ?? const <PatientModel>[];
@@ -394,9 +417,7 @@ class _LabScreenState extends ConsumerState<LabScreen> {
             uhid: selectedPatient.uhid,
             phone: selectedPatient.phone,
             abhaNumber: selectedPatient.abhaNumber,
-            maskedByRole: activeRole == ClinicRole.nurse
-                ? activeRole.label
-                : null,
+            maskedByRole: null,
           ),
         ],
         if (_statusNotice != null) ...[
@@ -471,9 +492,9 @@ class _LabScreenState extends ConsumerState<LabScreen> {
             const SizedBox(height: VeayosSpace.s4),
             const VeayosAlertBanner(
               severity: VeayosAlertSeverity.info,
-              title: 'Order status only',
+              title: 'Order status & slip copy only',
               message:
-                  'Receptionists see lab test status only. Clinical result values and report files are restricted to Doctors and Nurses.',
+                  'Receptionists see ordered test status and print requisition copies only. Clinical notes, result values, and reports stay Doctor-only.',
             ),
           ],
           const SizedBox(height: VeayosSpace.s4),
@@ -485,7 +506,7 @@ class _LabScreenState extends ConsumerState<LabScreen> {
             emptyTitle: 'No lab orders or results yet',
             emptyMessage: role == ClinicRole.doctor
                 ? 'Select a patient above and order a test, or order directly from a consultation.'
-                : 'Lab orders created by the clinic Doctor will appear here.',
+                : 'Lab orders created by the clinic Doctor will appear here for slip copy.',
             onRetry: _refreshAll,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -500,6 +521,9 @@ class _LabScreenState extends ConsumerState<LabScreen> {
                     _activeResultOrder = order;
                     _actionError = null;
                   }),
+                  onPrintOrderCopy: orders.isEmpty
+                      ? null
+                      : () => _handlePrintOrderSlip(orders, selectedPatient),
                 ),
                 if (canViewClinical && _activeResultOrder != null) ...[
                   const SizedBox(height: VeayosSpace.s4),

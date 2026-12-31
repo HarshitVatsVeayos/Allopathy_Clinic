@@ -2,12 +2,11 @@
 // Purpose: Domain models for clinic staff roles and authenticated session context.
 
 /// Staff roles enforced on the server via Cognito groups.
+/// Only 4 roles exist: global PlatformAdmin (VEAYOS) and clinic Doctor, Receptionist, Pharmacist.
 enum ClinicRole {
   platformAdmin('PlatformAdmin'),
-  admin('Admin'),
   doctor('Doctor'),
   receptionist('Receptionist'),
-  nurse('Nurse'),
   pharmacist('Pharmacist');
 
   const ClinicRole(this.label);

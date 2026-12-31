@@ -382,7 +382,7 @@ void main() {
   );
 
   testWidgets(
-    'Doctor sees read-only Suppliers & Purchases view; Nurse is blocked',
+    'Doctor sees read-only Suppliers & Purchases view; Receptionist is blocked',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1000);
       tester.view.devicePixelRatio = 1.0;
@@ -394,6 +394,7 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          key: const ValueKey('doc-pur'),
           overrides: [
             authRepositoryProvider.overrideWithValue(
               _FakeAuthRepo(
@@ -423,6 +424,33 @@ void main() {
       expect(find.text('Add Supplier'), findsNothing);
       expect(find.text('Record Purchase'), findsNothing);
       expect(find.text('Record Return'), findsNothing);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('rec-pur'),
+          overrides: [
+            authRepositoryProvider.overrideWithValue(
+              _FakeAuthRepo(
+                const AuthSession(
+                  userId: 'rec-1',
+                  email: 'receptionist@clinic-a.veayos.test',
+                  clinicId: 'clinic-a',
+                  role: ClinicRole.receptionist,
+                ),
+              ),
+            ),
+            connectivityProvider.overrideWith((_) => _onlineConn()),
+            pharmacyRepositoryProvider.overrideWithValue(pharmRepo),
+            purchaseRepositoryProvider.overrideWithValue(purRepo),
+          ],
+          child: MaterialApp(
+            theme: VeayosTheme.light(),
+            home: const Scaffold(body: PharmacyScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pharmacy access restricted'), findsOneWidget);
     },
   );
 }

@@ -14,7 +14,7 @@ import {
   ForbiddenError,
   ValidationError,
 } from '../functions/clinical-ops/types.ts';
-import { SEED_CALLERS, seedFakeClinics } from '../seed/seed_clinics.ts';
+import { SEED_CALLERS, SEED_PLATFORM_ADMIN, seedFakeClinics } from '../seed/seed_clinics.ts';
 
 /** Simulates DynamoDB Get/TransactWrite with true async interleaving and ConditionExpression enforcement. */
 class ConcurrentMockDynamo implements PharmacyDocClient {
@@ -142,14 +142,14 @@ class ConcurrentMockDynamo implements PharmacyDocClient {
   }
 }
 
-test('Pharmacy role boundaries: Admin, Receptionist, Nurse blocked; Doctor read-only; Clinic B isolated', () => {
+test('Pharmacy role boundaries: PlatformAdmin, Receptionist blocked; Doctor read-only; Clinic B isolated', () => {
   const store = seedFakeClinics();
   const svc = new ClinicalOpsService(store);
-  const { Admin, Doctor, Receptionist, Nurse, Pharmacist } = SEED_CALLERS.clinicA;
+  const { Doctor, Receptionist, Pharmacist } = SEED_CALLERS.clinicA;
   const { Pharmacist: bPharm } = SEED_CALLERS.clinicB;
 
-  // Admin, Receptionist, Nurse, signed-out cannot read stock batches.
-  for (const caller of [null, Admin, Receptionist, Nurse]) {
+  // PlatformAdmin, Receptionist, signed-out cannot read stock batches.
+  for (const caller of [null, SEED_PLATFORM_ADMIN, Receptionist]) {
     assert.throws(() => svc.listStockBatches(caller), ForbiddenError);
   }
   // Doctor can list own clinic stock, cannot create/adjust/dispense.

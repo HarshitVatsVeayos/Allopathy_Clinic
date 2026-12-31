@@ -232,15 +232,8 @@ class _AdminBranchesStaffPanelState extends State<AdminBranchesStaffPanel> {
     final c = context.veayosColors;
     final clinicBranches = _branchesForStaffClinic;
     final roles = widget.isPlatformAdmin
-        ? const [
-            'Doctor',
-            'Receptionist',
-            'Nurse',
-            'Pharmacist',
-            'Admin',
-            'PlatformAdmin',
-          ]
-        : const ['Doctor', 'Receptionist', 'Nurse', 'Pharmacist', 'Admin'];
+        ? const ['Doctor', 'Receptionist', 'Pharmacist', 'PlatformAdmin']
+        : const ['Doctor', 'Receptionist', 'Pharmacist'];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -14,14 +14,12 @@ export const SEED_PLATFORM_ADMIN: CallerContext = {
 
 export const SEED_CALLERS = {
   clinicA: {
-    Admin: { userId: 'user-a-admin', clinicId: 'clinic-a', role: 'Admin' as Role },
     Doctor: { userId: 'user-a-doc', clinicId: 'clinic-a', role: 'Doctor' as Role },
     Receptionist: {
       userId: 'user-a-rec',
       clinicId: 'clinic-a',
       role: 'Receptionist' as Role,
     },
-    Nurse: { userId: 'user-a-nurse', clinicId: 'clinic-a', role: 'Nurse' as Role },
     Pharmacist: {
       userId: 'user-a-pharm',
       clinicId: 'clinic-a',
@@ -29,14 +27,12 @@ export const SEED_CALLERS = {
     },
   },
   clinicB: {
-    Admin: { userId: 'user-b-admin', clinicId: 'clinic-b', role: 'Admin' as Role },
     Doctor: { userId: 'user-b-doc', clinicId: 'clinic-b', role: 'Doctor' as Role },
     Receptionist: {
       userId: 'user-b-rec',
       clinicId: 'clinic-b',
       role: 'Receptionist' as Role,
     },
-    Nurse: { userId: 'user-b-nurse', clinicId: 'clinic-b', role: 'Nurse' as Role },
     Pharmacist: {
       userId: 'user-b-pharm',
       clinicId: 'clinic-b',
@@ -249,7 +245,7 @@ export function seedFakeClinics(): InMemoryClinicalStore {
     testName: 'CBC',
     valueText: '12.4',
     abnormalFlag: 'Normal',
-    uploadedById: 'user-a-nurse',
+    uploadedById: 'user-a-doc',
   });
 
   return store;

@@ -102,17 +102,10 @@ const docA: CallerContext = {
   assignedBranchIds: ['clinic-a__default'],
   defaultBranchId: 'clinic-a__default',
 };
-const nurseA: CallerContext = {
-  userId: 'nurse-a',
+const docWest: CallerContext = {
+  userId: 'doc-west',
   clinicId: 'clinic-a',
-  role: 'Nurse',
-  assignedBranchIds: ['clinic-a__default'],
-  defaultBranchId: 'clinic-a__default',
-};
-const nurseWest: CallerContext = {
-  userId: 'nurse-west',
-  clinicId: 'clinic-a',
-  role: 'Nurse',
+  role: 'Doctor',
   assignedBranchIds: ['clinic-a__west'],
   defaultBranchId: 'clinic-a__west',
 };
@@ -133,12 +126,6 @@ const pharmA: CallerContext = {
   userId: 'ph-a',
   clinicId: 'clinic-a',
   role: 'Pharmacist',
-  assignedBranchIds: ['clinic-a__default'],
-};
-const adminA: CallerContext = {
-  userId: 'adm-a',
-  clinicId: 'clinic-a',
-  role: 'Admin',
   assignedBranchIds: ['clinic-a__default'],
 };
 const platAdmin: CallerContext = {
@@ -284,7 +271,7 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
   ].join('\n');
 
   const summary = (await handleLabImportOperation(
-    nurseA,
+    docA,
     'importLabPartnerResults',
     { payloadJson: JSON.stringify({ format: 'TEST_CSV_V1', rawPayload: csv }) },
     doc,
@@ -339,7 +326,7 @@ test('Matching imports results + completes LabOrder; unmatched/ambiguous rows ar
   // Manual rejection of name-only held row marks Rejected without touching any order.
   const nameOnly = heldRows.find((r) => r.externalResultId === 'EXT-4')!;
   const rejected = (await handleLabImportOperation(
-    nurseA,
+    docA,
     'rejectLabPartnerImport',
     { importId: nameOnly.id, reason: 'No UHID on tube label' },
     doc,
@@ -377,7 +364,7 @@ test('Role, cross-clinic, and cross-branch boundaries strictly block unauthorize
   });
 
   // Disallowed roles fail at role gate.
-  for (const denied of [recepA, pharmA, adminA, platAdmin]) {
+  for (const denied of [recepA, pharmA, platAdmin]) {
     await assert.rejects(
       () => handleLabImportOperation(denied, 'listClinicLabImports', {}, doc),
       ForbiddenError,
@@ -416,11 +403,11 @@ test('Role, cross-clinic, and cross-branch boundaries strictly block unauthorize
     ForbiddenError,
   );
 
-  // Cross-branch Nurse (assigned only to west) cannot access default branch import.
+  // Cross-branch Doctor (assigned only to west) cannot resolve default branch import.
   await assert.rejects(
     () =>
       handleLabImportOperation(
-        nurseWest,
+        docWest,
         'resolveLabPartnerImport',
         { importId: 'imp-a-1', labOrderId: 'ord-a1' },
         doc,

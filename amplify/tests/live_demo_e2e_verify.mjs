@@ -71,7 +71,6 @@ async function gqlExpectFail(token, query, variables) {
 async function main() {
   const doc = await signIn('doctor@clinic-a.veayos.test');
   const rec = await signIn('receptionist@clinic-a.veayos.test');
-  const nurse = await signIn('nurse@clinic-a.veayos.test');
   const pharm = await signIn('pharmacist@clinic-a.veayos.test');
   const admin = await signIn('admin@veayos.test');
   const ts = Date.now();
@@ -92,10 +91,10 @@ async function main() {
     'createPatientRecord',
   );
   assert.ok(pat.id && pat.dpdpConsentAt);
-  await gql(nurse, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, {
+  await gql(doc, `mutation($p: AWSJSON!) { addAllergyRecord(payloadJson: $p) }`, {
     p: JSON.stringify({ patientId: pat.id, allergen: 'Penicillin', type: 'Drug', severity: 'Severe' }),
   });
-  await gql(nurse, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, {
+  await gql(doc, `mutation($p: AWSJSON!) { addChronicConditionRecord(payloadJson: $p) }`, {
     p: JSON.stringify({ patientId: pat.id, conditionName: 'Type 2 Diabetes', status: 'Active' }),
   });
   await gql(doc, `mutation($p: AWSJSON!) { addPastHistoryRecord(payloadJson: $p) }`, {
@@ -128,9 +127,9 @@ async function main() {
   });
   console.log('DEMO STEP 2 PASS: Appointment rescheduled, checked into queue token, moved to InConsult');
 
-  // Demo 3: Vitals & BMI calculation
+  // Demo 3: Vitals & BMI calculation (recorded by Receptionist)
   const vitals = parse(
-    await gql(nurse, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, {
+    await gql(rec, `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`, {
       p: JSON.stringify({ patientId: pat.id, bpSystolic: 132, bpDiastolic: 86, pulseBpm: 78, tempF: 99.1, spo2Pct: 98, weightKg: 74, heightCm: 170 }),
     }),
     'recordVitalsRecord',
@@ -173,14 +172,11 @@ async function main() {
     r: 'TEST clinical override verified',
   });
   await gql(doc, `mutation($id: ID!) { signVisit(visitId: $id) }`, { id: visit.id });
-  const nurseBundle = parse(
-    await gql(nurse, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: visit.id }),
-    'getConsultationBundle',
-  );
-  assert.equal(nurseBundle.privateNote, null);
-  console.log('DEMO STEP 4 PASS: Consultation signed, allergy override enforced, privateNote isolated');
+  await gqlExpectFail(rec, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: visit.id });
+  await gqlExpectFail(pharm, `query($id: ID!) { getConsultationBundle(visitId: $id) }`, { id: visit.id });
+  console.log('DEMO STEP 4 PASS: Consultation signed, allergy override enforced, Receptionist/Pharmacist blocked from notes');
 
-  // Demo 5: Lab order, PDF upload & numeric High flag
+  // Demo 5: Lab order, PDF upload & numeric High flag (Doctor)
   const order = parse(
     await gql(doc, `mutation($p: AWSJSON!) { createLabOrderRecord(payloadJson: $p) }`, {
       p: JSON.stringify({ visitId: visit.id, patientId: pat.id, testName: 'HbA1c', category: 'Pathology', priority: 'Urgent' }),
@@ -188,14 +184,14 @@ async function main() {
     'createLabOrderRecord',
   );
   const up = parse(
-    await gql(nurse, `mutation($p: AWSJSON!) { getLabReportUploadUrl(payloadJson: $p) }`, {
+    await gql(doc, `mutation($p: AWSJSON!) { getLabReportUploadUrl(payloadJson: $p) }`, {
       p: JSON.stringify({ labOrderId: order.id, patientId: pat.id, fileName: 'hba1c-demo.pdf', contentType: 'application/pdf', sizeBytes: 128 }),
     }),
     'getLabReportUploadUrl',
   );
   await fetch(up.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: new TextEncoder().encode('%PDF-1.4\n%%EOF') });
   const labRes = parse(
-    await gql(nurse, `mutation($p: AWSJSON!) { recordLabResult(payloadJson: $p) }`, {
+    await gql(doc, `mutation($p: AWSJSON!) { recordLabResult(payloadJson: $p) }`, {
       p: JSON.stringify({ labOrderId: order.id, patientId: pat.id, testName: 'HbA1c', valueText: '7.4', valueNumeric: 7.4, unit: '%', referenceRange: '4.0 - 5.6 %', referenceLow: 4.0, referenceHigh: 5.6, reportS3Key: up.s3Key }),
     }),
     'recordLabResult',

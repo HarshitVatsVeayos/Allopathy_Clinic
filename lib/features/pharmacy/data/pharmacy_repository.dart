@@ -264,7 +264,7 @@ final stockBatchesProvider = FutureProvider.autoDispose<List<StockBatchModel>>((
   final session = ref.watch(authControllerProvider).valueOrNull;
   ref.watch(activeBranchIdProvider);
   if (session == null) return const [];
-  // Why: Admin, Receptionist, and Nurse are blocked from pharmacy stock data.
+  // Why: PlatformAdmin and Receptionist are blocked from pharmacy stock data.
   if (session.role != ClinicRole.pharmacist &&
       session.role != ClinicRole.doctor) {
     return const [];

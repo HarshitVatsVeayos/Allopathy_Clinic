@@ -476,7 +476,7 @@ void main() {
   );
 
   testWidgets(
-    'Doctor saves editable template, prefills from visit, signs v1, and corrects to v2; Nurse blocked',
+    'Doctor saves editable template, prefills from visit, signs v1, and corrects to v2; Receptionist blocked',
     (tester) async {
       tester.view.physicalSize = const Size(1440, 1200);
       tester.view.devicePixelRatio = 1.0;
@@ -506,10 +506,10 @@ void main() {
       await tester.pumpWidget(
         buildApp(
           const AuthSession(
-            userId: 'nurse-1',
-            email: 'nurse@clinic-a.veayos.test',
+            userId: 'rec-1',
+            email: 'receptionist@clinic-a.veayos.test',
             clinicId: 'clinic-a',
-            role: ClinicRole.nurse,
+            role: ClinicRole.receptionist,
           ),
         ),
       );

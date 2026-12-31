@@ -277,9 +277,7 @@ final overdueFollowUpsProvider = FutureProvider.autoDispose
       arg,
     ) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      if (session == null ||
-          (session.role != ClinicRole.doctor &&
-              session.role != ClinicRole.nurse)) {
+      if (session == null || session.role != ClinicRole.doctor) {
         return const [];
       }
       return ref
@@ -287,15 +285,13 @@ final overdueFollowUpsProvider = FutureProvider.autoDispose
           .listOverdueFollowUps(program: arg.program, filter: arg.filter);
     });
 
-/// Clinic vaccination schedule provider scoped to Doctor & Nurse.
+/// Clinic vaccination schedule provider scoped to Doctor.
 final clinicVaccineScheduleProvider =
     FutureProvider.autoDispose<List<ClinicVaccineScheduleItemModel>>((
       ref,
     ) async {
       final session = ref.watch(authControllerProvider).valueOrNull;
-      if (session == null ||
-          (session.role != ClinicRole.doctor &&
-              session.role != ClinicRole.nurse)) {
+      if (session == null || session.role != ClinicRole.doctor) {
         return const [];
       }
       return ref

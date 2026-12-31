@@ -54,19 +54,19 @@
 - **Note:** Single clinic and single doctor per clinic in First Build (no clinic selector). Mobile OTP login is **[Later]**.
 
 #### S2. Patient Registration & Search (`lib/features/patients/presentation/`)
-- **Fields:** Search bar (name, UHID, phone), Full Name (required), Age / Date of Birth (required), Sex (`Male`, `Female`, `Other`), Phone number (required, 10-digit), Address / City, Emergency contact, Optional ABHA number (14-digit, masked for Nurse/Pharmacist), Consent checkbox (DPDP notice acknowledged).
-- **Sub-sections (Nurse or Doctor only — hidden/blocked for Receptionist):**
+- **Fields:** Search bar (name, UHID, phone), Full Name (required), Age / Date of Birth (required), Sex (`Male`, `Female`, `Other`), Phone number (required, 10-digit), Address / City, Emergency contact, Optional ABHA number (14-digit, masked for Pharmacist), Consent checkbox (DPDP notice acknowledged).
+- **Sub-sections (Doctor only — hidden/blocked for Receptionist):**
   - **Allergies:** Allergen name, Type (`Drug`, `Food`, `Other`), Severity (`Mild`, `Moderate`, `Severe`), Reaction notes, Noted date.
   - **Chronic Conditions:** Condition name, Diagnosed year/date, Status (`Active`, `Controlled`, `Resolved`), Notes.
   - **Current Medicines:** Medicine name, Dose, Frequency, Started date.
   - **Family History:** Relation, Condition, Notes.
-- **Buttons:** `Search`, `New Patient`, `Save Patient`, `Add Allergy` (Nurse/Doctor), `Add Condition` (Nurse/Doctor), `Add Current Medicine` (Nurse/Doctor), `Add Family History` (Nurse/Doctor), `Book Token`, `Open Timeline` (Clinical roles).
+- **Buttons:** `Search`, `New Patient`, `Save Patient`, `Add Allergy` (Doctor), `Add Condition` (Doctor), `Add Current Medicine` (Doctor), `Add Family History` (Doctor), `Book Token`, `Open Timeline` (Doctor).
 
 #### S3. Reception, Appointments & Live Queue Board (`lib/features/queue/presentation/`)
 - **Fields:** Filter by Doctor, Filter by Status (`Waiting`, `In Consultation`, `Done`, `No-Show`), Date picker (default today in **IST / `Asia/Kolkata`**), Walk-in / Appointment toggle, Patient selector, Doctor selector, Slot time (for appointment), Chief complaint / reason for visit.
 - **Queue Rules:** Server blocks duplicate active queue entries (`Waiting` or `InConsult`) for the same patient on the same IST `queueDate`.
 - **Queue Card Display:** Token number (`Roboto Mono`), Patient name (full name/age/UHID), Doctor name, Status chip, Wait time.
-- **Buttons:** `Book Appointment`, `Register Walk-in & Issue Token`, `Check In`, `Call Next`, `Start Consultation` (Doctor), `Record Vitals` (Nurse), `Mark No-Show`, `Complete`, `Schedule Follow-up`.
+- **Buttons:** `Book Appointment`, `Register Walk-in & Issue Token`, `Check In`, `Call Next`, `Start Consultation` (Doctor), `Record Vitals` (Doctor/Receptionist), `Mark No-Show`, `Complete`, `Schedule Follow-up`.
 
 #### S4. Vitals Entry & Trends (`lib/features/vitals/presentation/`)
 - **Fields:** Systolic BP (`mmHg`), Diastolic BP (`mmHg`), Pulse (`bpm`), Temperature (`°F` or `°C`), SpO2 (`%`), Weight (`kg`), Height (`cm`), BMI (auto-calculated, read-only), Blood Sugar (`mg/dL`, type: `Random` / `Fasting` / `PP`), Recorded at timestamp, Notes.
@@ -79,7 +79,7 @@
 - **Buttons:** `Compare with Current Visit`, `View Rx PDF`, `View Lab Report`, `Start Follow-up Visit`.
 
 #### S6. Consultation Workspace (`lib/features/consultation/presentation/`)
-- **Patient Header (`72px`):** Avatar initials, Name, Age/Sex, UHID, Allergy chip(s), Phone, Optional ABHA, Last visit date, Latest vitals summary (Nurse/Pharmacist see full name, age, UHID; phone, address, ABHA masked).
+- **Patient Header (`72px`):** Avatar initials, Name, Age/Sex, UHID, Allergy chip(s), Phone, Optional ABHA, Last visit date, Latest vitals summary (Pharmacist sees full name, age, UHID; phone, address, ABHA masked).
 - **Left Rail (`286px`):** 1. Recorded Allergies (pinned), 2. Current Complaint, 3. Current Medicines, 4. Earlier Visits (clickable to compare).
 - **Centre Column — Tabs (`Complaints`, `History`, `Examination`, `Assessment`, `Prescription`) + `Structured / Free text` toggle:**
   - **Allergy Alert Banner:** Shown automatically when an allergy matches a prescribed medicine (by medicine name, generic name, or `drugClass` from a labelled TEST list).
@@ -118,11 +118,11 @@
 - **Payment / Refund Fields:** Payment mode (`Cash`, `UPI`), Reference/UTR number (for UPI), Amount (paise), Refund amount (paise), Refund reason.
 - **Buttons:** `Create Bill`, `Add Custom Line Item`, `Record Payment`, `Issue Refund`, `Print Receipt / Invoice`, `Export Receipt PDF`, `Filter Pending Dues`.
 
-#### S11. Admin: VEAYOS Platform Onboarding, Doctors/Staff & Audit Log (`lib/features/admin/presentation/`)
-- **Role Scope:** `Admin` is a **VEAYOS employee** (not tied to a single clinic). Admin onboards clinics, registers Doctors and clinic Staff across clinics, edits their details, and views Audit Logs — **never clinical or patient data**.
-- **Tab 1 — Clinics & Doctor/Staff Management:**
+#### S11. Admin: VEAYOS Platform Admin & Clinic Admin (Doctor) (`lib/features/admin/presentation/`)
+- **Role Scope:** `PlatformAdmin` is a **VEAYOS employee** (`custom:clinicId = VEAYOS`) who onboards clinics, branches, Doctors/staff, reads platform Audit Logs & PITR backups — **never patient clinical data**. Clinic Admin powers (own clinic settings, branches, own clinic staff, own clinic audit log, billing) belong directly to **`Doctor`** (no separate clinic Admin login).
+- **Tab 1 — Clinics, Branches & Staff Management:**
   - **Clinic Fields:** Clinic ID, Clinic name, Branch, Address, Phone, GSTIN, Default consultation fee (paise), Letterhead header/footer text, Active status.
-  - **Doctor / Staff Fields:** Target Clinic, Staff Name, Email, Mobile, Role (`Doctor`, `Receptionist`, `Nurse`, `Pharmacist`, `Admin`), Medical Registration Number (required for Doctors), Temporary Password, Active status.
+  - **Doctor / Staff Fields:** Target Clinic, Staff Name, Email, Mobile, Role (`Doctor`, `Receptionist`, `Pharmacist`, or `PlatformAdmin` for VEAYOS operators), Medical Registration Number (required for Doctors), Temporary Password, Active status.
   - **Buttons:** `Save Clinic`, `Register Doctor / Staff`, `Update Doctor / Staff`, `Enable / Disable Staff`.
 - **Tab 2 — Audit Log Viewer:**
   - **Fields / Filters:** Date range, Actor (Staff), Role, Action (`CREATE`, `UPDATE`, `SIGN`, `VIEW`, `DISPENSE`, `REFUND`, `ACCESS_DENIED`), Resource type.
@@ -150,12 +150,12 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 | # | Entity | Key Fields | Notes / Clinical Safety |
 | --- | --- | --- | --- |
 | 1 | `Clinic` | `id`, `name`, `branchName`, `address`, `phone`, `gstin`, `defaultConsultFeePaise`, `letterheadText`, `isActive` | Single clinic + single doctor per clinic in First Build. |
-| 2 | `Staff` | `id`, `clinicId`, `authUserId`, `name`, `email`, `phone`, `role` (`Admin\|Doctor\|Receptionist\|Nurse\|Pharmacist`), `regNumber`, `isActive` | Email + password (Cognito) in First Build; `regNumber` required for `Doctor` Rx signing. |
-| 3 | `Patient` | `id`, `clinicId`, `uhid`, `name`, `dob`, `ageYears`, `sex`, `phone`, `address`, `emergencyContact`, `abhaNumber` (optional), `dpdpConsentAt` | `Nurse`/`Pharmacist` see full name, age, UHID; phone, address, ABHA are masked. |
-| 4 | `Allergy` | `id`, `clinicId`, `patientId`, `allergen`, `type` (`Drug\|Food\|Other`), `severity` (`Mild\|Moderate\|Severe`), `reaction`, `notedDate`, `recordedById` | Added by `Nurse` or `Doctor` only; pinned in Consultation; drives Rx allergy warning. |
-| 5 | `ChronicCondition` | `id`, `clinicId`, `patientId`, `conditionName`, `diagnosedDate`, `status` (`Active\|Controlled\|Resolved`), `notes` | Added by `Nurse` or `Doctor` only. |
-| 6 | `FamilyHistory` | `id`, `clinicId`, `patientId`, `relation`, `condition`, `notes` | Added by `Nurse` or `Doctor` only. |
-| 7 | `CurrentMedicine` | `id`, `clinicId`, `patientId`, `medicineName`, `dose`, `frequency`, `startedDate`, `isActive` | Added by `Nurse` or `Doctor` only; shown in Consultation Left Rail. |
+| 2 | `Staff` | `id`, `clinicId`, `authUserId`, `name`, `email`, `phone`, `role` (`PlatformAdmin\|Doctor\|Receptionist\|Pharmacist`), `regNumber`, `isActive` | Email + password (Cognito) in First Build; `regNumber` required for `Doctor` Rx signing. |
+| 3 | `Patient` | `id`, `clinicId`, `uhid`, `name`, `dob`, `ageYears`, `sex`, `phone`, `address`, `emergencyContact`, `abhaNumber` (optional), `dpdpConsentAt` | `Pharmacist` sees full name, age, UHID; phone, address, ABHA are masked. |
+| 4 | `Allergy` | `id`, `clinicId`, `patientId`, `allergen`, `type` (`Drug\|Food\|Other`), `severity` (`Mild\|Moderate\|Severe`), `reaction`, `notedDate`, `recordedById` | Added by `Doctor` only; pinned in Consultation; drives Rx allergy warning. |
+| 5 | `ChronicCondition` | `id`, `clinicId`, `patientId`, `conditionName`, `diagnosedDate`, `status` (`Active\|Controlled\|Resolved`), `notes` | Added by `Doctor` only. |
+| 6 | `FamilyHistory` | `id`, `clinicId`, `patientId`, `relation`, `condition`, `notes` | Added by `Doctor` only. |
+| 7 | `CurrentMedicine` | `id`, `clinicId`, `patientId`, `medicineName`, `dose`, `frequency`, `startedDate`, `isActive` | Added by `Doctor` only; shown in Consultation Left Rail. |
 | 8 | `Appointment` | `id`, `clinicId`, `patientId`, `doctorId`, `scheduledAt`, `slotMinutes`, `reason`, `status` (`Scheduled\|CheckedIn\|Cancelled\|Completed`) | Links to `QueueEntry` on check-in. |
 | 9 | `QueueEntry` | `id`, `clinicId`, `patientId`, `doctorId`, `appointmentId` (optional), `tokenNumber`, `queueDate`, `status` (`Waiting\|InConsult\|Done\|NoShow`), `checkedInAt` | **No duplicate active entries** per patient per `queueDate`; `queueDate` resets in **IST** (`Asia/Kolkata`). |
 | 10 | `Visit` | `id`, `clinicId`, `patientId`, `doctorId`, `queueEntryId` (optional), `version`, `parentVisitId` (optional), `status` (`Draft\|Signed\|Superseded`), `noteMode` (`Structured\|FreeText`), `chiefComplaint`, `onset`, `duration`, `severity`, `aggravatingFactors`, `relievingFactors`, `examinationNotes`, `advice`, `followUpDate`, `signedAt`, `signedById` | **Signed visits cannot be edited.** Corrections create a new `Visit` (`version + 1`, `parentVisitId`) and supersede the old `Prescription`. |
@@ -178,23 +178,23 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 ## 5. Permission Table (Server-Enforced)
 
 > **Why:** Every permission below MUST be enforced on the server (Amplify Gen 2 authorization / AppSync / Lambda) to comply with DPDP privacy rules and prevent unauthorized clinical, prescribing, dispensing, or financial actions. UI hiding alone is never sufficient.
-> **VEAYOS Platform Admin vs Clinic Staff:** `Admin` is a **VEAYOS employee** (`custom:clinicId = VEAYOS`) who manages `Clinic`s, registers/edits `Doctor`s & `Staff` across clinics (including Cognito provisioning), and views `AuditLog`s — **with zero access to patient or clinical data**.
-> **DPDP Identity Masking:** `Nurse` and `Pharmacist` see **full name, age, and UHID** (to avoid wrong-patient errors); **phone, address, and ABHA are masked**.
+> **4 Roles Only (`PlatformAdmin`, `Doctor`, `Receptionist`, `Pharmacist`):** `PlatformAdmin` (`custom:clinicId = VEAYOS`) onboards clinics & staff across VEAYOS, reads audit logs & PITR backups — **with zero access to patient or clinical data**. Clinic Admin powers belong directly to `Doctor` (own clinic only). `Nurse` and standalone clinic `Admin` roles are removed.
+> **DPDP Identity Masking:** `Pharmacist` sees **full name, age, and UHID** (to avoid wrong-patient errors); **phone, address, and ABHA are masked**.
 
-| Resource / Action | Admin (VEAYOS) | Doctor | Receptionist | Nurse | Pharmacist |
-| --- | --- | --- | --- | --- | --- |
-| **Clinic & Staff Management** (all clinics) | Full (across clinics) | Read own clinic | Read own clinic | Read own clinic | Read own clinic |
-| **Audit Log** (view) | Full (all clinics) | No | No | No | No |
-| **Patient** (demographics) | **No** | Read + Edit | Create + Edit | Read (name/age/UHID; phone/addr/ABHA masked) | Read (name/age/UHID; phone/addr/ABHA masked) |
-| **Allergy, ChronicCondition, FamilyHistory, CurrentMedicine** | **No** | Full | **No** | Create + Read | Read (Allergies only, for safety) |
-| **Appointment & QueueEntry** | Read counts/status | Read + Start/Complete | Full | Read + Check-in | No |
-| **Vitals** | **No** | Full | No | Create + Read | No |
-| **Visit & Diagnosis** (notes, sign, new version) | **No** | Full (sign & new version) | No | Read non-private | No |
-| **VisitPrivateNote** | **No** | **Doctor only** | **No** | **No** | **No** |
-| **Prescription & PrescriptionTemplate** | **No** | Full (only Doctor signs) | Print signed Rx | Read signed | Read signed (cannot dispense `Superseded`) |
-| **LabOrder & LabResult** | **No** | Order + View + Flag | View order status only (no results) | Collect + Upload | No |
-| **StockBatch & Dispense** | Read stock/audit | Read stock | No | No | Full (Atomic Dispense & Stock) |
-| **Bill, Payment & Refund** | Full | Read visit bill | Create + Pay + Refund | No | Create pharmacy bill |
+| Resource / Action | PlatformAdmin (VEAYOS) | Doctor (Clinic + Admin) | Receptionist | Pharmacist |
+| --- | --- | --- | --- | --- |
+| **Clinic & Staff Management** | Full (all clinics) | Own clinic only | Read clinic settings | Read clinic settings |
+| **Audit Log & Backups (PITR)** | All clinics + PITR backups | Own clinic Audit Log (no PITR API) | No | No |
+| **Patient** (demographics) | **No** | Read + Edit | Create + Edit | Read (name/age/UHID; phone/addr/ABHA masked) |
+| **Allergy, ChronicCondition, FamilyHistory, CurrentMedicine** | **No** | Full | **No** | Read (Allergies only, for safety) |
+| **Appointment & QueueEntry** | Counts only (Analytics) | Full | Full | No |
+| **Vitals** | **No** | Full | **Create + Read** (Vitals only) | No |
+| **Visit & Diagnosis** (notes, sign, new version) | **No** | Full (sign & new version) | **No** | **No** |
+| **VisitPrivateNote** | **No** | **Doctor only** | **No** | **No** |
+| **Prescription & PrescriptionTemplate** | **No** | Full (only Doctor signs) | **No** | Read signed (cannot dispense `Superseded`) |
+| **LabOrder & LabResult** | **No** | Full (Order + Results + Imports) | Order status & requisition slip copy only (no notes/results) | No |
+| **StockBatch & Dispense** | **No** | Read stock/purchases | No | Full (Atomic Dispense & Stock) |
+| **Bill, Payment & Refund** | Counts only (Analytics) | Create + Pay + Refund | Create + Pay + Refund | Create + Pay + Refund |
 
 ---
 
@@ -202,14 +202,14 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 
 | # | Demo Step | Screens & Actions | Server / Data Verification |
 | --- | --- | --- | --- |
-| 1 | Register a patient with allergies and a chronic condition | `S2`: Receptionist creates `Patient`; Nurse or Doctor adds `Allergy` and `ChronicCondition` | Saved in Amplify; Receptionist blocked from clinical fields; Allergy pinned in `S6` |
-| 2 | Book a token, check in and record vitals | `S3` -> `S4`: Create `QueueEntry` (IST date, no duplicate), Check In, Nurse/Doctor saves `Vitals` | Token state moves `Waiting`; Vitals appear in `S6` header |
+| 1 | Register a patient with allergies and a chronic condition | `S2`: Receptionist creates `Patient`; Doctor adds `Allergy` and `ChronicCondition` | Saved in Amplify; Receptionist blocked from clinical fields; Allergy pinned in `S6` |
+| 2 | Book a token, check in and record vitals | `S3` -> `S4`: Create `QueueEntry` (IST date, no duplicate), Check In, Receptionist/Doctor saves `Vitals` | Token state moves `Waiting`; Vitals appear in `S6` header |
 | 3 | Complete a fever consultation with diagnosis and prescription | `S6` -> `S7`: Enter fever complaint, `Diagnosis`, `Prescription`, `VisitPrivateNote`, `Sign & Print` | `Visit` & `Prescription` locked (`Signed`); `VisitPrivateNote` excluded from PDF |
 | 4 | Prescribe a medicine the patient is allergic to and confirm the warning | `S7`: Add medicine matching `Allergy` (by name, generic, or `drugClass` from TEST list, e.g., `Penicillin` -> `Amoxicillin`) | Server checks at signing; requires `allergyOverrideReason` to sign |
-| 5 | Order a lab test, upload the result and view the trend | `S6`/`S8`: Create `LabOrder`, upload `LabResult` + file, open trend | Abnormal flag shown; trend displays historical values |
+| 5 | Order a lab test, upload the result and view the trend | `S6`/`S8`: Doctor creates `LabOrder`, uploads `LabResult` + file, opens trend (Receptionist prints requisition slip copy) | Abnormal flag shown; trend displays historical values; notes/results hidden from Receptionist |
 | 6 | Dispense medicine and confirm stock reduces | `S9`: Load `Signed` (non-`Superseded`) `Prescription`, select non-expired `StockBatch`, `Dispense` (full or partial) | Server-side atomic `StockBatch.quantityOnHand` reduction; never < 0 or > prescribed |
 | 7 | Take payment, issue a refund and show dues | `S10`: Create `Bill` (integer paise, server totals), record partial `Payment`, issue `Refund` | `duePaise` updates accurately on `Bill` |
-| 8 | Show what each role can and cannot open, plus the audit log | `S1`/`S11`: Switch roles, test blocked actions (e.g., Admin blocked from clinical data, Receptionist blocked from allergies), open `AuditLog` | Server rejects unauthorized actions (`Denied`) and logs all events without PII |
+| 8 | Show what each role can and cannot open, plus the audit log | `S1`/`S11`: Switch roles, test blocked actions (e.g., PlatformAdmin blocked from clinical data, Receptionist blocked from diagnosis/notes/prescriptions/allergies), open `AuditLog` | Server rejects unauthorized actions (`Denied`) and logs all events without PII |
 
 ---
 
@@ -219,4 +219,4 @@ Every entity is scoped by `clinicId` and includes `createdAt` and `updatedAt` ti
 2. **Backend Location:** `amplify/` TypeScript backend inside this same repository (monorepo), targeting `ap-south-1`.
 3. **Rx Language:** English-only Rx PDF/print in First Build (`Noto Sans Devanagari` bundled for future use); Hindi/Marathi Rx is **Later**.
 4. **Billing & GST:** Configurable GST % per line item (default `0`), one default consultation fee plus custom line items; all money stored in **integer paise** and all totals calculated on the server.
-5. **DPDP Masking:** `Nurse` and `Pharmacist` see full name, age, and UHID (patient safety), with phone, address, and ABHA masked. `Admin` sees no clinical data.
+5. **DPDP Masking:** `Pharmacist` sees full name, age, and UHID (patient safety), with phone, address, and ABHA masked. `PlatformAdmin` sees no patient/clinical data.

@@ -57,7 +57,7 @@ export async function handleVaccineOperation(
 
   switch (field) {
     case 'listClinicVaccineSchedule': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'list clinic vaccine schedule');
+      requireRole(caller, ['Doctor'], 'list clinic vaccine schedule');
       const res = await doc.send(
         new ScanCommand({
           TableName: tbl('TABLE_CLINIC_VACCINE_SCHEDULE'),
@@ -75,7 +75,7 @@ export async function handleVaccineOperation(
     }
 
     case 'saveClinicVaccineScheduleItem': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'edit clinic vaccine schedule');
+      requireRole(caller, ['Doctor'], 'edit clinic vaccine schedule');
       const v = validateClinicVaccineScheduleInput(parseJsonObject(args.payloadJson));
 
       const clinicScan = await doc.send(
@@ -182,7 +182,7 @@ export async function handleVaccineOperation(
     }
 
     case 'recordPatientVaccination': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'record patient vaccination');
+      requireRole(caller, ['Doctor'], 'record patient vaccination');
       const v = validatePatientVaccinationInput(parseJsonObject(args.payloadJson), todayIst);
 
       const patRes = await doc.send(
@@ -254,7 +254,7 @@ export async function handleVaccineOperation(
     }
 
     case 'listClinicPatientVaccinations': {
-      requireRole(caller, ['Doctor', 'Nurse'], 'list patient vaccinations');
+      requireRole(caller, ['Doctor'], 'list patient vaccinations');
       const patientId = typeof args.patientId === 'string' && args.patientId.trim() ? args.patientId.trim() : null;
       if (patientId) {
         const patRes = await doc.send(

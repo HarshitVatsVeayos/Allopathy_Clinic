@@ -50,17 +50,15 @@ function seedLabFixture() {
     service: new ClinicalOpsService(store),
     store,
     docA: { userId: 'doc-a', clinicId: 'clinic-a', role: 'Doctor' } as CallerContext,
-    nurseA: { userId: 'nurse-a', clinicId: 'clinic-a', role: 'Nurse' } as CallerContext,
     recepA: { userId: 'rec-a', clinicId: 'clinic-a', role: 'Receptionist' } as CallerContext,
     pharmA: { userId: 'pharm-a', clinicId: 'clinic-a', role: 'Pharmacist' } as CallerContext,
-    adminA: { userId: 'adm-a', clinicId: 'clinic-a', role: 'Admin' } as CallerContext,
+    platAdmin: { userId: 'plat-adm', clinicId: 'VEAYOS', role: 'PlatformAdmin' } as CallerContext,
     docB: { userId: 'doc-b', clinicId: 'clinic-b', role: 'Doctor' } as CallerContext,
-    nurseB: { userId: 'nurse-b', clinicId: 'clinic-b', role: 'Nurse' } as CallerContext,
   };
 }
 
-test('Lab orders: Doctor orders; Nurse/Receptionist/Pharmacist/Admin/signed-out blocked from ordering', () => {
-  const { service, docA, nurseA, recepA, pharmA, adminA } = seedLabFixture();
+test('Lab orders: Doctor orders; Receptionist/Pharmacist/PlatformAdmin/signed-out blocked from ordering', () => {
+  const { service, docA, recepA, pharmA, platAdmin } = seedLabFixture();
 
   const order = service.createLabOrder(docA, {
     patientId: 'pat-a',
@@ -81,7 +79,7 @@ test('Lab orders: Doctor orders; Nurse/Receptionist/Pharmacist/Admin/signed-out 
   });
   assert.equal(standalone.visitId, 'standalone');
 
-  for (const caller of [null, nurseA, recepA, pharmA, adminA]) {
+  for (const caller of [null, recepA, pharmA, platAdmin]) {
     assert.throws(
       () =>
         service.createLabOrder(caller, {
@@ -95,7 +93,7 @@ test('Lab orders: Doctor orders; Nurse/Receptionist/Pharmacist/Admin/signed-out 
 });
 
 test('Lab order visibility and status updates enforce role and clinic boundaries', () => {
-  const { service, docA, nurseA, recepA, pharmA, adminA, docB, nurseB } = seedLabFixture();
+  const { service, docA, recepA, pharmA, platAdmin, docB } = seedLabFixture();
   const order = service.createLabOrder(docA, {
     patientId: 'pat-a',
     visitId: 'vis-a',
@@ -103,32 +101,31 @@ test('Lab order visibility and status updates enforce role and clinic boundaries
     notes: 'Check fasting glucose too',
   });
 
-  // Receptionist sees order status only (notes redacted).
+  // Receptionist sees order status / copy only (notes redacted).
   const recList = service.listLabOrders(recepA, 'pat-a');
   assert.equal(recList.length, 1);
   assert.equal(recList[0].status, 'Ordered');
   assert.equal(recList[0].notes, undefined);
 
-  // Pharmacist, Admin, and Clinic B users are denied.
+  // Pharmacist, PlatformAdmin, and Clinic B users are denied.
   assert.throws(() => service.listLabOrders(pharmA), ForbiddenError);
-  assert.throws(() => service.listLabOrders(adminA), ForbiddenError);
+  assert.throws(() => service.listLabOrders(platAdmin), ForbiddenError);
   assert.throws(() => service.updateLabOrderStatus(recepA, order.id, 'SampleCollected'), ForbiddenError);
   assert.throws(() => service.updateLabOrderStatus(docB, order.id, 'SampleCollected'), ForbiddenError);
-  assert.throws(() => service.updateLabOrderStatus(nurseB, order.id, 'SampleCollected'), ForbiddenError);
 
-  const collected = service.updateLabOrderStatus(nurseA, order.id, 'SampleCollected');
+  const collected = service.updateLabOrderStatus(docA, order.id, 'SampleCollected');
   assert.equal(collected.status, 'SampleCollected');
 });
 
 test('Lab upload validation restricts to PDF, JPEG, PNG under 10 MB within caller clinic', () => {
-  const { service, docA, nurseA, recepA, pharmA, adminA, docB } = seedLabFixture();
+  const { service, docA, recepA, pharmA, platAdmin, docB } = seedLabFixture();
   const order = service.createLabOrder(docA, {
     patientId: 'pat-a',
     visitId: 'vis-a',
     testName: 'Liver Function Test',
   });
 
-  for (const caller of [null, recepA, pharmA, adminA, docB]) {
+  for (const caller of [null, recepA, pharmA, platAdmin, docB]) {
     assert.throws(
       () =>
         service.requestLabReportUpload(caller, {
@@ -177,14 +174,14 @@ test('Lab upload validation restricts to PDF, JPEG, PNG under 10 MB within calle
     ValidationError,
   );
 
-  // Valid PDF, JPEG, PNG pass for Doctor and Nurse with clinic-scoped S3 keys.
+  // Valid PDF, JPEG, PNG pass for Doctor with clinic-scoped S3 keys.
   for (const [fileName, contentType] of [
     ['cbc.pdf', 'application/pdf'],
     ['xray.jpg', 'image/jpeg'],
     ['scan.jpeg', 'image/jpeg'],
     ['echo.png', 'image/png'],
   ] as const) {
-    const req = service.requestLabReportUpload(nurseA, {
+    const req = service.requestLabReportUpload(docA, {
       labOrderId: order.id,
       fileName,
       contentType,
@@ -230,8 +227,8 @@ test('Abnormal flagging computes ONLY against entered reference bounds and never
   );
 });
 
-test('Recording results prevents cross-clinic S3 key spoofing and keeps Receptionist/Pharmacist/Admin out', () => {
-  const { service, store, docA, nurseA, recepA, pharmA, adminA, docB } = seedLabFixture();
+test('Recording results prevents cross-clinic S3 key spoofing and keeps Receptionist/Pharmacist/PlatformAdmin out', () => {
+  const { service, store, docA, recepA, pharmA, platAdmin, docB } = seedLabFixture();
   const order = service.createLabOrder(docA, {
     patientId: 'pat-a',
     visitId: 'vis-a',
@@ -241,7 +238,7 @@ test('Recording results prevents cross-clinic S3 key spoofing and keeps Receptio
   // Cross-clinic S3 key injection must fail.
   assert.throws(
     () =>
-      service.recordLabResult(nurseA, {
+      service.recordLabResult(docA, {
         labOrderId: order.id,
         valueText: '10.2',
         valueNumeric: 10.2,
@@ -252,13 +249,13 @@ test('Recording results prevents cross-clinic S3 key spoofing and keeps Receptio
   );
 
   // Valid recording with no entered bounds yields NotSpecified.
-  const upload = service.requestLabReportUpload(nurseA, {
+  const upload = service.requestLabReportUpload(docA, {
     labOrderId: order.id,
     fileName: 'hb.pdf',
     contentType: 'application/pdf',
     byteSize: 2048,
   });
-  const resNoBounds = service.recordLabResult(nurseA, {
+  const resNoBounds = service.recordLabResult(docA, {
     labOrderId: order.id,
     valueText: '10.2',
     valueNumeric: 10.2,
@@ -281,11 +278,11 @@ test('Recording results prevents cross-clinic S3 key spoofing and keeps Receptio
   });
   assert.equal(resWithBounds.abnormalFlag, 'Low');
 
-  // Receptionist, Pharmacist, Admin, and Clinic B cannot read LabResult.
-  for (const caller of [null, recepA, pharmA, adminA, docB]) {
+  // Receptionist, Pharmacist, PlatformAdmin, and Clinic B cannot read LabResult.
+  for (const caller of [null, recepA, pharmA, platAdmin, docB]) {
     assert.throws(() => service.getLabResult(caller, resWithBounds.id), ForbiddenError);
   }
-  assert.equal(service.getLabResult(nurseA, resWithBounds.id).valueText, '10.2');
+  assert.equal(service.getLabResult(docA, resWithBounds.id).valueText, '10.2');
 
   // Audit logs record allowed & denied calls with zero result values or patient names.
   assert.ok(store.auditLogs.some((l) => l.action === 'CREATE' && l.outcome === 'Allowed'));

@@ -92,7 +92,6 @@ export function computeFollowUpTiming(
 
 /**
  * Validates Diabetes/BP follow-up plan input and enforces Doctor-only clinical target notes.
- * Why: Nurses and Doctors can coordinate follow-up dates, while only a Doctor may set target notes.
  */
 export function validateChronicFollowUpInput(
   raw: Record<string, unknown>,

@@ -36,8 +36,8 @@ function validateDateOpt(raw: unknown, label: string): string | null {
 
 /**
  * Handles zero-PII clinic/branch analytics and PlatformAdmin-only PITR backup verification.
- * Why: Clinic Admins see only own clinic totals; PlatformAdmin sees cross-clinic totals and AWS PITR;
- * Doctors see assigned branches plus Doctor-only commonDiagnoses without patient identity.
+ * Why: PlatformAdmin sees cross-clinic totals and AWS PITR (without commonDiagnoses);
+ * clinic Doctors see assigned branches plus Doctor-only commonDiagnoses without patient identity.
  */
 export async function handleReportsOperation(
   caller: CallerContext,
@@ -47,7 +47,7 @@ export async function handleReportsOperation(
 ): Promise<unknown> {
   switch (field) {
     case 'getClinicReports': {
-      requireRole(caller, ['PlatformAdmin', 'Admin', 'Doctor'], 'view clinic analytics');
+      requireRole(caller, ['PlatformAdmin', 'Doctor'], 'view clinic analytics');
       const requestedClinic =
         typeof args.clinicId === 'string' && args.clinicId.trim()
           ? args.clinicId.trim()

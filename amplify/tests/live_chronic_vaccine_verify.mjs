@@ -73,7 +73,7 @@ function expectAllowed(name, res) {
 }
 
 async function main() {
-  const roles = ['Admin', 'Doctor', 'Receptionist', 'Nurse', 'Pharmacist'];
+  const roles = ['Doctor', 'Receptionist', 'Pharmacist'];
   const tokens = { 'clinic-a': {}, 'clinic-b': {} };
   for (const clinic of ['clinic-a', 'clinic-b']) {
     for (const role of roles) {
@@ -102,10 +102,10 @@ async function main() {
   const patAId = parseField(patRes, 'createPatientRecord')?.id;
   assert.ok(patAId);
 
-  // Record 2 Vitals readings (BP + Sugar)
+  // Record 2 Vitals readings (BP + Sugar) via Receptionist (new 4-role model)
   const vMut = `mutation($p: AWSJSON!) { recordVitalsRecord(payloadJson: $p) }`;
-  expectAllowed('Vitals #1: Nurse records BP+Sugar', await gql(tokens['clinic-a'].Nurse, vMut, { p: JSON.stringify({ patientId: patAId, bpSystolic: 146, bpDiastolic: 90, bloodSugarMgDl: 185, sugarType: 'Fasting' }) }));
-  expectAllowed('Vitals #2: Nurse records follow-up BP+Sugar', await gql(tokens['clinic-a'].Nurse, vMut, { p: JSON.stringify({ patientId: patAId, bpSystolic: 132, bpDiastolic: 82, bloodSugarMgDl: 158, sugarType: 'Fasting' }) }));
+  expectAllowed('Vitals #1: Receptionist records BP+Sugar', await gql(tokens['clinic-a'].Receptionist, vMut, { p: JSON.stringify({ patientId: patAId, bpSystolic: 146, bpDiastolic: 90, bloodSugarMgDl: 185, sugarType: 'Fasting' }) }));
+  expectAllowed('Vitals #2: Receptionist records follow-up BP+Sugar', await gql(tokens['clinic-a'].Receptionist, vMut, { p: JSON.stringify({ patientId: patAId, bpSystolic: 132, bpDiastolic: 82, bloodSugarMgDl: 158, sugarType: 'Fasting' }) }));
 
   // 1. Chronic Diabetes/BP Follow-up RBAC & cross-clinic checks
   const savePlanMut = `mutation($p: AWSJSON!) { saveChronicFollowUpPlan(payloadJson: $p) }`;
@@ -115,23 +115,17 @@ async function main() {
   expectDenied('Chronic: Signed-out summary rejected', await gql(null, summaryQ, { p: patAId }));
   expectDenied('Chronic: Signed-out overdue list rejected', await gql(null, overdueQ, {}));
   for (const [label, tok] of [
-    ['Admin', veayosAdmin],
+    ['PlatformAdmin', veayosAdmin],
     ['Receptionist', tokens['clinic-a'].Receptionist],
     ['Pharmacist', tokens['clinic-a'].Pharmacist],
     ['Doctor B', tokens['clinic-b'].Doctor],
-    ['Nurse B', tokens['clinic-b'].Nurse],
   ]) {
     expectDenied(`Chronic: ${label} cannot save plan`, await gql(tok, savePlanMut, { p: JSON.stringify({ patientId: patAId, program: 'Both', nextReviewDate: '2026-12-01' }) }));
     expectDenied(`Chronic: ${label} cannot read summary`, await gql(tok, summaryQ, { p: patAId }));
   }
-  expectDenied('Chronic: Admin cannot list overdue', await gql(veayosAdmin, overdueQ, {}));
+  expectDenied('Chronic: PlatformAdmin cannot list overdue', await gql(veayosAdmin, overdueQ, {}));
   expectDenied('Chronic: Receptionist cannot list overdue', await gql(tokens['clinic-a'].Receptionist, overdueQ, {}));
   expectDenied('Chronic: Pharmacist cannot list overdue', await gql(tokens['clinic-a'].Pharmacist, overdueQ, {}));
-
-  expectDenied(
-    'Chronic: Nurse cannot set clinical targetNote',
-    await gql(tokens['clinic-a'].Nurse, savePlanMut, { p: JSON.stringify({ patientId: patAId, program: 'Diabetes', nextReviewDate: '2026-12-01', targetNote: 'Target' }) }),
-  );
 
   const planRes = await gql(
     tokens['clinic-a'].Doctor,
@@ -142,19 +136,19 @@ async function main() {
   const plan = parseField(planRes, 'saveChronicFollowUpPlan');
   record('Chronic: overdue computed against nextReviewDate', plan?.isOverdue === true && plan?.daysOverdue > 0, `days=${plan?.daysOverdue}`);
 
-  const nurseSum = await gql(tokens['clinic-a'].Nurse, summaryQ, { p: patAId });
-  expectAllowed('Chronic: Nurse reads summary with readings', nurseSum);
-  const sumData = parseField(nurseSum, 'getChronicCarePatientSummary');
+  const docSum = await gql(tokens['clinic-a'].Doctor, summaryQ, { p: patAId });
+  expectAllowed('Chronic: Doctor reads summary with chronological Receptionist vitals', docSum);
+  const sumData = parseField(docSum, 'getChronicCarePatientSummary');
   record(
-    'Chronic: Nurse sees masked PII & chronological readings',
-    sumData?.patient?.phone === '••••••0912' && (sumData?.vitals?.length ?? 0) === 2,
+    'Chronic: Doctor sees chronological Receptionist vitals readings',
+    (sumData?.vitals?.length ?? 0) === 2,
     `vitals=${sumData?.vitals?.length}`,
   );
 
-  const ovRes = await gql(tokens['clinic-a'].Nurse, overdueQ, { pg: 'All', f: 'Overdue' });
-  expectAllowed('Chronic: Nurse lists Clinic A overdue follow-ups', ovRes);
+  const ovRes = await gql(tokens['clinic-a'].Doctor, overdueQ, { pg: 'All', f: 'Overdue' });
+  expectAllowed('Chronic: Doctor lists Clinic A overdue follow-ups', ovRes);
   const ovList = parseField(ovRes, 'listChronicOverdueFollowUps') ?? [];
-  record('Chronic: Newly created overdue patient appears in overdue list', ovList.some((x) => x.patientId === patAId && x.patientPhoneMasked === '••••••0912'));
+  record('Chronic: Newly created overdue patient appears in overdue list', ovList.some((x) => x.patientId === patAId));
 
   // 2. Clinic Vaccine Schedule & Doctor Approval RBAC
   const listSchedQ = `query { listClinicVaccineSchedule }`;
@@ -165,7 +159,7 @@ async function main() {
 
   expectDenied('Vaccine: Signed-out list schedule rejected', await gql(null, listSchedQ));
   for (const [label, tok] of [
-    ['Admin', veayosAdmin],
+    ['PlatformAdmin', veayosAdmin],
     ['Receptionist', tokens['clinic-a'].Receptionist],
     ['Pharmacist', tokens['clinic-a'].Pharmacist],
   ]) {
@@ -173,20 +167,20 @@ async function main() {
     expectDenied(`Vaccine: ${label} cannot list patient vaccinations`, await gql(tok, listVaxQ, { p: patAId }));
   }
 
-  const schedDraftRes = await gql(tokens['clinic-a'].Nurse, saveSchedMut, {
+  const schedDraftRes = await gql(tokens['clinic-a'].Doctor, saveSchedMut, {
     p: JSON.stringify({ vaccineName: `ClinicVax-${ts}`, doseLabel: 'Dose 1', scheduleNote: 'Clinic editable item TEST' }),
   });
-  expectAllowed('Vaccine: Nurse creates editable clinic schedule item (Draft)', schedDraftRes);
+  expectAllowed('Vaccine: Doctor creates editable clinic schedule item (Draft)', schedDraftRes);
   const schedDraft = parseField(schedDraftRes, 'saveClinicVaccineScheduleItem');
   record('Vaccine: New item starts Draft awaiting Doctor approval', schedDraft?.status === 'Draft');
 
   expectDenied(
-    'Vaccine: Nurse cannot assign unapproved Draft schedule to patient',
-    await gql(tokens['clinic-a'].Nurse, recVaxMut, { p: JSON.stringify({ patientId: patAId, scheduleItemId: schedDraft.id, dueDate: '2026-12-20' }) }),
+    'Vaccine: Cannot assign unapproved Draft schedule to patient',
+    await gql(tokens['clinic-a'].Doctor, recVaxMut, { p: JSON.stringify({ patientId: patAId, scheduleItemId: schedDraft.id, dueDate: '2026-12-20' }) }),
   );
   expectDenied(
-    'Vaccine: Nurse cannot approve schedule',
-    await gql(tokens['clinic-a'].Nurse, approveSchedMut, { id: schedDraft.id, d: 'Approved' }),
+    'Vaccine: Receptionist cannot approve schedule',
+    await gql(tokens['clinic-a'].Receptionist, approveSchedMut, { id: schedDraft.id, d: 'Approved' }),
   );
   expectDenied(
     'Vaccine: Clinic B Doctor cannot approve Clinic A schedule',
@@ -200,13 +194,13 @@ async function main() {
 
   expectDenied(
     'Vaccine: Future givenDate rejected',
-    await gql(tokens['clinic-a'].Nurse, recVaxMut, { p: JSON.stringify({ patientId: patAId, scheduleItemId: schedDraft.id, dueDate: '2026-12-20', givenDate: '2099-01-01' }) }),
+    await gql(tokens['clinic-a'].Doctor, recVaxMut, { p: JSON.stringify({ patientId: patAId, scheduleItemId: schedDraft.id, dueDate: '2026-12-20', givenDate: '2099-01-01' }) }),
   );
 
-  const vaxDueRes = await gql(tokens['clinic-a'].Nurse, recVaxMut, {
+  const vaxDueRes = await gql(tokens['clinic-a'].Doctor, recVaxMut, {
     p: JSON.stringify({ patientId: patAId, scheduleItemId: schedDraft.id, dueDate: '2026-12-20' }),
   });
-  expectAllowed('Vaccine: Nurse assigns Approved vaccine with due date', vaxDueRes);
+  expectAllowed('Vaccine: Doctor assigns Approved vaccine with due date', vaxDueRes);
   const vaxDue = parseField(vaxDueRes, 'recordPatientVaccination');
   record('Vaccine: Overdue dueDate flagged Overdue', vaxDue?.computedStatus === 'Overdue', `status=${vaxDue?.computedStatus}`);
 
