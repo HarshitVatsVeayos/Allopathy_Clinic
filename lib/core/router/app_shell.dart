@@ -211,6 +211,11 @@ class AppShell extends ConsumerWidget {
     }
     if (role == ClinicRole.doctor) {
       items.add((
+        route: '/dashboard',
+        label: 'Dashboard',
+        icon: Icons.bar_chart_rounded,
+      ));
+      items.add((
         route: '/queue',
         label: 'Queue',
         icon: Icons.format_list_numbered,

@@ -224,6 +224,45 @@ class _FakeOnboardingRepo implements OnboardingRepository {
     required String resourceId,
     String? actionDetail,
   }) async {}
+
+  @override
+  Future<DoctorDashboardMetricsModel> getDoctorDashboardMetrics({
+    String? period,
+  }) async => DoctorDashboardMetricsModel(
+    clinicId: 'D-0001',
+    clinicName: 'Rao Care Clinic',
+    dashboardLayout: doctorLayout,
+    dashboardPeriod: period ?? 'Weekly',
+    period: period ?? 'Weekly',
+    todayIst: '2026-12-31',
+    todayDistinctPatients: 1,
+    totalPatients: 12,
+    netRevenuePaise: 50000,
+    buckets: const [
+      DashboardBucketModel(
+        label: 'Mon',
+        fromDate: '2026-12-28',
+        toDate: '2026-12-28',
+        visitsCount: 4,
+        netPaise: 50000,
+      ),
+      DashboardBucketModel(
+        label: 'Thu',
+        fromDate: '2026-12-31',
+        toDate: '2026-12-31',
+        visitsCount: 1,
+        isPartial: true,
+      ),
+    ],
+  );
+
+  @override
+  Future<void> setDoctorDashboardPreferences({
+    String? dashboardLayout,
+    String? dashboardPeriod,
+  }) async {
+    if (dashboardLayout != null) doctorLayout = dashboardLayout;
+  }
 }
 
 class _FakeAdminRepo implements AdminRepository {
@@ -611,7 +650,8 @@ void main() {
       expect(onbRepo.doctorHasSeenWelcome, true);
       expect(onbRepo.doctorLayout, 'consult_focus');
       expect(find.text('Welcome to the VEAYOS Group'), findsNothing);
-      expect(find.text('Layout: consult_focus'), findsOneWidget);
+      expect(find.text('Doctor Dashboard'), findsOneWidget);
+      expect(find.text('Consult Focus · Rao Care Clinic'), findsOneWidget);
     },
   );
 }

@@ -396,3 +396,200 @@ class PrintableFinalisedBundleModel {
   final List<PrintableFinalisedRxModel> prescriptions;
   final List<PrintableFinalisedDocModel> documents;
 }
+
+/// Returns friendly human-readable title for a dashboard layout key (never exposes internal IDs).
+String friendlyDashboardLayoutTitle(String id) => kDashboardLayoutOptions
+    .firstWhere((e) => e.id == id, orElse: () => kDashboardLayoutOptions.first)
+    .title;
+
+/// Single time bucket returned by server Doctor Dashboard metrics.
+class DashboardBucketModel {
+  /// Creates a [DashboardBucketModel].
+  const DashboardBucketModel({
+    required this.label,
+    required this.fromDate,
+    required this.toDate,
+    this.visitsCount = 0,
+    this.collectedPaise = 0,
+    this.refundedPaise = 0,
+    this.netPaise = 0,
+    this.isPartial = false,
+    this.isFuture = false,
+  });
+
+  /// Parses JSON into [DashboardBucketModel].
+  factory DashboardBucketModel.fromJson(Map<String, dynamic> json) =>
+      DashboardBucketModel(
+        label: json['label'] as String? ?? '',
+        fromDate: json['fromDate'] as String? ?? '',
+        toDate: json['toDate'] as String? ?? '',
+        visitsCount: (json['visitsCount'] as num?)?.toInt() ?? 0,
+        collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+        refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
+        netPaise: (json['netPaise'] as num?)?.toInt() ?? 0,
+        isPartial: json['isPartial'] as bool? ?? false,
+        isFuture: json['isFuture'] as bool? ?? false,
+      );
+
+  final String label;
+  final String fromDate;
+  final String toDate;
+  final int visitsCount;
+  final int collectedPaise;
+  final int refundedPaise;
+  final int netPaise;
+  final bool isPartial;
+  final bool isFuture;
+}
+
+/// Today's IST queue row included in Doctor Dashboard metrics.
+class DashboardQueueRowModel {
+  /// Creates a [DashboardQueueRowModel].
+  const DashboardQueueRowModel({
+    required this.id,
+    required this.patientId,
+    required this.patientName,
+    this.patientUhid = '',
+    required this.tokenNumber,
+    required this.status,
+    this.queueDate = '',
+  });
+
+  /// Parses JSON into [DashboardQueueRowModel].
+  factory DashboardQueueRowModel.fromJson(Map<String, dynamic> json) =>
+      DashboardQueueRowModel(
+        id: json['id'] as String? ?? '',
+        patientId: json['patientId'] as String? ?? '',
+        patientName: json['patientName'] as String? ?? 'Patient',
+        patientUhid: json['patientUhid'] as String? ?? '',
+        tokenNumber: json['tokenNumber'] as String? ?? '',
+        status: json['status'] as String? ?? 'Waiting',
+        queueDate: json['queueDate'] as String? ?? '',
+      );
+
+  final String id;
+  final String patientId;
+  final String patientName;
+  final String patientUhid;
+  final String tokenNumber;
+  final String status;
+  final String queueDate;
+}
+
+/// Payment or refund row rendered in Collections Desk latest receipts.
+class DashboardReceiptRowModel {
+  /// Creates a [DashboardReceiptRowModel].
+  const DashboardReceiptRowModel({
+    required this.id,
+    required this.receiptNumber,
+    required this.patientName,
+    required this.mode,
+    this.isRefund = false,
+    required this.amountPaise,
+    required this.signedAmountPaise,
+    this.timestamp = '',
+  });
+
+  /// Parses JSON into [DashboardReceiptRowModel].
+  factory DashboardReceiptRowModel.fromJson(Map<String, dynamic> json) =>
+      DashboardReceiptRowModel(
+        id: json['id'] as String? ?? '',
+        receiptNumber: json['receiptNumber'] as String? ?? '',
+        patientName: json['patientName'] as String? ?? 'Patient',
+        mode: json['mode'] as String? ?? 'Cash',
+        isRefund: json['isRefund'] as bool? ?? false,
+        amountPaise: (json['amountPaise'] as num?)?.toInt() ?? 0,
+        signedAmountPaise: (json['signedAmountPaise'] as num?)?.toInt() ?? 0,
+        timestamp: json['timestamp'] as String? ?? '',
+      );
+
+  final String id;
+  final String receiptNumber;
+  final String patientName;
+  final String mode;
+  final bool isRefund;
+  final int amountPaise;
+  final int signedAmountPaise;
+  final String timestamp;
+}
+
+/// Complete server-calculated payload driving all 6 Doctor Dashboard layouts.
+class DoctorDashboardMetricsModel {
+  /// Creates a [DoctorDashboardMetricsModel].
+  const DoctorDashboardMetricsModel({
+    this.clinicId = '',
+    this.clinicName = '',
+    this.queueOwnershipMode = 'ReceptionLed',
+    this.doctorName = 'Doctor',
+    this.dashboardLayout = 'practice_overview',
+    this.dashboardPeriod = 'Weekly',
+    this.todayIst = '',
+    this.todayDistinctPatients = 0,
+    this.totalPatients = 0,
+    this.period = 'Weekly',
+    this.collectedPaise = 0,
+    this.refundedPaise = 0,
+    this.netRevenuePaise = 0,
+    this.buckets = const [],
+    this.todayQueue = const [],
+    this.latestReceipts = const [],
+  });
+
+  /// Parses JSON into [DoctorDashboardMetricsModel].
+  factory DoctorDashboardMetricsModel.fromJson(
+    Map<String, dynamic> json,
+  ) => DoctorDashboardMetricsModel(
+    clinicId: json['clinicId'] as String? ?? '',
+    clinicName: json['clinicName'] as String? ?? '',
+    queueOwnershipMode: json['queueOwnershipMode'] as String? ?? 'ReceptionLed',
+    doctorName: json['doctorName'] as String? ?? 'Doctor',
+    dashboardLayout: json['dashboardLayout'] as String? ?? 'practice_overview',
+    dashboardPeriod: json['dashboardPeriod'] as String? ?? 'Weekly',
+    todayIst: json['todayIst'] as String? ?? '',
+    todayDistinctPatients:
+        (json['todayDistinctPatients'] as num?)?.toInt() ?? 0,
+    totalPatients: (json['totalPatients'] as num?)?.toInt() ?? 0,
+    period: json['period'] as String? ?? 'Weekly',
+    collectedPaise: (json['collectedPaise'] as num?)?.toInt() ?? 0,
+    refundedPaise: (json['refundedPaise'] as num?)?.toInt() ?? 0,
+    netRevenuePaise: (json['netRevenuePaise'] as num?)?.toInt() ?? 0,
+    buckets: (json['buckets'] as List<dynamic>? ?? [])
+        .map(
+          (e) => DashboardBucketModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+    todayQueue: (json['todayQueue'] as List<dynamic>? ?? [])
+        .map(
+          (e) => DashboardQueueRowModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+    latestReceipts: (json['latestReceipts'] as List<dynamic>? ?? [])
+        .map(
+          (e) => DashboardReceiptRowModel.fromJson(
+            Map<String, dynamic>.from(e as Map),
+          ),
+        )
+        .toList(),
+  );
+
+  final String clinicId;
+  final String clinicName;
+  final String queueOwnershipMode;
+  final String doctorName;
+  final String dashboardLayout;
+  final String dashboardPeriod;
+  final String todayIst;
+  final int todayDistinctPatients;
+  final int totalPatients;
+  final String period;
+  final int collectedPaise;
+  final int refundedPaise;
+  final int netRevenuePaise;
+  final List<DashboardBucketModel> buckets;
+  final List<DashboardQueueRowModel> todayQueue;
+  final List<DashboardReceiptRowModel> latestReceipts;
+}

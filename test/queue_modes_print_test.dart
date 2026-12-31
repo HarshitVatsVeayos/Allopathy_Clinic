@@ -157,6 +157,24 @@ class _ModeOnboardingRepo implements OnboardingRepository {
     required String resourceId,
     String? actionDetail,
   }) async {}
+
+  @override
+  Future<DoctorDashboardMetricsModel> getDoctorDashboardMetrics({
+    String? period,
+  }) async => DoctorDashboardMetricsModel(
+    clinicId: 'clinic-a',
+    clinicName: 'Clinic A',
+    queueOwnershipMode: mode,
+    dashboardLayout: 'practice_overview',
+    period: period ?? 'Weekly',
+    todayIst: '2026-12-31',
+  );
+
+  @override
+  Future<void> setDoctorDashboardPreferences({
+    String? dashboardLayout,
+    String? dashboardPeriod,
+  }) async {}
 }
 
 class _ModeAdminRepo implements AdminRepository {
@@ -491,6 +509,10 @@ void main() {
           child: const VeayosApp(),
         ),
       );
+      await tester.pumpAndSettle();
+
+      // Navigate Doctor from Dashboard home to Queue
+      await tester.tap(find.text('Queue').first);
       await tester.pumpAndSettle();
 
       expect(find.text('Start consultation'), findsOneWidget);

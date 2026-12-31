@@ -1,6 +1,7 @@
 // File: lib/core/router/app_router.dart
 // Purpose: go_router configuration with authentication and role-based route guards.
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,6 +18,7 @@ import '../../features/billing/presentation/records_screen.dart';
 import '../../features/consultation/presentation/consultation_review_screen.dart';
 import '../../features/consultation/presentation/consultation_screen.dart';
 import '../../features/consultation/presentation/print_rx_screen.dart';
+import '../../features/dashboard/presentation/doctor_dashboard_screen.dart';
 import '../../features/documents/presentation/documents_screen.dart';
 import '../../features/lab/presentation/lab_screen.dart';
 import '../../features/patients/presentation/patients_screen.dart';
@@ -29,12 +31,17 @@ import 'app_shell.dart';
 
 /// Provides the [GoRouter] configured with Cognito auth and role guards.
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authControllerProvider);
-  final doctorOnboardingAsync = ref.watch(doctorOnboardingStateProvider);
+  final refresh = ValueNotifier<int>(0);
+  ref.onDispose(refresh.dispose);
+  ref.listen(authControllerProvider, (_, __) => refresh.value++);
+  ref.listen(doctorOnboardingStateProvider, (_, __) => refresh.value++);
 
   return GoRouter(
     initialLocation: '/login',
+    refreshListenable: refresh,
     redirect: (context, state) {
+      final authState = ref.read(authControllerProvider);
+      final doctorOnboardingAsync = ref.read(doctorOnboardingStateProvider);
       if (authState.isLoading) return null;
       final session = authState.valueOrNull;
       final loc = state.matchedLocation;
@@ -58,9 +65,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         }
         if (loc.startsWith('/welcome') &&
             doctorOnboardingAsync.valueOrNull?.hasSeenWelcome == true) {
-          return '/queue';
+          return '/dashboard';
         }
       } else if (loc.startsWith('/welcome')) {
+        return _homeForRole(session.role);
+      }
+      if (loc.startsWith('/dashboard') && session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
 
@@ -130,6 +140,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         builder: (context, state, child) => AppShell(child: child),
         routes: [
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const DoctorDashboardScreen(),
+          ),
           GoRoute(path: '/queue', builder: (_, __) => const QueueScreen()),
           GoRoute(
             path: '/patients',
@@ -222,6 +236,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
 String _homeForRole(ClinicRole role) => switch (role) {
   ClinicRole.platformAdmin => '/admin/onboard',
+  ClinicRole.doctor => '/dashboard',
   ClinicRole.pharmacist => '/pharmacy',
   _ => '/queue',
 };

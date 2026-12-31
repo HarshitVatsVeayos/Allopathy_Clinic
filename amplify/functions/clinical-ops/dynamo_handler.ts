@@ -19,6 +19,7 @@ import {
 import { handleA4Operation } from './dynamo_a4.ts';
 import { handleBillingOperation } from './dynamo_billing.ts';
 import { handleChronicOperation } from './dynamo_chronic.ts';
+import { handleDoctorDashboardOperation } from './dashboard_metrics.ts';
 import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handleLabImportOperation } from './dynamo_lab_import.ts';
@@ -103,7 +104,8 @@ export async function handleDynamoMutation(
       field !== 'getDoctorOnboardingState' &&
       field !== 'setClinicQueueMode' &&
       field !== 'listPrintableFinalisedItems' &&
-      field !== 'recordPrintAuditEvent'
+      field !== 'recordPrintAuditEvent' &&
+      field !== 'getDoctorDashboardMetrics'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -242,6 +244,9 @@ async function executeField(
     case 'listPrintableFinalisedItems':
     case 'recordPrintAuditEvent':
       return handlePrintOperation(caller, field, args);
+    case 'getDoctorDashboardMetrics':
+    case 'setDoctorDashboardPreferences':
+      return handleDoctorDashboardOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }

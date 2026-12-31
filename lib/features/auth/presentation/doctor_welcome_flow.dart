@@ -45,7 +45,7 @@ class _DoctorWelcomeScreenState extends ConsumerState<DoctorWelcomeScreen> {
       if (!mounted) return;
       final router = GoRouter.maybeOf(context);
       if (router != null) {
-        router.go('/queue');
+        router.go('/dashboard');
       }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());

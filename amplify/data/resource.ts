@@ -799,6 +799,23 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.groups(['Doctor', 'Receptionist'])])
       .handler(sharedLambdaResolver),
+
+    getDoctorDashboardMetrics: a
+      .query()
+      .arguments({ period: a.string() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    setDoctorDashboardPreferences: a
+      .mutation()
+      .arguments({
+        dashboardLayout: a.string(),
+        dashboardPeriod: a.string(),
+      })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

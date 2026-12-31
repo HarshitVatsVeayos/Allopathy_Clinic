@@ -83,6 +83,17 @@ abstract class OnboardingRepository {
     required String resourceId,
     String? actionDetail,
   });
+
+  /// Fetches server-calculated Doctor Dashboard metrics scoped to caller clinic.
+  Future<DoctorDashboardMetricsModel> getDoctorDashboardMetrics({
+    String? period,
+  }) async => const DoctorDashboardMetricsModel();
+
+  /// Persists the Doctor's chosen dashboard layout and/or period on the server.
+  Future<void> setDoctorDashboardPreferences({
+    String? dashboardLayout,
+    String? dashboardPeriod,
+  }) async {}
 }
 
 /// Amplify AppSync implementation of [OnboardingRepository].
@@ -321,6 +332,39 @@ class AmplifyOnboardingRepository implements OnboardingRepository {
         't': resourceType,
         'id': resourceId,
         if (actionDetail != null && actionDetail.isNotEmpty) 'd': actionDetail,
+      },
+      isMutation: true,
+    );
+  }
+
+  @override
+  Future<DoctorDashboardMetricsModel> getDoctorDashboardMetrics({
+    String? period,
+  }) async {
+    final data = await _amplify.executeGraphQL(
+      document: r'query($p: String) { getDoctorDashboardMetrics(period: $p) }',
+      fieldName: 'getDoctorDashboardMetrics',
+      variables: {if (period != null && period.isNotEmpty) 'p': period},
+    );
+    return DoctorDashboardMetricsModel.fromJson(
+      Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  @override
+  Future<void> setDoctorDashboardPreferences({
+    String? dashboardLayout,
+    String? dashboardPeriod,
+  }) async {
+    await _amplify.executeGraphQL(
+      document:
+          r'mutation($l: String, $p: String) { setDoctorDashboardPreferences(dashboardLayout: $l, dashboardPeriod: $p) }',
+      fieldName: 'setDoctorDashboardPreferences',
+      variables: {
+        if (dashboardLayout != null && dashboardLayout.isNotEmpty)
+          'l': dashboardLayout,
+        if (dashboardPeriod != null && dashboardPeriod.isNotEmpty)
+          'p': dashboardPeriod,
       },
       isMutation: true,
     );
