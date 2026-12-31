@@ -8,6 +8,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../admin/domain/admin_models.dart';
+import '../../admin/domain/letterhead_models.dart';
 import '../../patients/domain/patient_models.dart';
 import '../domain/consultation_models.dart';
 import 'rx_phrase_catalog.dart';
@@ -196,21 +197,46 @@ class PrintableRxDocument {
 
 /// Builds A4 and A5 PDF bytes for [PrintableRxDocument] using clinic letterhead and Devanagari-capable fonts.
 abstract final class RxPdfBuilder {
-  /// Generates PDF bytes for [docData] in [paperSize] using [fonts].
+  /// Generates PDF bytes for [docData] in A4 (or [paperSize] when no A4 letterhead is active) using [fonts].
   static Future<Uint8List> buildPdf({
     required PrintableRxDocument docData,
-    required RxPdfPaperSize paperSize,
+    RxPdfPaperSize paperSize = RxPdfPaperSize.a4,
     VeayosPdfFontBundle? fonts,
+    LetterheadPrintConfig? letterhead,
   }) async {
     final f = fonts ?? await VeayosPdfFontBundle.loadFromAssets();
-    final isA5 = paperSize == RxPdfPaperSize.a5;
+    final hasLetterhead = letterhead != null;
+    final hasImage =
+        letterhead?.imageBytes != null && letterhead!.imageBytes!.isNotEmpty;
+    final isA5 = !hasLetterhead && paperSize == RxPdfPaperSize.a5;
     final compact = isA5 ? 0.88 : 1.0;
 
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: f.body,
-        bold: f.bodyBold,
-        fontFallback: [f.devanagari, f.devanagariBold],
+    final baseTheme = pw.ThemeData.withFont(
+      base: f.body,
+      bold: f.bodyBold,
+      fontFallback: [f.devanagari, f.devanagariBold],
+    );
+    final pdf = pw.Document(theme: baseTheme);
+    final bgImage = hasImage ? pw.MemoryImage(letterhead.imageBytes!) : null;
+    final pageTheme = pw.PageTheme(
+      pageFormat: hasLetterhead ? PdfPageFormat.a4 : paperSize.format,
+      theme: baseTheme,
+      margin: hasLetterhead
+          ? pw.EdgeInsets.fromLTRB(
+              letterhead.leftMm * PdfPageFormat.mm,
+              letterhead.headerMm * PdfPageFormat.mm,
+              letterhead.rightMm * PdfPageFormat.mm,
+              letterhead.footerMm * PdfPageFormat.mm,
+            )
+          : pw.EdgeInsets.all(isA5 ? 18 : 28),
+      buildBackground: (_) => pw.FullPage(
+        ignoreMargins: true,
+        child: bgImage != null
+            ? pw.Container(
+                color: PdfColors.white,
+                child: pw.Image(bgImage, fit: pw.BoxFit.contain),
+              )
+            : pw.Container(color: PdfColors.white),
       ),
     );
 
@@ -218,90 +244,111 @@ abstract final class RxPdfBuilder {
       font: f.devanagari,
       fontFallback: [f.body, f.devanagari],
       fontSize: 9.5 * compact,
+      color: PdfColors.black,
     );
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: paperSize.format,
-        margin: pw.EdgeInsets.all(isA5 ? 18 : 28),
+        pageTheme: pageTheme,
         build: (context) => [
-          // Clinic Letterhead
-          pw.Container(
-            padding: const pw.EdgeInsets.only(bottom: 8),
-            decoration: const pw.BoxDecoration(
-              border: pw.Border(
-                bottom: pw.BorderSide(color: PdfColors.blueGrey800, width: 1.2),
+          if (hasImage) ...[
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'Date: ${docData.printedAtDate}',
+                style: pw.TextStyle(
+                  font: f.mono,
+                  fontSize: 8.5 * compact,
+                  color: PdfColors.black,
+                ),
               ),
             ),
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Expanded(
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        docData.clinicName,
-                        style: pw.TextStyle(
-                          font: f.heading,
-                          fontSize: 16 * compact,
-                          color: PdfColor.fromInt(0xFF04215A),
-                        ),
-                      ),
-                      if (docData.clinicAddress.isNotEmpty)
-                        pw.Text(
-                          docData.clinicAddress,
-                          style: pw.TextStyle(fontSize: 9 * compact),
-                        ),
-                      if (docData.clinicPhone.isNotEmpty)
-                        pw.Text(
-                          'Ph: ${docData.clinicPhone}',
-                          style: pw.TextStyle(
-                            font: f.mono,
-                            fontSize: 8.5 * compact,
-                          ),
-                        ),
-                      if (docData.clinicTimings.isNotEmpty)
-                        pw.Text(
-                          'OPD: ${docData.clinicTimings}',
-                          style: pw.TextStyle(
-                            font: f.mono,
-                            fontSize: 8.5 * compact,
-                          ),
-                        ),
-                    ],
+            pw.SizedBox(height: 6),
+          ],
+          // Clinic Header (compact safe-area strip when uploaded A4 image is active)
+          if (!hasImage)
+            pw.Container(
+              padding: const pw.EdgeInsets.only(bottom: 8),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(
+                    color: PdfColors.blueGrey800,
+                    width: 1.2,
                   ),
                 ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      docData.doctorName,
-                      style: pw.TextStyle(
-                        font: f.bodyBold,
-                        fontSize: 11 * compact,
-                      ),
+              ),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          docData.clinicName,
+                          style: pw.TextStyle(
+                            font: f.heading,
+                            fontSize: 16 * compact,
+                            color: PdfColor.fromInt(0xFF04215A),
+                          ),
+                        ),
+                        if (docData.clinicAddress.isNotEmpty)
+                          pw.Text(
+                            docData.clinicAddress,
+                            style: pw.TextStyle(
+                              fontSize: 9 * compact,
+                              color: PdfColors.black,
+                            ),
+                          ),
+                        if (docData.clinicPhone.isNotEmpty)
+                          pw.Text(
+                            'Ph: ${docData.clinicPhone}',
+                            style: pw.TextStyle(
+                              font: f.mono,
+                              fontSize: 8.5 * compact,
+                            ),
+                          ),
+                        if (docData.clinicTimings.isNotEmpty)
+                          pw.Text(
+                            'OPD: ${docData.clinicTimings}',
+                            style: pw.TextStyle(
+                              font: f.mono,
+                              fontSize: 8.5 * compact,
+                            ),
+                          ),
+                      ],
                     ),
-                    pw.Text(
-                      'Reg. No: ${docData.doctorRegNumber.isEmpty ? 'Pending' : docData.doctorRegNumber}',
-                      style: pw.TextStyle(
-                        font: f.mono,
-                        fontSize: 8.5 * compact,
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        docData.doctorName,
+                        style: pw.TextStyle(
+                          font: f.bodyBold,
+                          fontSize: 11 * compact,
+                        ),
                       ),
-                    ),
-                    pw.Text(
-                      'Date: ${docData.printedAtDate}',
-                      style: pw.TextStyle(
-                        font: f.mono,
-                        fontSize: 8.5 * compact,
+                      pw.Text(
+                        'Reg. No: ${docData.doctorRegNumber.isEmpty ? 'Pending' : docData.doctorRegNumber}',
+                        style: pw.TextStyle(
+                          font: f.mono,
+                          fontSize: 8.5 * compact,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      pw.Text(
+                        'Date: ${docData.printedAtDate}',
+                        style: pw.TextStyle(
+                          font: f.mono,
+                          fontSize: 8.5 * compact,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           pw.SizedBox(height: 8),
 
           // Patient Details Row

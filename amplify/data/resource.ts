@@ -816,6 +816,42 @@ const schema = a
       .returns(a.json())
       .authorization((allow) => [allow.group('Doctor')])
       .handler(sharedLambdaResolver),
+
+    createLetterheadUploadUrl: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    saveLetterheadVersion: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    updateLetterheadMargins: a
+      .mutation()
+      .arguments({ payloadJson: a.json().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    approveLetterheadVersion: a
+      .mutation()
+      .arguments({ letterheadId: a.id().required() })
+      .returns(a.json())
+      .authorization((allow) => [allow.group('Doctor')])
+      .handler(sharedLambdaResolver),
+
+    listClinicLetterheadVersions: a
+      .query()
+      .returns(a.json())
+      .authorization((allow) => [
+        allow.groups(['Doctor', 'Receptionist', 'Pharmacist']),
+      ])
+      .handler(sharedLambdaResolver),
   })
   .authorization((allow) => [allow.resource(clinicalOpsHandler)]);
 

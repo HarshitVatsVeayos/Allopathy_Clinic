@@ -195,6 +195,8 @@ export interface PrescriptionRecord {
   status: 'Draft' | 'Signed' | 'Superseded';
   dispenseStatus: 'Pending' | 'Partial' | 'Dispensed';
   allergyOverrideReason?: string;
+  letterheadId?: string | null;
+  letterheadVersion?: number | null;
   items: PrescriptionItem[];
   signedAt?: string;
 }
@@ -445,6 +447,44 @@ export interface ClinicalDocumentRecord {
   signedAt?: string | null;
   signedById?: string | null;
   correctionReason?: string | null;
+  letterheadId?: string | null;
+  letterheadVersion?: number | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type ClinicLetterheadStatus = 'Awaiting' | 'Approved' | 'Archived';
+
+export interface ClinicLetterheadRecord {
+  id: string;
+  clinicId: string;
+  version: number;
+  status: ClinicLetterheadStatus;
+  s3Key: string;
+  fileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  headerMm: number;
+  footerMm: number;
+  leftMm: number;
+  rightMm: number;
+  uploadedById: string;
+  approvedById?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LetterheadPrintAsset {
+  letterheadId: string;
+  version: number;
+  status: ClinicLetterheadStatus;
+  s3Key: string;
+  contentType: string;
+  headerMm: number;
+  footerMm: number;
+  leftMm: number;
+  rightMm: number;
+  imageUrl: string | null;
 }

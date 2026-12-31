@@ -13,6 +13,7 @@ import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../admin/data/admin_repository.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../admin/domain/admin_models.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
@@ -78,12 +79,17 @@ class _ConsultationReviewScreenState
         doctorRegNumber: clinic.doctorRegNumber ?? 'Pending',
         language: _language,
       );
+      final letterhead = await resolveLetterheadPrintConfig(
+        repo: ref.read(letterheadRepositoryProvider),
+      );
       final bytes = await RxPdfBuilder.buildPdf(
         docData: docData,
         paperSize: _paperSize,
+        letterhead: letterhead,
       );
       await Printing.layoutPdf(
-        name: 'Rx-${patient.uhid}-${_paperSize.label}.pdf',
+        name:
+            'Rx-${patient.uhid}-${letterhead != null ? 'A4' : _paperSize.label}.pdf',
         onLayout: (_) async => bytes,
       );
     } catch (e) {

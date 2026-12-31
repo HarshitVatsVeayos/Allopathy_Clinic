@@ -281,6 +281,11 @@ class AppShell extends ConsumerWidget {
         icon: Icons.analytics_outlined,
       ));
       items.add((
+        route: '/my-settings/letterhead',
+        label: 'Letterhead',
+        icon: Icons.branding_watermark_outlined,
+      ));
+      items.add((
         route: '/admin',
         label: 'Clinic Admin',
         icon: Icons.admin_panel_settings_outlined,

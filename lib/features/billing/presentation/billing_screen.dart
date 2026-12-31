@@ -12,6 +12,7 @@ import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../admin/data/admin_repository.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../admin/domain/admin_models.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
@@ -174,10 +175,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     BillModel bill,
     PatientModel? patient,
   ) async {
+    final letterhead = await resolveLetterheadPrintConfig(
+      repo: ref.read(letterheadRepositoryProvider),
+    );
     final bytes = await ReceiptPdfBuilder.buildReceipt(
       clinic: clinic,
       bill: bill,
       patient: patient,
+      letterhead: letterhead,
     );
     await Printing.layoutPdf(
       name: 'Receipt-${bill.billNumber}.pdf',

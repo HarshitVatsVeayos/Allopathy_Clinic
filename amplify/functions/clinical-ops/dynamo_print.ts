@@ -13,9 +13,12 @@ import {
 import { buildAuditEntry } from './audit.ts';
 import { requireRole, requireSameClinic } from './authz.ts';
 import type { CareDocClient } from './dynamo_chronic.ts';
+import { toLetterheadPrintAsset } from './dynamo_letterhead.ts';
 import {
   type CallerContext,
+  type ClinicLetterheadRecord,
   ForbiddenError,
+  type LetterheadPrintAsset,
   ValidationError,
 } from './types.ts';
 
@@ -45,7 +48,7 @@ export async function handlePrintOperation(
         ExpressionAttributeValues: { ':c': caller.clinicId },
       };
 
-      const [clinicRes, staffRes, patRes, visRes, rxRes, docRes, diagRes] = await Promise.all([
+      const [clinicRes, staffRes, patRes, visRes, rxRes, docRes, diagRes, lhRes] = await Promise.all([
         doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC'), ...byClinic })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_STAFF'), ...byClinic })),
         doc.send(new ScanCommand({ TableName: tbl('TABLE_PATIENT'), ...byClinic })),
@@ -55,7 +58,24 @@ export async function handlePrintOperation(
         isReception
           ? Promise.resolve({ Items: [] })
           : doc.send(new ScanCommand({ TableName: tbl('TABLE_DIAGNOSIS'), ...byClinic })),
+        process.env.TABLE_CLINIC_LETTERHEAD
+          ? doc.send(new ScanCommand({ TableName: tbl('TABLE_CLINIC_LETTERHEAD'), ...byClinic }))
+          : Promise.resolve({ Items: [] }),
       ]);
+
+      const letterheadsById = new Map<string, LetterheadPrintAsset>();
+      let activeApprovedAsset: LetterheadPrintAsset | null = null;
+      const lhRows = (lhRes.Items ?? []) as unknown as ClinicLetterheadRecord[];
+      lhRows.sort((a, b) => b.version - a.version);
+      const signedAssets = await Promise.all(
+        lhRows.map((row) => toLetterheadPrintAsset(row)),
+      );
+      for (const asset of signedAssets) {
+        letterheadsById.set(asset.letterheadId, asset);
+        if (!activeApprovedAsset && asset.status === 'Approved') {
+          activeApprovedAsset = asset;
+        }
+      }
 
       const clinic = (clinicRes.Items ?? [])[0] as Record<string, unknown> | undefined;
       const doctors = (staffRes.Items ?? []).filter((s) => s.role === 'Doctor');
@@ -113,6 +133,10 @@ export async function handlePrintOperation(
             diagnosisText: isReception ? '' : String(diag?.description ?? ''),
             icd10Code: isReception ? '' : String(diag?.icd10Code ?? ''),
             rxLines: parsedItems,
+            letterhead:
+              (rx.letterheadId
+                ? letterheadsById.get(String(rx.letterheadId))
+                : null) ?? activeApprovedAsset,
           };
         })
         .sort((a, b) => b.signedAt.localeCompare(a.signedAt));
@@ -138,6 +162,10 @@ export async function handlePrintOperation(
             unfitTo: d.unfitTo ? String(d.unfitTo) : null,
             signedAt: String(d.signedAt ?? d.updatedAt ?? ''),
             version: Number(d.version ?? 1),
+            letterhead:
+              (d.letterheadId
+                ? letterheadsById.get(String(d.letterheadId))
+                : null) ?? activeApprovedAsset,
           };
         })
         .sort((a, b) => b.signedAt.localeCompare(a.signedAt));

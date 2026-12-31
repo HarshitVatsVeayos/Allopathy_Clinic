@@ -7,37 +7,61 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../admin/domain/admin_models.dart';
+import '../../admin/domain/letterhead_models.dart';
 import '../../consultation/data/rx_pdf_builder.dart';
 import '../../patients/domain/patient_models.dart';
 import '../domain/lab_models.dart';
 
-/// Builds a printable lab requisition slip excluding doctor clinical notes, diagnoses, and results.
+/// Builds a printable A4 lab requisition slip excluding doctor clinical notes, diagnoses, and results.
 abstract final class LabOrderSlipPdfBuilder {
-  /// Generates an A5 PDF copy of ordered lab tests for handoff at reception.
+  /// Generates an A4 PDF copy of ordered lab tests for handoff at reception.
   /// Why: Receptionists provide a clean requisition copy without ever reading clinical notes or results.
   static Future<Uint8List> buildSlip({
     required ClinicSettingsModel clinic,
     required PatientModel? patient,
     required List<LabOrderModel> orders,
     VeayosPdfFontBundle? fonts,
+    LetterheadPrintConfig? letterhead,
   }) async {
     final f = fonts ?? await VeayosPdfFontBundle.loadFromAssets();
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: f.body,
-        bold: f.bodyBold,
-        fontFallback: [f.devanagari, f.devanagariBold],
-      ),
+    final baseTheme = pw.ThemeData.withFont(
+      base: f.body,
+      bold: f.bodyBold,
+      fontFallback: [f.devanagari, f.devanagariBold],
     );
+    final pdf = pw.Document(theme: baseTheme);
     final activeOrders = orders
         .where((o) => o.status != LabOrderStatus.cancelled)
         .toList();
     final dateStr = DateTime.now().toIso8601String().substring(0, 10);
+    final hasImage =
+        letterhead?.imageBytes != null && letterhead!.imageBytes!.isNotEmpty;
+    final bgImage = hasImage ? pw.MemoryImage(letterhead.imageBytes!) : null;
+    final pageTheme = pw.PageTheme(
+      pageFormat: PdfPageFormat.a4,
+      theme: baseTheme,
+      margin: letterhead != null
+          ? pw.EdgeInsets.fromLTRB(
+              letterhead.leftMm * PdfPageFormat.mm,
+              letterhead.headerMm * PdfPageFormat.mm,
+              letterhead.rightMm * PdfPageFormat.mm,
+              letterhead.footerMm * PdfPageFormat.mm,
+            )
+          : const pw.EdgeInsets.all(28),
+      buildBackground: (_) => pw.FullPage(
+        ignoreMargins: true,
+        child: bgImage != null
+            ? pw.Container(
+                color: PdfColors.white,
+                child: pw.Image(bgImage, fit: pw.BoxFit.contain),
+              )
+            : pw.Container(color: PdfColors.white),
+      ),
+    );
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a5,
-        margin: const pw.EdgeInsets.all(24),
+        pageTheme: pageTheme,
         build: (_) => [
           pw.Text(
             clinic.name,

@@ -9,6 +9,7 @@ import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../patients/data/patient_repository.dart';
@@ -205,7 +206,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       invalidateLists: false,
     );
     if (bundle == null) return;
-    final bytes = await DocumentPdfBuilder.buildA4Pdf(bundle: bundle);
+    final letterhead = await resolveLetterheadPrintConfig(
+      repo: ref.read(letterheadRepositoryProvider),
+      explicitOrPinned: bundle.letterhead,
+    );
+    final bytes = await DocumentPdfBuilder.buildA4Pdf(
+      bundle: bundle,
+      letterhead: letterhead,
+    );
     await Printing.layoutPdf(
       name: '${bundle.document.docType.wire}-v${bundle.document.version}.pdf',
       onLayout: (_) async => bytes,

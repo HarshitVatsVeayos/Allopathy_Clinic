@@ -1,6 +1,8 @@
 // File: lib/features/admin/domain/onboarding_models.dart
 // Purpose: Domain models for VEAYOS PlatformAdmin onboarding, CSV presets, Access recovery, and Doctor first-login flow.
 
+import 'letterhead_models.dart';
+
 /// Summary of an onboarded clinic workspace with real Doctor & Clinic names.
 class ProvisionedWorkspaceModel {
   /// Creates a [ProvisionedWorkspaceModel].
@@ -250,6 +252,7 @@ class PrintableFinalisedRxModel {
     this.diagnosisText = '',
     this.icd10Code = '',
     this.rxLines = const [],
+    this.letterhead,
   });
 
   /// Parses JSON from `listPrintableFinalisedItems`.
@@ -279,6 +282,11 @@ class PrintableFinalisedRxModel {
         rxLines: (json['rxLines'] as List<dynamic>? ?? [])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList(),
+        letterhead: json['letterhead'] is Map
+            ? ClinicLetterheadModel.fromJson(
+                Map<String, dynamic>.from(json['letterhead'] as Map),
+              )
+            : null,
       );
 
   final String prescriptionId;
@@ -303,6 +311,7 @@ class PrintableFinalisedRxModel {
   final String diagnosisText;
   final String icd10Code;
   final List<Map<String, dynamic>> rxLines;
+  final ClinicLetterheadModel? letterhead;
 }
 
 /// Finalised signed clinical document summary safe for `/records` & PDF printing.
@@ -325,6 +334,7 @@ class PrintableFinalisedDocModel {
     this.unfitTo,
     required this.signedAt,
     this.version = 1,
+    this.letterhead,
   });
 
   /// Parses JSON from `listPrintableFinalisedItems`.
@@ -346,6 +356,11 @@ class PrintableFinalisedDocModel {
         unfitTo: json['unfitTo'] as String?,
         signedAt: json['signedAt'] as String? ?? '',
         version: (json['version'] as num?)?.toInt() ?? 1,
+        letterhead: json['letterhead'] is Map
+            ? ClinicLetterheadModel.fromJson(
+                Map<String, dynamic>.from(json['letterhead'] as Map),
+              )
+            : null,
       );
 
   final String id;
@@ -364,6 +379,7 @@ class PrintableFinalisedDocModel {
   final String? unfitTo;
   final String signedAt;
   final int version;
+  final ClinicLetterheadModel? letterhead;
 }
 
 /// Combined server response of finalised signed prescriptions and certificates.

@@ -13,6 +13,7 @@ import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../admin/data/admin_repository.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../admin/data/onboarding_repository.dart';
 import '../../admin/domain/onboarding_models.dart';
 import '../../auth/data/auth_repository.dart';
@@ -79,12 +80,18 @@ class _ReceptionRecordsScreenState
         doctorRegNumber: docItem.doctorRegNumber,
         signedAtIso: docItem.signedAt,
       );
+      final letterhead = await resolveLetterheadPrintConfig(
+        repo: ref.read(letterheadRepositoryProvider),
+        explicitOrPinned: docItem.letterhead,
+      );
       final bytes = await DocumentPdfBuilder.buildA4Pdf(
         bundle: ClinicalDocumentPrintBundleModel(
           clinic: clinic,
           patient: patient,
           document: model,
+          letterhead: docItem.letterhead,
         ),
+        letterhead: letterhead,
       );
       await ref
           .read(onboardingRepositoryProvider)
@@ -112,9 +119,13 @@ class _ReceptionRecordsScreenState
   Future<void> _printBillReceipt(BillModel bill) async {
     try {
       final clinic = await ref.read(clinicSettingsProvider.future);
+      final letterhead = await resolveLetterheadPrintConfig(
+        repo: ref.read(letterheadRepositoryProvider),
+      );
       final bytes = await ReceiptPdfBuilder.buildReceipt(
         clinic: clinic,
         bill: bill,
+        letterhead: letterhead,
       );
       await Printing.layoutPdf(
         name: '${bill.billNumber}_receipt.pdf',

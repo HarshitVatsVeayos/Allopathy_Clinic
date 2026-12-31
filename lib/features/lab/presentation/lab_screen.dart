@@ -10,6 +10,7 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
 import '../../admin/data/admin_repository.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../admin/domain/admin_models.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/auth_models.dart';
@@ -307,10 +308,14 @@ class _LabScreenState extends ConsumerState<LabScreen> {
           name: 'VEAYOS Clinic',
           defaultConsultFeePaise: 50000,
         );
+    final letterhead = await resolveLetterheadPrintConfig(
+      repo: ref.read(letterheadRepositoryProvider),
+    );
     final bytes = await LabOrderSlipPdfBuilder.buildSlip(
       clinic: clinic,
       patient: patient,
       orders: orders,
+      letterhead: letterhead,
     );
     await Printing.layoutPdf(
       name: 'Lab-Order-Slip-${patient?.uhid ?? 'Clinic'}.pdf',

@@ -23,6 +23,10 @@ import { handleDoctorDashboardOperation } from './dashboard_metrics.ts';
 import { handleDocumentOperation } from './dynamo_documents.ts';
 import { handleLabOperation } from './dynamo_lab.ts';
 import { handleLabImportOperation } from './dynamo_lab_import.ts';
+import {
+  getApprovedLetterheadMetadata,
+  handleLetterheadOperation,
+} from './dynamo_letterhead.ts';
 import { handleOnboardingOperation } from './dynamo_onboarding.ts';
 import { handlePharmacyOperation } from './dynamo_pharmacy.ts';
 import { handlePrintOperation } from './dynamo_print.ts';
@@ -105,7 +109,9 @@ export async function handleDynamoMutation(
       field !== 'setClinicQueueMode' &&
       field !== 'listPrintableFinalisedItems' &&
       field !== 'recordPrintAuditEvent' &&
-      field !== 'getDoctorDashboardMetrics'
+      field !== 'getDoctorDashboardMetrics' &&
+      field !== 'approveLetterheadVersion' &&
+      field !== 'listClinicLetterheadVersions'
     ) {
       const resId =
         res && typeof res === 'object' && !Array.isArray(res) && typeof (res as Record<string, unknown>).id === 'string'
@@ -247,6 +253,12 @@ async function executeField(
     case 'getDoctorDashboardMetrics':
     case 'setDoctorDashboardPreferences':
       return handleDoctorDashboardOperation(caller, field, args);
+    case 'createLetterheadUploadUrl':
+    case 'saveLetterheadVersion':
+    case 'updateLetterheadMargins':
+    case 'approveLetterheadVersion':
+    case 'listClinicLetterheadVersions':
+      return handleLetterheadOperation(caller, field, args);
     default:
       return handleRecordOperation(caller, field, args);
   }
@@ -354,21 +366,33 @@ async function signPrescription(
   validatePrescriptionSigning(rx, (algRes.Items ?? []) as AllergyRecord[], overrideReason);
 
   const now = new Date().toISOString();
+  const approvedLetterhead = await getApprovedLetterheadMetadata(
+    caller.clinicId,
+    doc,
+  );
   await doc.send(
     new UpdateCommand({
       TableName: table('TABLE_PRESCRIPTION'),
       Key: { id: prescriptionId },
       UpdateExpression:
-        'SET #s = :signed, signedAt = :at, allergyOverrideReason = :r, updatedAt = :at',
+        'SET #s = :signed, signedAt = :at, allergyOverrideReason = :r, letterheadId = :lhId, letterheadVersion = :lhVer, updatedAt = :at',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':signed': 'Signed',
         ':at': now,
         ':r': overrideReason ?? null,
+        ':lhId': approvedLetterhead?.id ?? null,
+        ':lhVer': approvedLetterhead?.version ?? null,
       },
     }),
   );
-  return { ...raw, status: 'Signed', signedAt: now };
+  return {
+    ...raw,
+    status: 'Signed',
+    signedAt: now,
+    letterheadId: approvedLetterhead?.id ?? null,
+    letterheadVersion: approvedLetterhead?.version ?? null,
+  };
 }
 
 async function createVisitCorrection(

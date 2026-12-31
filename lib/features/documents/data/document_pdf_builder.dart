@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../admin/domain/letterhead_models.dart';
 import '../../consultation/data/rx_pdf_builder.dart';
 import '../domain/document_models.dart';
 
@@ -15,11 +16,25 @@ abstract final class DocumentPdfBuilder {
   static Future<Uint8List> buildA4Pdf({
     required ClinicalDocumentPrintBundleModel bundle,
     VeayosPdfFontBundle? fonts,
+    LetterheadPrintConfig? letterhead,
   }) async {
     final f = fonts ?? await VeayosPdfFontBundle.loadFromAssets();
     final clinic = bundle.clinic;
     final patient = bundle.patient;
     final doc = bundle.document;
+    final lh =
+        letterhead ??
+        (bundle.letterhead != null
+            ? LetterheadPrintConfig(
+                letterheadId: bundle.letterhead!.id,
+                version: bundle.letterhead!.version,
+                headerMm: bundle.letterhead!.headerMm,
+                footerMm: bundle.letterhead!.footerMm,
+                leftMm: bundle.letterhead!.leftMm,
+                rightMm: bundle.letterhead!.rightMm,
+              )
+            : null);
+    final hasImage = lh?.imageBytes != null && lh!.imageBytes!.isNotEmpty;
 
     final docName = (doc.doctorName ?? '').isNotEmpty
         ? doc.doctorName!
@@ -34,82 +49,123 @@ abstract final class DocumentPdfBuilder {
         ? doc.signedAtIso!.substring(0, 10)
         : DateTime.now().toIso8601String().substring(0, 10);
 
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: f.body,
-        bold: f.bodyBold,
-        fontFallback: [f.devanagari, f.devanagariBold],
+    final baseTheme = pw.ThemeData.withFont(
+      base: f.body,
+      bold: f.bodyBold,
+      fontFallback: [f.devanagari, f.devanagariBold],
+    );
+    final pdf = pw.Document(theme: baseTheme);
+    final bgImage = hasImage ? pw.MemoryImage(lh.imageBytes!) : null;
+    final pageTheme = pw.PageTheme(
+      pageFormat: PdfPageFormat.a4,
+      theme: baseTheme,
+      margin: lh != null
+          ? pw.EdgeInsets.fromLTRB(
+              lh.leftMm * PdfPageFormat.mm,
+              lh.headerMm * PdfPageFormat.mm,
+              lh.rightMm * PdfPageFormat.mm,
+              lh.footerMm * PdfPageFormat.mm,
+            )
+          : const pw.EdgeInsets.all(32),
+      buildBackground: (_) => pw.FullPage(
+        ignoreMargins: true,
+        child: bgImage != null
+            ? pw.Container(
+                color: PdfColors.white,
+                child: pw.Image(bgImage, fit: pw.BoxFit.contain),
+              )
+            : pw.Container(color: PdfColors.white),
       ),
     );
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
+        pageTheme: pageTheme,
         build: (context) => [
-          // Clinic Letterhead
-          pw.Container(
-            padding: const pw.EdgeInsets.only(bottom: 10),
-            decoration: const pw.BoxDecoration(
-              border: pw.Border(
-                bottom: pw.BorderSide(color: PdfColors.blueGrey800, width: 1.2),
+          if (hasImage) ...[
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'Date: $dateStr · Reg. No: $regNo',
+                style: pw.TextStyle(
+                  font: f.mono,
+                  fontSize: 8.5,
+                  color: PdfColors.black,
+                ),
               ),
             ),
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Expanded(
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(
-                        clinic.name,
-                        style: pw.TextStyle(
-                          font: f.heading,
-                          fontSize: 16,
-                          color: PdfColor.fromInt(0xFF04215A),
-                        ),
-                      ),
-                      if ((clinic.address ?? '').isNotEmpty)
-                        pw.Text(
-                          clinic.address!,
-                          style: const pw.TextStyle(fontSize: 9),
-                        ),
-                      if ((clinic.phone ?? '').isNotEmpty ||
-                          (clinic.opdTimings ?? '').isNotEmpty)
-                        pw.Text(
-                          [
-                            if ((clinic.phone ?? '').isNotEmpty)
-                              'Ph: ${clinic.phone}',
-                            if ((clinic.opdTimings ?? '').isNotEmpty)
-                              'OPD: ${clinic.opdTimings}',
-                          ].join(' · '),
-                          style: const pw.TextStyle(fontSize: 8.5),
-                        ),
-                    ],
+            pw.SizedBox(height: 6),
+          ],
+          // Clinic Header (compact safe-area strip when uploaded A4 image is active)
+          if (!hasImage)
+            pw.Container(
+              padding: const pw.EdgeInsets.only(bottom: 10),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(
+                    color: PdfColors.blueGrey800,
+                    width: 1.2,
                   ),
                 ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      docName,
-                      style: pw.TextStyle(font: f.bodyBold, fontSize: 11),
+              ),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          clinic.name,
+                          style: pw.TextStyle(
+                            font: f.heading,
+                            fontSize: 16,
+                            color: PdfColor.fromInt(0xFF04215A),
+                          ),
+                        ),
+                        if ((clinic.address ?? '').isNotEmpty)
+                          pw.Text(
+                            clinic.address!,
+                            style: const pw.TextStyle(
+                              fontSize: 9,
+                              color: PdfColors.black,
+                            ),
+                          ),
+                        if ((clinic.phone ?? '').isNotEmpty ||
+                            (clinic.opdTimings ?? '').isNotEmpty)
+                          pw.Text(
+                            [
+                              if ((clinic.phone ?? '').isNotEmpty)
+                                'Ph: ${clinic.phone}',
+                              if ((clinic.opdTimings ?? '').isNotEmpty)
+                                'OPD: ${clinic.opdTimings}',
+                            ].join(' · '),
+                            style: const pw.TextStyle(fontSize: 8.5),
+                          ),
+                      ],
                     ),
-                    pw.Text(
-                      'Reg. No: $regNo',
-                      style: pw.TextStyle(font: f.mono, fontSize: 9),
-                    ),
-                    pw.Text(
-                      'Date: $dateStr',
-                      style: pw.TextStyle(font: f.mono, fontSize: 9),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Text(
+                        docName,
+                        style: pw.TextStyle(font: f.bodyBold, fontSize: 11),
+                      ),
+                      pw.Text(
+                        'Reg. No: $regNo',
+                        style: pw.TextStyle(font: f.mono, fontSize: 9),
+                      ),
+                      pw.Text(
+                        'Date: $dateStr',
+                        style: pw.TextStyle(font: f.mono, fontSize: 9),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           pw.SizedBox(height: 14),
 
           // Title & Version / Status Banner

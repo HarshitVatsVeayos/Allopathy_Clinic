@@ -2,6 +2,7 @@
 // Purpose: Immutable models for Medical Certificates, Fitness Certificates, Referral Letters, and templates.
 
 import '../../admin/domain/admin_models.dart';
+import '../../admin/domain/letterhead_models.dart';
 import '../../patients/domain/patient_models.dart';
 
 /// Supported clinical certificate and referral document categories.
@@ -191,6 +192,7 @@ class ClinicalDocumentPrintBundleModel {
     required this.clinic,
     required this.patient,
     required this.document,
+    this.letterhead,
   });
 
   /// Parses AppSync JSON into a [ClinicalDocumentPrintBundleModel].
@@ -205,11 +207,17 @@ class ClinicalDocumentPrintBundleModel {
         document: ClinicalDocumentModel.fromJson(
           Map<String, dynamic>.from(j['document'] as Map),
         ),
+        letterhead: j['letterhead'] is Map
+            ? ClinicLetterheadModel.fromJson(
+                Map<String, dynamic>.from(j['letterhead'] as Map),
+              )
+            : null,
       );
 
   final ClinicSettingsModel clinic;
   final PatientModel patient;
   final ClinicalDocumentModel document;
+  final ClinicLetterheadModel? letterhead;
 }
 
 /// UI form payload passed from [DocumentEditorForm] when saving a clinical document draft.

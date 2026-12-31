@@ -17,6 +17,10 @@ import {
 import { type CareDocClient } from './dynamo_chronic.ts';
 import { resolveDoctorIdentity } from './dynamo_doc_templates.ts';
 import {
+  getApprovedLetterheadMetadata,
+  resolveLetterheadForClinicOrId,
+} from './dynamo_letterhead.ts';
+import {
   validateDocumentCorrectionReason,
   validateDocumentForSigning,
 } from './document_validation.ts';
@@ -55,7 +59,11 @@ export async function signClinicalDocumentOp(
   validateDocumentForSigning(existing);
 
   const now = new Date().toISOString();
-  const { doctorName, doctorRegNumber } = await resolveDoctorIdentity(caller, doc);
+  const [{ doctorName, doctorRegNumber }, approvedLetterhead] =
+    await Promise.all([
+      resolveDoctorIdentity(caller, doc),
+      getApprovedLetterheadMetadata(caller.clinicId, doc),
+    ]);
   const sigRaw =
     typeof args.signatureText === 'string' && args.signatureText.trim()
       ? args.signatureText.trim()
@@ -69,7 +77,7 @@ export async function signClinicalDocumentOp(
       TableName: tbl('TABLE_CLINICAL_DOCUMENT'),
       Key: { id: documentId },
       UpdateExpression:
-        'SET #s = :signed, doctorName = :dn, doctorRegNumber = :reg, signatureLabel = :sig, signedAt = :at, signedById = :uid, updatedAt = :at',
+        'SET #s = :signed, doctorName = :dn, doctorRegNumber = :reg, signatureLabel = :sig, signedAt = :at, signedById = :uid, letterheadId = :lhId, letterheadVersion = :lhVer, updatedAt = :at',
       ExpressionAttributeNames: { '#s': 'status' },
       ExpressionAttributeValues: {
         ':signed': 'Signed',
@@ -78,6 +86,8 @@ export async function signClinicalDocumentOp(
         ':sig': sigRaw,
         ':at': now,
         ':uid': caller.userId,
+        ':lhId': approvedLetterhead?.id ?? null,
+        ':lhVer': approvedLetterhead?.version ?? null,
       },
     }),
   );
@@ -89,6 +99,8 @@ export async function signClinicalDocumentOp(
     signatureLabel: sigRaw,
     signedAt: now,
     signedById: caller.userId,
+    letterheadId: approvedLetterhead?.id ?? null,
+    letterheadVersion: approvedLetterhead?.version ?? null,
     updatedAt: now,
   };
 }
@@ -132,6 +144,8 @@ export async function createClinicalDocumentCorrectionOp(
     signatureLabel: null,
     signedAt: null,
     signedById: null,
+    letterheadId: null,
+    letterheadVersion: null,
     correctionReason: reason,
     createdAt: now,
     updatedAt: now,
@@ -204,7 +218,7 @@ export async function getClinicalDocumentPrintBundleOp(
   requireSameClinic(caller, docItem.clinicId);
 
   // Why: Read clinic letterhead, patient, and Staff regNumber only; never touch TABLE_PRIVATE_NOTE.
-  const [patRes, clinicRes, staffIdentity] = await Promise.all([
+  const [patRes, clinicRes, staffIdentity, letterhead] = await Promise.all([
     doc.send(
       new GetCommand({
         TableName: tbl('TABLE_PATIENT'),
@@ -219,6 +233,7 @@ export async function getClinicalDocumentPrintBundleOp(
       }),
     ),
     resolveDoctorIdentity(caller, doc),
+    resolveLetterheadForClinicOrId(caller.clinicId, docItem.letterheadId, doc),
   ]);
 
   const patient = patRes.Item as PatientRecord | undefined;
@@ -233,6 +248,7 @@ export async function getClinicalDocumentPrintBundleOp(
   return {
     clinic,
     patient,
+    letterhead,
     document: {
       ...docItem,
       doctorName: docItem.doctorName ?? staffIdentity.doctorName,

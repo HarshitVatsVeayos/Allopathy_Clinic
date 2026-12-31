@@ -11,6 +11,7 @@ import '../../../core/theme/veayos_tokens.dart';
 import '../../../core/theme/veayos_typography.dart';
 import '../../../core/widgets/veayos_state_view.dart';
 import '../../../core/widgets/veayos_widgets.dart';
+import '../../admin/data/letterhead_repository.dart';
 import '../../admin/data/onboarding_repository.dart';
 import '../../admin/domain/onboarding_models.dart';
 import '../../auth/data/auth_repository.dart';
@@ -83,9 +84,14 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
         language: _language,
       );
 
+      final letterhead = await resolveLetterheadPrintConfig(
+        repo: ref.read(letterheadRepositoryProvider),
+        explicitOrPinned: rx.letterhead,
+      );
       final bytes = await RxPdfBuilder.buildPdf(
         docData: docData,
         paperSize: _paperSize,
+        letterhead: letterhead,
       );
 
       await ref
@@ -93,11 +99,13 @@ class _PrintRxScreenState extends ConsumerState<PrintRxScreen> {
           .recordPrintAuditEvent(
             resourceType: 'Prescription',
             resourceId: rx.prescriptionId,
-            actionDetail: '${_paperSize.label} ${_language.shortCode}',
+            actionDetail:
+                '${letterhead != null ? 'A4_LHv${letterhead.version ?? 1}' : _paperSize.label} ${_language.shortCode}',
           );
 
       await Printing.layoutPdf(
-        name: '${rx.patientUhid}_final_rx_${_paperSize.label}.pdf',
+        name:
+            '${rx.patientUhid}_final_rx_${letterhead != null ? 'A4' : _paperSize.label}.pdf',
         onLayout: (_) async => bytes,
       );
       if (mounted) {

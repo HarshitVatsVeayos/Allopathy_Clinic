@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/admin/data/onboarding_repository.dart';
 import '../../features/admin/presentation/admin_screen.dart';
 import '../../features/admin/presentation/analytics_screen.dart';
+import '../../features/admin/presentation/letterhead_screen.dart';
 import '../../features/admin/presentation/platform_admin_screen.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/domain/auth_models.dart';
@@ -92,6 +93,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       if (loc.startsWith('/admin') && session.role != ClinicRole.doctor) {
+        return _homeForRole(session.role);
+      }
+      if ((loc.startsWith('/my-settings') || loc.startsWith('/letterhead')) &&
+          session.role != ClinicRole.doctor) {
         return _homeForRole(session.role);
       }
       if (loc.startsWith('/analytics') && session.role != ClinicRole.doctor) {
@@ -218,6 +223,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 const PlatformAdminScreen(section: PlatformAdminSection.access),
           ),
           GoRoute(path: '/admin', builder: (_, __) => const AdminScreen()),
+          GoRoute(
+            path: '/my-settings/letterhead',
+            builder: (_, __) => const LetterheadScreen(),
+          ),
+          GoRoute(
+            path: '/letterhead',
+            builder: (_, __) => const LetterheadScreen(),
+          ),
           GoRoute(
             path: '/preview',
             builder: (context, state) => Consumer(

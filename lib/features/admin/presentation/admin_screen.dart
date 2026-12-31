@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/connectivity_provider.dart';
 import '../../../core/theme/veayos_tokens.dart';
@@ -201,6 +202,15 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
               title: isPlatformAdmin
                   ? 'Clinics (${_clinics.length}) — Onboard & Settings'
                   : 'Own Clinic Settings ($ownClinicId)',
+              trailing: !isPlatformAdmin
+                  ? VeayosButton(
+                      label: 'Letterhead & A4',
+                      variant: VeayosButtonVariant.secondary,
+                      size: VeayosButtonSize.sm,
+                      icon: Icons.branding_watermark_outlined,
+                      onPressed: () => context.go('/my-settings/letterhead'),
+                    )
+                  : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

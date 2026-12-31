@@ -398,18 +398,33 @@ export async function handleAdminOperation(
         }
       }
       const targetClinic = caller.role === 'Doctor' ? caller.clinicId : requestedClinic;
-      const res = await doc.send(
-        new ScanCommand(
-          targetClinic
-            ? {
-                TableName: tbl('TABLE_AUDIT_LOG'),
-                FilterExpression: 'clinicId = :c',
-                ExpressionAttributeValues: { ':c': targetClinic },
-              }
-            : { TableName: tbl('TABLE_AUDIT_LOG') },
-        ),
+      const items: Array<Record<string, unknown>> = [];
+      let exclusiveStartKey: Record<string, unknown> | undefined;
+      do {
+        const res = await doc.send(
+          new ScanCommand(
+            targetClinic
+              ? {
+                  TableName: tbl('TABLE_AUDIT_LOG'),
+                  FilterExpression: 'clinicId = :c',
+                  ExpressionAttributeValues: { ':c': targetClinic },
+                  ExclusiveStartKey: exclusiveStartKey,
+                }
+              : {
+                  TableName: tbl('TABLE_AUDIT_LOG'),
+                  ExclusiveStartKey: exclusiveStartKey,
+                },
+          ),
+        );
+        items.push(...((res.Items ?? []) as Array<Record<string, unknown>>));
+        exclusiveStartKey = (
+          res as { LastEvaluatedKey?: Record<string, unknown> }
+        ).LastEvaluatedKey;
+      } while (exclusiveStartKey);
+      items.sort((a, b) =>
+        String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? '')),
       );
-      return (res.Items ?? []) as Array<Record<string, unknown>>;
+      return items;
     }
 
     default:

@@ -144,6 +144,8 @@ export const clinicalModels = {
     dispenseStatus: a.enum(['Pending', 'Partial', 'Dispensed']),
     signedAt: a.datetime(),
     allergyOverrideReason: a.string(),
+    letterheadId: a.id(),
+    letterheadVersion: a.integer(),
     itemsJson: a.json().required(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
@@ -268,6 +270,27 @@ export const clinicalModels = {
     signedAt: a.datetime(),
     signedById: a.string(),
     correctionReason: a.string(),
+    letterheadId: a.id(),
+    letterheadVersion: a.integer(),
+  }).authorization((allow) => [allow.group('__ServerOnly__')]),
+
+  // Clinic A4 letterhead image & safe writing area mm margins (one Approved at a time; pinned on signing).
+  ClinicLetterhead: a.model({
+    clinicId: a.string().required(),
+    version: a.integer().required(),
+    status: a.enum(['Awaiting', 'Approved', 'Archived']),
+    s3Key: a.string().required(),
+    fileName: a.string().required(),
+    contentType: a.string().required(),
+    fileSizeBytes: a.integer().required(),
+    headerMm: a.float().required(),
+    footerMm: a.float().required(),
+    leftMm: a.float().required(),
+    rightMm: a.float().required(),
+    uploadedById: a.string().required(),
+    approvedById: a.string(),
+    approvedByName: a.string(),
+    approvedAt: a.datetime(),
   }).authorization((allow) => [allow.group('__ServerOnly__')]),
 
   // Replaceable partner lab imports; unmatched or ambiguous rows stay held until clinician review.

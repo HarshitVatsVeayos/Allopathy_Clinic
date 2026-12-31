@@ -7,33 +7,57 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../admin/domain/admin_models.dart';
+import '../../admin/domain/letterhead_models.dart';
 import '../../consultation/data/rx_pdf_builder.dart';
 import '../../patients/domain/patient_models.dart';
 import '../domain/billing_models.dart';
 
-/// Builds an A5 clinic receipt PDF (with clinic letterhead, GSTIN, Cash/UPI payments & refunds).
+/// Builds an A4 clinic receipt PDF (with clinic letterhead, GSTIN, Cash/UPI payments & refunds).
 abstract final class ReceiptPdfBuilder {
-  /// Generates PDF bytes for [bill] using [clinic] and [patient].
+  /// Generates A4 PDF bytes for [bill] using [clinic] and [patient].
   static Future<Uint8List> buildReceipt({
     required ClinicSettingsModel clinic,
     required BillModel bill,
     PatientModel? patient,
     VeayosPdfFontBundle? fonts,
+    LetterheadPrintConfig? letterhead,
   }) async {
     final f = fonts ?? await VeayosPdfFontBundle.loadFromAssets();
-    final pdf = pw.Document(
-      theme: pw.ThemeData.withFont(
-        base: f.body,
-        bold: f.bodyBold,
-        fontFallback: [f.devanagari],
+    final baseTheme = pw.ThemeData.withFont(
+      base: f.body,
+      bold: f.bodyBold,
+      fontFallback: [f.devanagari, f.devanagariBold],
+    );
+    final pdf = pw.Document(theme: baseTheme);
+    final gstin = bill.clinicGstin ?? clinic.gstin ?? '';
+    final hasImage =
+        letterhead?.imageBytes != null && letterhead!.imageBytes!.isNotEmpty;
+    final bgImage = hasImage ? pw.MemoryImage(letterhead.imageBytes!) : null;
+    final pageTheme = pw.PageTheme(
+      pageFormat: PdfPageFormat.a4,
+      theme: baseTheme,
+      margin: letterhead != null
+          ? pw.EdgeInsets.fromLTRB(
+              letterhead.leftMm * PdfPageFormat.mm,
+              letterhead.headerMm * PdfPageFormat.mm,
+              letterhead.rightMm * PdfPageFormat.mm,
+              letterhead.footerMm * PdfPageFormat.mm,
+            )
+          : const pw.EdgeInsets.all(28),
+      buildBackground: (_) => pw.FullPage(
+        ignoreMargins: true,
+        child: bgImage != null
+            ? pw.Container(
+                color: PdfColors.white,
+                child: pw.Image(bgImage, fit: pw.BoxFit.contain),
+              )
+            : pw.Container(color: PdfColors.white),
       ),
     );
-    final gstin = bill.clinicGstin ?? clinic.gstin ?? '';
 
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a5,
-        margin: const pw.EdgeInsets.all(20),
+        pageTheme: pageTheme,
         build: (context) => [
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
